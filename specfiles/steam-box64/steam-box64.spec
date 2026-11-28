@@ -1,6 +1,6 @@
 Name:           steam-box64
 Version:        0
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Steam wrapper running x86 Steam via box64 on Fedora Asahi Remix
 
 License:        MIT
@@ -72,6 +72,9 @@ install -Dpm0644 -t %{buildroot}%{_datadir}/icons/hicolor/scalable/apps %{SOURCE
 %{_datadir}/icons/hicolor/scalable/apps/steam-box64.svg
 
 %changelog
+* Sat Nov 28 2026 Lachlan Marie <lchlnm@pm.me> - 0-3
+- Add unittest for realign.py with synthetic 4K-aligned aarch64 ELF fixture: 16K congruence, p_align, 
+
 * Sun Nov 15 2026 Lachlan Marie <lchlnm@pm.me> - 0-2
 - Revert bogus versions picked from packaging-repo tags
 - Require box64-asahi without Epoch
