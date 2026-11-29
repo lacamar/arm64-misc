@@ -3,11 +3,11 @@
 %global __provides_exclude_from ^%{_libexecdir}/%{name}/.*$
 %global appdir %{_libexecdir}/%{name}
 %global pnpm_version 11.23.0
-%global ec_commit 6dad3a43e5a56225c64c945f1d3bdf6229f82e25
+%global ec_commit b4dd44bd78c1296fb8c28519bfc41cb488d636fd
 
 Name:           element-desktop
 Version:        1.12.36
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        Matrix collaboration client
 
 License:        AGPL-3.0-only OR GPL-3.0-only
@@ -129,6 +129,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{name}.desktop
 %{_datadir}/icons/hicolor/512x512/apps/%{name}.png
 
 %changelog
+* Sun Nov 29 2026 Lachlan Marie <lchlnm@pm.me> - 1.12.36-7
+- Pin ec to element-call-component 0.28.2
+
 * Sat Nov 28 2026 Lachlan Marie <lchlnm@pm.me> - 1.12.36-6
 - Use node-24 in install on f43
 

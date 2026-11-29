@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+spec=$1
+dir=$(dirname "$(realpath "$spec")")
+tag=$(git ls-remote --tags --refs https://github.com/element-hq/element-web 'v*' | sed -n 's|.*refs/tags/v\([0-9.]*\)$|\1|p' | sort -V | tail -n1)
+component=$(curl -fsSL "https://raw.githubusercontent.com/element-hq/element-web/v$tag/apps/web/package.json" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0))["dependencies"]["@element-hq/element-call-component"])')
+ec=$(curl -fsSL "https://registry.npmjs.org/@element-hq/element-call-component/$component" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0)).gitHead)')
+version=$(sed -n 's/^Version:[ \t]*//p' "$spec")
+current_ec=$(awk '$1=="%global" && $2=="ec_commit" {print $3}' "$spec")
+if [ "$tag" = "$version" ] && [ "$ec" = "$current_ec" ]; then
+  echo NOUPDATE
+  exit
+fi
+if [ "${MX_RPM_DRY_RUN:-0}" != 1 ]; then
+  if [ "$tag" = "$version" ]; then
+    release=$(($(sed -n 's/^Release:[ \t]*\([0-9]*\).*/\1/p' "$spec") + 1))
+    bullets=
+  else
+    release=1
+    bullets="- Update to $tag\\n"
+  fi
+  entry="* $(LC_ALL=C date '+%a %b %d %Y') $(git -C "$dir" config user.name) <$(git -C "$dir" config user.email)> - $tag-$release\n$bullets- Pin ec to element-call-component $component\n"
+  sed -i -e "s/^Version:\([ \t]*\).*/Version:\1$tag/" \
+    -e "s/^Release:\([ \t]*\)[0-9]*/Release:\1$release/" \
+    -e "s/^%global ec_commit .*/%global ec_commit $ec/" \
+    -e "s/^%changelog\$/&\n$entry/" "$spec"
+fi
+if [ "$tag" = "$version" ]; then echo "UPDATE commit ec $ec"; else echo "UPDATE tag $tag"; fi
