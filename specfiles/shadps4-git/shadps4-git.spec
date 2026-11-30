@@ -1,8 +1,8 @@
-%global bumpver 18
+%global bumpver 19
 %global _name shadps4
 %global tag 0.21.0
 # Upstream shadps4-emu/shadPS4 commit the aarch64 patch series is based on
-%global commit 676ea577a6b4c783d1543991050b37ef86a75609
+%global commit 8317cf44e0ac0a8f2bcde36f369ede568a1bc5a1
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 # Prebuilt FFmpeg release matching externals/ffmpeg-core
 %global ffmpeg_sha 94dde08
@@ -169,6 +169,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/net.shadps4.shadPS4.d
 %{_datadir}/icons/hicolor/512x512/apps/net.shadps4.shadPS4.png
 
 %changelog
+* Tue Dec 01 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^19.git.8317cf4-3
+- Update to commit 8317cf44e0ac0a8f2bcde36f369ede568a1bc5a1
+
 * Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^18.git.676ea57-3
 - Fix build after pthread host context split
 
