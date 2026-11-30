@@ -1,0 +1,25 @@
+From 6ff5b5d4ae2132994822260d8a552f20a619d618 Mon Sep 17 00:00:00 2001
+From: Steve <steve@localhost>
+Date: Sun, 29 Nov 2026 18:46:41 -0500
+Subject: [PATCH] Drop python-magic dependency
+
+Lutris bundles its own ctypes libmagic wrapper in lutris/util/magic.py
+and never imports the python-magic package.
+---
+ pyproject.toml | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/pyproject.toml b/pyproject.toml
+index 748bbc9..0546479 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -22,7 +22,6 @@ dependencies = [
+     "requests",
+     "Pillow",
+     "setproctitle",
+-    "python-magic",
+     "distro",
+     "dbus-python",
+     "evdev",
+-- 
+2.43.0

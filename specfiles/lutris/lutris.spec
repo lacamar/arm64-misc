@@ -1,7 +1,7 @@
 %define debug_package %{nil}
 Name:           lutris
 Version:        0.5.23
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Install and play any video game easily
 
 # Automatically converted from old format: GPLv3 - review is highly recommended.
@@ -9,6 +9,7 @@ License:        GPL-3.0-only
 URL:            http://%{name}.net
 Source0:        https://github.com/%{name}/%{name}/archive/refs/tags/v%{version}.tar.gz
 
+Patch0:         lutris-remove-python-magic.patch
 Patch1:         system-runtime.patch
 
 BuildRequires:  desktop-file-utils
@@ -31,6 +32,7 @@ Requires:       glx-utils
 Requires:       gvfs
 Requires:       webkit2gtk4.1
 Requires:       protobuf
+Requires:       file-libs
 Recommends: 	p7zip, curl
 Recommends:	fluid-soundfont-gs
 Recommends:     wine-core
@@ -83,6 +85,10 @@ desktop-file-install --dir=%{buildroot}%{_datadir}/applications share/applicatio
 %pycached %{python3_sitelib}/%{name}/optional_settings.py
 
 %changelog
+* Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 0.5.23-2
+- Drop python-magic dependency
+- Require file-libs
+
 * Fri Nov 27 2026 Lachlan Marie <lchlnm@pm.me> - 0.5.23-1
 - Update to 0.5.23
 
