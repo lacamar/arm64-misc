@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.28.0
-Release:        40%{?dist}
+Release:        41%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -29,6 +29,7 @@ Patch7:         foot-sidebar-clip.patch
 Patch8:         foot-close-window.patch
 Patch9:         foot-no-done-notify.patch
 Patch10:        foot-sidebar-auto-reveal.patch
+Patch11:        foot-split-drag-live.patch
 
 BuildRequires:  gcc
 BuildRequires:  gpgverify
@@ -164,6 +165,9 @@ desktop-file-validate \
 
 
 %changelog
+* Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-41
+- Divider drags resize panes like window-edge drags
+
 * Fri Nov 20 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-40
 - Reveal sidebar when second tab opens
 

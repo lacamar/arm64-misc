@@ -1,0 +1,53 @@
+diff --git a/tabs.c b/tabs.c
+index 0c5b961..f026a1c 100644
+--- a/tabs.c
++++ b/tabs.c
+@@ -2894,6 +2894,8 @@ divider_drag(struct wl_window *win, int x, int y)
+     const int pair = vert ? hs[k] + hs[k + 1] : ws[k] + ws[k + 1];
+     const int min_size = (int)ceilf(2 * (vert ? win->term->cell_height : win->term->cell_width) / scale);
+     const int a = max(min_size, min(p - start - PANE_GAP / 2, pair - min_size));
++    if (a == (vert ? hs[k] : ws[k]))
++        return;
+ 
+     for (size_t i = 0; i < n; i++)
+         set[i]->pane_weight = vert ? hs[i] : ws[i];
+@@ -2917,13 +2919,23 @@ tabs_bg_motion(struct seat *seat, struct wl_window *win)
+     }
+ }
+ 
++static void
++divider_drag_end(struct wl_window *win)
++{
++    if (win->pane_drag.seat == NULL)
++        return;
++    win->pane_drag.seat = NULL;
++    win->is_resizing = false;
++    tabs_relayout(win);
++}
++
+ void
+ tabs_bg_button(struct seat *seat, struct wl_window *win, int button, bool pressed)
+ {
+     if (button != BTN_LEFT)
+         return;
+     if (!pressed) {
+-        win->pane_drag.seat = NULL;
++        divider_drag_end(win);
+         win->pane_drag.hover = divider_at(win, seat->mouse.x, seat->mouse.y);
+         if (seat->mouse_focus != NULL)
+             term_xcursor_update_for_seat(seat->mouse_focus, seat);
+@@ -2933,12 +2945,14 @@ tabs_bg_button(struct seat *seat, struct wl_window *win, int button, bool presse
+     if (d >= 0) {
+         win->pane_drag.seat = seat;
+         win->pane_drag.divider = d;
++        win->is_resizing = true;
+     }
+ }
+ 
+ void
+ tabs_bg_leave(struct wl_window *win)
+ {
++    divider_drag_end(win);
+     win->pane_drag.hover = -1;
+ }
+ 
