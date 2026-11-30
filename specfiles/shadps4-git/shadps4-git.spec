@@ -13,7 +13,7 @@
 Name:           %{_name}-git
 Epoch:          1
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        PlayStation 4 emulator (native aarch64 port using box64 dynarec)
 License:        GPL-2.0-or-later
 URL:            https://github.com/shadps4-emu/shadPS4
@@ -169,6 +169,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/net.shadps4.shadPS4.d
 %{_datadir}/icons/hicolor/512x512/apps/net.shadps4.shadPS4.png
 
 %changelog
+* Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^18.git.676ea57-3
+- Fix build after pthread host context split
+
 * Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^18.git.676ea57-2
 - Update to commit 676ea577a6b4c783d1543991050b37ef86a75609
 

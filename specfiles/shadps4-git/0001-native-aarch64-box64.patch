@@ -2080,7 +2080,7 @@ index fccff17..b9c321c 100644
      void* ret = _runOnAnotherStack(curthread->arg, (void*)curthread->start_routine, stack);
 +#else
 +    void* ret = Core::Cpu::RunThreadEntry(curthread->start_routine, curthread->arg, stack);
-+    LOG_INFO(Kernel_Pthread, "Thread {} start routine {} returned {}", curthread->name,
++    LOG_INFO(Kernel_Pthread, "Thread {} start routine {} returned {}", curthread->GetName(),
 +             fmt::ptr(curthread->start_routine), fmt::ptr(ret));
 +#endif
  
