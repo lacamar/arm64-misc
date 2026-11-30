@@ -1,12 +1,12 @@
-%global commit b351ae2e70b053f7d875d7ab5f0fa5fea5b967ae
+%global commit c59773829efa9890342c36beb71b3e7dd9c2fed6
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 %global tag 0.5.14
-%global bumpver 1
+%global bumpver 2
 %global debug_package %{nil}
 
 Name:           omarchy-ane
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Summary:        Apple Neural Engine userspace: libane, runner, smoke test, firmware fetch
 License:        MIT
 URL:            https://github.com/joshuaswarren/omarchy-ane
@@ -47,7 +47,7 @@ install -m755 tools/omarchy-ane-probe %{buildroot}%{_bindir}/omarchy-ane-probe
 mkdir -p %{buildroot}%{_datadir}/omarchy-ane/fixtures
 cp -r fixtures/h14-anec %{buildroot}%{_datadir}/omarchy-ane/fixtures/
 install -Dm644 libane/libane.a %{buildroot}%{_libdir}/libane.a
-install -Dm644 -t %{buildroot}%{_includedir}/libane libane/ane.h libane/ane_h15.h libane/ane_f16.h ane/src/uapi/drm/ane_accel.h
+install -Dm644 -t %{buildroot}%{_includedir}/libane libane/ane.h libane/ane_h15.h libane/ane_h18_resident.h libane/ane_f16.h ane/src/uapi/drm/ane_accel.h
 
 %check
 tools/ane-selfcheck fixtures/h14-anec
@@ -65,6 +65,10 @@ tools/ane-selfcheck fixtures/h14-anec
 %{_includedir}/libane/
 
 %changelog
+* Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 0.5.14^2.git.c597738-1
+- Update to c597738
+- Install ane_h18_resident.h
+
 * Wed Nov 25 2026 Lachlan Marie <lchlnm@pm.me> - 0.5.14^1.git.b351ae2-2
 - No debuginfo package
 
