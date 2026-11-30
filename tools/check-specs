@@ -11,4 +11,9 @@ while IFS=$'\t' read -r st f; do
     echo "$f: no new %changelog entry" >&2; rc=1
   fi
 done < <(git diff --cached --name-status --diff-filter=AM -- '*.spec')
+for g in specfiles/*-git; do
+  if [[ -d ${g%-git} ]]; then
+    echo "${g%-git}: duplicates $g, keep one spec per stable/-git pair" >&2; rc=1
+  fi
+done
 exit $rc
