@@ -1,7 +1,7 @@
-%global commit c59773829efa9890342c36beb71b3e7dd9c2fed6
+%global commit 303fb43a9fc63963c13834503cbce4fdf86831cf
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 %global tag 0.5.14
-%global bumpver 2
+%global bumpver 3
 %global debug_package %{nil}
 
 Name:           omarchy-ane
@@ -65,6 +65,9 @@ tools/ane-selfcheck fixtures/h14-anec
 %{_includedir}/libane/
 
 %changelog
+* Tue Dec 01 2026 Lachlan Marie <lchlnm@pm.me> - 0.5.14^3.git.303fb43-1
+- Update to commit 303fb43a9fc63963c13834503cbce4fdf86831cf
+
 * Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 0.5.14^2.git.c597738-1
 - Update to c597738
 - Install ane_h18_resident.h
