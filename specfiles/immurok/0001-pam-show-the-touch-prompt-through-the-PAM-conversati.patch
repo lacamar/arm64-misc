@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lachlan Marie <lchlnm@pm.me>
+Date: Thu, 3 Dec 2026 00:58:58 +0100
+Subject: [PATCH] pam: show the touch prompt through the PAM conversation
+ without a tty
+
+---
+ pam/pam_immurok.c | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/pam/pam_immurok.c b/pam/pam_immurok.c
+index 375d62b..740dcc8 100644
+--- a/pam/pam_immurok.c
++++ b/pam/pam_immurok.c
+@@ -226,6 +226,8 @@ static int authenticate_via_socket(pam_handle_t *pamh, const char *user,
+      * signalfd for SIGINT (Ctrl+C — same "cancel FP, fall to password"
+      * behaviour). */
+     FILE *tty = open_tty();
++    if (!tty)
++        pam_info(pamh, "Touch the immurok sensor");
+     int tty_rd = open("/dev/tty", O_RDONLY | O_NONBLOCK);
+     int frame = 0;
+     struct immurok_reply_state reply;
+@@ -305,8 +307,13 @@ static int authenticate_via_socket(pam_handle_t *pamh, const char *user,
+             n = recv(sock, response, sizeof(response), 0);
+             /* recv error and peer close both feed as "closed" -> DENY. */
+             verdict = immurok_reply_feed(&reply, response, n > 0 ? (size_t)n : 0);
+-            if (verdict == IMMUROK_REPLY_PENDING)
+-                continue; /* progress only: keep spinning with the new text */
++            if (verdict == IMMUROK_REPLY_PENDING) {
++                if (!tty && reply.retry_remaining >= 0)
++                    pam_error(pamh, "Fingerprint not recognized, %d %s left",
++                              reply.retry_remaining,
++                              reply.retry_remaining == 1 ? "attempt" : "attempts");
++                continue;
++            }
+             if (verdict == IMMUROK_REPLY_OK) {
+                 pam_syslog(pamh, LOG_INFO, "Approved for user %s", user);
+                 result = PAM_SUCCESS;

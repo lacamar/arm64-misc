@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lachlan Marie <lchlnm@pm.me>
+Date: Thu, 3 Dec 2026 00:58:58 +0100
+Subject: [PATCH] daemon: leave the polkit-1 prompt to the polkit agent
+
+---
+ crates/immurok-daemon/src/socket.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/crates/immurok-daemon/src/socket.rs b/crates/immurok-daemon/src/socket.rs
+index 9677e00..e72ac63 100644
+--- a/crates/immurok-daemon/src/socket.rs
++++ b/crates/immurok-daemon/src/socket.rs
+@@ -664,7 +664,7 @@ async fn handle_auth(
+     //    WAIT_FP → second-touch cycle.
+     let is_graphical = {
+         let s = service.to_lowercase();
+-        s.contains("gdm") || s.contains("login") || s == "polkit-1"
++        s.contains("gdm") || s.contains("login")
+     };
+     // The prompt lives in the user's session now. Subscribe to cancels before
+     // asking for the dialog so a fast click cannot slip through the gap.
