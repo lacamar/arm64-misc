@@ -1,7 +1,7 @@
-%global bumpver 0
+%global bumpver 1
 
 %global tag 0.0.44
-%global commit 999876cf23b3d20f0670eaf032a50b447ce6f903
+%global commit 26c0f450b42c28a9fe745fdfe8ff4246543a36c5
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:       rpcs3-git
@@ -163,6 +163,9 @@ cmake -B build -G Ninja \
 
 
 %changelog
+* Thu Dec 03 2026 Lachlan Marie <lchlnm@pm.me> - 0.0.44^1.git.26c0f45-1
+- Update to commit 26c0f450b42c28a9fe745fdfe8ff4246543a36c5
+
 * Tue Dec 01 2026 Lachlan Marie <lchlnm@pm.me> - 0.0.44^0.git.999876c-1
 - Update to 0.0.44
 
