@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.28.0
-Release:        41%{?dist}
+Release:        42%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -30,6 +30,7 @@ Patch8:         foot-close-window.patch
 Patch9:         foot-no-done-notify.patch
 Patch10:        foot-sidebar-auto-reveal.patch
 Patch11:        foot-split-drag-live.patch
+Patch12:        foot-pointer-focus-detach.patch
 
 BuildRequires:  gcc
 BuildRequires:  gpgverify
@@ -165,6 +166,9 @@ desktop-file-validate \
 
 
 %changelog
+* Thu Dec 03 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-42
+- Fix crash on sidebar click after closing moused pane
+
 * Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-41
 - Divider drags resize panes like window-edge drags
 

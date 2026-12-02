@@ -1,0 +1,36 @@
+diff --git a/input.c b/input.c
+index 2b8c29c..e1fef30 100644
+--- a/input.c
++++ b/input.c
+@@ -3179,7 +3179,10 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
+     seat->pointer.serial = serial;
+     seat->pointer.hidden = false;
+ 
+-    xassert(term != NULL);
++    if (unlikely(term == NULL)) {
++        mouse_button_state_reset(seat);
++        return;
++    }
+ 
+     enum term_surface surf_kind = TERM_SURF_NONE;
+     bool send_to_client = false;
+diff --git a/tabs.c b/tabs.c
+index f026a1c..4cde198 100644
+--- a/tabs.c
++++ b/tabs.c
+@@ -709,8 +709,13 @@ tabs_detach(struct terminal *term)
+         struct seat *s = &it->item;
+         if (s->kbd_focus == term)
+             s->kbd_focus = NULL;
+-        if (s->mouse_focus == term)
+-            s->mouse_focus = NULL;
++        if (s->mouse_focus == term) {
++            struct terminal *heir = tll_length(win->tabs) > 0 ? win->term : NULL;
++            if (heir != NULL)
++                heir->active_surface = term->active_surface == TERM_SURF_GRID
++                    ? TERM_SURF_NONE : term->active_surface;
++            s->mouse_focus = heir;
++        }
+         if (s->ime_focus == term)
+             s->ime_focus = NULL;
+     }
