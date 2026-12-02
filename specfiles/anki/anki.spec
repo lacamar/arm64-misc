@@ -2,8 +2,8 @@
 %global __provides_exclude_from ^%{_datadir}/anki/.*$
 
 Name:           anki
-Version:        26.09.4
-Release:        3%{?dist}
+Version:        26.09.5
+Release:        1%{?dist}
 Summary:        Anki - a powerful flashcard program
 License:        Gnu Affero Public License
 URL:            https://github.com/ankitects/anki
@@ -89,6 +89,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/anki.desktop
 %{_datadir}/pixmaps/anki.png
 
 %changelog
+* Thu Dec 03 2026 Lachlan Marie <lchlnm@pm.me> - 26.09.5-1
+- Update to 26.09.5
+
 * Sun Nov 15 2026 Lachlan Marie <lchlnm@pm.me> - 26.09.4-3
 - Normalize spec for mx-rpm -U
 
