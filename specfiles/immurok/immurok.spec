@@ -2,7 +2,7 @@
 
 Name:           immurok
 Version:        0.9.4
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        Wireless fingerprint key companion for Linux
 
 License:        Apache-2.0
@@ -100,6 +100,10 @@ fi
 %{_datadir}/polkit-1/actions/com.immurok.pam-helper.policy
 
 %changelog
+* Wed Dec 02 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.4-5
+- Touch prompt only while waiting
+- Timeout hint before password
+
 * Wed Dec 02 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.4-4
 - Drop GTK gui subpackage
 - Recommend immurok-qt

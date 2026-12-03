@@ -5,23 +5,31 @@ Subject: [PATCH] pam: show the touch prompt through the PAM conversation
  without a tty
 
 ---
- pam/pam_immurok.c | 11 +++++++++--
- 1 file changed, 9 insertions(+), 2 deletions(-)
+ pam/pam_immurok.c | 17 ++++++++++++++---
+ 1 file changed, 14 insertions(+), 3 deletions(-)
 
 diff --git a/pam/pam_immurok.c b/pam/pam_immurok.c
-index 375d62b..740dcc8 100644
+index 375d62b..a591e8f 100644
 --- a/pam/pam_immurok.c
 +++ b/pam/pam_immurok.c
-@@ -226,6 +226,8 @@ static int authenticate_via_socket(pam_handle_t *pamh, const char *user,
+@@ -226,6 +226,7 @@ static int authenticate_via_socket(pam_handle_t *pamh, const char *user,
       * signalfd for SIGINT (Ctrl+C — same "cancel FP, fall to password"
       * behaviour). */
      FILE *tty = open_tty();
-+    if (!tty)
-+        pam_info(pamh, "Touch the immurok sensor");
++    int prompted = 0;
      int tty_rd = open("/dev/tty", O_RDONLY | O_NONBLOCK);
      int frame = 0;
      struct immurok_reply_state reply;
-@@ -305,8 +307,13 @@ static int authenticate_via_socket(pam_handle_t *pamh, const char *user,
+@@ -255,6 +256,8 @@ static int authenticate_via_socket(pam_handle_t *pamh, const char *user,
+     while (1) {
+         /* Check timeout */
+         if (time(NULL) - start >= timeout_sec) {
++            if (!tty && prompted)
++                pam_info(pamh, "Fingerprint timed out, use your password");
+             if (tty) {
+                 fprintf(tty, ANSI_ERASE_LINE ANSI_RED "✗ Timeout" ANSI_RESET);
+                 usleep(500000);
+@@ -305,8 +308,13 @@ static int authenticate_via_socket(pam_handle_t *pamh, const char *user,
              n = recv(sock, response, sizeof(response), 0);
              /* recv error and peer close both feed as "closed" -> DENY. */
              verdict = immurok_reply_feed(&reply, response, n > 0 ? (size_t)n : 0);
@@ -37,3 +45,15 @@ index 375d62b..740dcc8 100644
              if (verdict == IMMUROK_REPLY_OK) {
                  pam_syslog(pamh, LOG_INFO, "Approved for user %s", user);
                  result = PAM_SUCCESS;
+@@ -323,7 +331,10 @@ static int authenticate_via_socket(pam_handle_t *pamh, const char *user,
+             }
+             break;
+         }
+-        /* ready == 0: timeout, continue animation */
++        if (ready == 0 && !tty && !prompted) {
++            pam_info(pamh, "Touch the immurok sensor");
++            prompted = 1;
++        }
+     }
+ 
+     /* Tear down the signalfd and restore the host's original signal mask.
