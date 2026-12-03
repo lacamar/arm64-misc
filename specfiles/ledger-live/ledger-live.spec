@@ -5,7 +5,7 @@
 
 Name:           ledger-live
 Version:        4.30.0
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Ledger Wallet desktop app
 
 License:        MIT
@@ -108,6 +108,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{name}.desktop
 %{_udevrulesdir}/20-hw1.rules
 
 %changelog
+* Thu Dec 03 2026 Lachlan Marie <lchlnm@pm.me> - 4.30.0-4
+- ledger-live: add .update hook that tracks only @ledgerhq/live-desktop@X.Y.Z tags (v4.31.0 was an old
+- add test-update.sh
+
 * Sat Nov 28 2026 Lachlan Marie <lchlnm@pm.me> - 4.30.0-3
 - Drop obsolete icons-ui copy
 
