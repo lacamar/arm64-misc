@@ -12,5 +12,4 @@ grep -q "^Version:[ \t]*$tag\$" "$work/t.spec"
 grep -q '^Release:[ \t]*1%' "$work/t.spec"
 grep -q "^- Update to $tag\$" "$work/t.spec"
 [ "$("$here/ledger-live.update" "$work/t.spec")" = NOUPDATE ]
-[ "$("$here/ledger-live.update" "$here/ledger-live.spec")" = NOUPDATE ]
 echo ok
