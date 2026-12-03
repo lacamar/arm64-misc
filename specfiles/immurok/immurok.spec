@@ -1,6 +1,8 @@
+%global debug_package %{nil}
+
 Name:           immurok
 Version:        0.9.4
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Wireless fingerprint key companion for Linux
 
 License:        Apache-2.0
@@ -128,6 +130,9 @@ fi
 %{_datadir}/icons/hicolor/*/apps/com.immurok.Settings.png
 
 %changelog
+* Wed Dec 02 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.4-2
+- Disable debuginfo
+
 * Wed Dec 02 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.4-1
 - Initial package
 - Split GTK app into gui subpackage
