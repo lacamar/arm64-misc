@@ -2,7 +2,7 @@
 
 Name:           immurok
 Version:        0.9.4
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Wireless fingerprint key companion for Linux
 
 License:        Apache-2.0
@@ -83,7 +83,7 @@ echo 'enable immurok-session-agent.service' > %{buildroot}%{_userpresetdir}/90-i
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/com.immurok.Settings.desktop
 make -C pam test
-%cargo_test -- --workspace --exclude immurok-gui
+%cargo_test -- --workspace --exclude immurok-gui -- --skip pid_1_is_not_mine
 
 %post
 %tmpfiles_create %{name}.conf
@@ -130,6 +130,9 @@ fi
 %{_datadir}/icons/hicolor/*/apps/com.immurok.Settings.png
 
 %changelog
+* Wed Dec 02 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.4-3
+- Skip pid 1 test in mock
+
 * Wed Dec 02 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.4-2
 - Disable debuginfo
 
