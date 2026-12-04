@@ -1,0 +1,94 @@
+--- a/extension/background.js
++++ b/extension/background.js
+@@ -98,6 +98,19 @@ function tabInfo(t) {
+ }
+ 
+ 
++async function loadError(tab) {
++  const uri = await priv?.documentURI(tab.id).catch(() => "") ?? "";
++  if (!/^about:\w+error\?/.test(uri)) return null;
++  const t = await browser.tabs.get(tab.id).catch(() => tab);
++  return `Tab ${tab.id} shows a browser error page (${new URLSearchParams(uri.split("?")[1]).get("e") || uri.split("?")[0]}) instead of ${t.url}. The page did not load; wait and navigate again, or open a new tab.`;
++}
++
++async function loaded(tab) {
++  const err = await loadError(tab);
++  if (err) throw new Error(err);
++  return tabInfo(await browser.tabs.get(tab.id));
++}
++
+ function withTimeout(promise, ms, label) {
+   return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(`${label} timed out after ${ms}ms`)), ms))]);
+ }
+@@ -153,6 +166,8 @@ async function sendToContent(tab, cmd, args, frameId = frameOf(args.ref)) {
+     try {
+       await browser.tabs.executeScript(tab.id, { file: "content.js", runAt: "document_idle", frameId });
+     } catch (e2) {
++      const err = await loadError(tab);
++      if (err) throw new Error(err);
+       const t = await browser.tabs.get(tab.id).catch(() => tab);
+       throw new Error(`Cannot run page commands on ${t.url || "this tab"} (privileged or unscriptable page: ${e2.message}). Navigate to an http(s) URL first.`);
+     }
+@@ -165,7 +180,7 @@ async function sendToContent(tab, cmd, args, frameId = frameOf(args.ref)) {
+ }
+ 
+ async function trusted(tab, name, data, frameId = 0) {
+-  const r = await priv.send(tab.id, frameId, name, data);
++  const r = await priv.send(tab.id, frameId, name, data).catch(async (e) => { throw new Error(await loadError(tab) ?? e.message); });
+   if (r.error) throw new Error(r.error);
+   return r.result;
+ }
+@@ -502,7 +517,7 @@ async function handle(cmd, args, sid) {
+       use(sid, t.id);
+       priv?.folder(t.id, args.folder || "Claude").catch(() => {});
+       if (args.url) await withLoad(t.id, async () => {}, args.timeout);
+-      return tabInfo(await browser.tabs.get(t.id));
++      return loaded(t);
+     }
+     case "tab_select": {
+       const t = await browser.tabs.get(args.tabId);
+@@ -517,14 +532,14 @@ async function handle(cmd, args, sid) {
+     case "navigate": {
+       const t = await resolveTab(args.tabId, sid);
+       await withLoad(t.id, () => browser.tabs.update(t.id, { url: args.url }), args.timeout);
+-      return tabInfo(await browser.tabs.get(t.id));
++      return loaded(t);
+     }
+     case "back":
+     case "forward":
+     case "reload": {
+       const t = await resolveTab(args.tabId, sid);
+       await withLoad(t.id, () => cmd === "back" ? browser.tabs.goBack(t.id) : cmd === "forward" ? browser.tabs.goForward(t.id) : browser.tabs.reload(t.id, { bypassCache: !!args.bypassCache }), args.timeout);
+-      return tabInfo(await browser.tabs.get(t.id));
++      return loaded(t);
+     }
+     case "screenshot": {
+       const t = await resolveTab(args.tabId, sid);
+--- a/extension/manifest.json
++++ b/extension/manifest.json
+@@ -1,7 +1,7 @@
+ {
+   "manifest_version": 2,
+   "name": "Zen Control",
+-  "version": "0.1.2.15",
++  "version": "0.1.2.16",
+   "description": "Lets Claude Code drive this browser through a local MCP bridge (ws://127.0.0.1:17373).",
+   "browser_specific_settings": {
+     "gecko": {
+--- a/extension/privileged/api.js
++++ b/extension/privileged/api.js
+@@ -78,6 +78,9 @@ this.zenControl = class extends ExtensionAPI {
+             throw new ExtensionUtils.ExtensionError(String(e?.message || e));
+           }
+         },
++        documentURI(tabId) {
++          return context.extension.tabManager.get(tabId).nativeTab.linkedBrowser.browsingContext?.currentWindowGlobal?.documentURI?.spec ?? "";
++        },
+         folder(tabId, label) {
+           try {
+             const tab = context.extension.tabManager.get(tabId).nativeTab, win = tab.documentGlobal;
+--- a/extension/privileged/schema.json
++++ b/extension/privileged/schema.json
+@@ -1 +1 @@
+-[{"namespace": "zenControl", "functions": [{"name": "send", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "frameId", "type": "integer"}, {"name": "name", "type": "string"}, {"name": "data", "type": "any", "optional": true}]}, {"name": "active", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "on", "type": "boolean"}]}, {"name": "folder", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "label", "type": "string"}]}, {"name": "capture", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "rect", "type": "object", "additionalProperties": {"type": "number"}, "optional": true}, {"name": "scale", "type": "number", "optional": true}, {"name": "bg", "type": "string"}]}]}]
++[{"namespace": "zenControl", "functions": [{"name": "send", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "frameId", "type": "integer"}, {"name": "name", "type": "string"}, {"name": "data", "type": "any", "optional": true}]}, {"name": "active", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "on", "type": "boolean"}]}, {"name": "documentURI", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}]}, {"name": "folder", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "label", "type": "string"}]}, {"name": "capture", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "rect", "type": "object", "additionalProperties": {"type": "number"}, "optional": true}, {"name": "scale", "type": "number", "optional": true}, {"name": "bg", "type": "string"}]}]}]

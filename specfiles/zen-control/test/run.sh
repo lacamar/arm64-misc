@@ -11,6 +11,7 @@ node -e 'const f=process.argv[1],fs=require("fs");fs.writeFileSync(f,fs.readFile
 cp $W/build-xpi.mjs $T/ && node $T/build-xpi.mjs >/dev/null
 printf '{"policies":{"Preferences":{"extensions.experiments.enabled":{"Value":true,"Status":"default"}},"ExtensionSettings":{"zen-control@local":{"installation_mode":"normal_installed","install_url":"file://%s/zen-control.xpi"}}}}' $T > $T/policies/policies.json
 mount --bind $T/policies /etc/zen/policies
+[ ! -e /usr/lib/systemd/user/zen-control.service ] || mount --bind /dev/null /usr/lib/systemd/user/zen-control.service
 cat > $T/profile/user.js <<'P'
 user_pref("xpinstall.signatures.required", false);
 user_pref("browser.shell.checkDefaultBrowser", false);
@@ -24,7 +25,7 @@ P
 node $H/pages.mjs > $T/pages.log 2>&1 &
 PAGES=$!
 env -u DBUS_SESSION_BUS_ADDRESS -u WAYLAND_DISPLAY -u DISPLAY HOME=$T/home XDG_CACHE_HOME=$T/home/.cache MOZ_HEADLESS=1 MOZ_HEADLESS_WIDTH=1280 MOZ_HEADLESS_HEIGHT=800 \
-  /opt/zen/zen --profile $T/profile --no-remote about:blank > $T/zen.log 2>&1 &
+  /usr/lib64/zen/zen --profile $T/profile --no-remote about:blank > $T/zen.log 2>&1 &
 ZEN=$!
 node $H/client.mjs "$W" "$@" || true
 kill $ZEN $PAGES 2>/dev/null; sleep 1
