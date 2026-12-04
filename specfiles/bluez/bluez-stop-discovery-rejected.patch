@@ -1,0 +1,28 @@
+--- a/src/adapter.c
++++ b/src/adapter.c
+@@ -1989,2 +1989,19 @@
+ 
++static void restart_stop_discovery_complete(uint8_t status, uint16_t length,
++					const void *param, void *user_data)
++{
++	struct btd_adapter *adapter = user_data;
++
++	DBG("status 0x%02x", status);
++
++	if (status != MGMT_STATUS_REJECTED)
++		return;
++
++	adapter->discovery_type = 0x00;
++	adapter->discovery_enable = 0x00;
++
++	if (adapter->discovery_list && !adapter->discovery_suspended)
++		trigger_start_discovery(adapter, 0);
++}
++
+ static bool start_discovery_timeout(gpointer user_data)
+@@ -2038,3 +2055,4 @@
+ 					adapter->dev_id, sizeof(cp), &cp,
+-					NULL, NULL, NULL);
++					restart_stop_discovery_complete, adapter,
++					NULL);
+ 
