@@ -1,6 +1,6 @@
 Name:           waycorner
 Version:        0.2.3
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Hot corners for Wayland. Create anchors in the corners of your monitors and execute a command of your choice.
 
 License:        MIT
@@ -34,6 +34,9 @@ mv %{name}-%{version}-vendor/vendor vendor
 %define debug_package %{nil}
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 0.2.3-4
+- Three vendor-tarballer.sh copies are now 2-line wrappers that exec the shared tools/cargo-vendor-tar
+
 * Mon Mar 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.2.3-2
  - Update to 0.2.3
 
