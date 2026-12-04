@@ -9,7 +9,7 @@ Name:        umu-launcher-git
 Conflicts:   umu-launcher
 Provides:    umu-launcher
 Version:     %{tag}^%{bumpver}.git.%{shortcommit}
-Release:     1%{?dist}
+Release:     2%{?dist}
 Summary:     A tool for launching non-steam games with proton
 
 License:        GPLv3
@@ -70,6 +70,9 @@ make DESTDIR=%{buildroot} PYTHONDIR=%{python3_sitelib} install
 %{python3_sitelib}/umu*
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.4^0.git.e2b203a-2
+- Three vendor-tarballer.sh copies are now 2-line wrappers that exec the shared tools/cargo-vendor-tar
+
 * Sun Nov 15 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.4^0.git.e2b203a-1
 - Normalize spec for mx-rpm -U
 
