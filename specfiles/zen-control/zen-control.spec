@@ -9,7 +9,7 @@
 
 Name:           zen-control
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        25%{?dist}
+Release:        26%{?dist}
 Summary:        MCP bridge and WebExtension to drive the Zen browser from Claude Code
 
 License:        LicenseRef-Not-specified
@@ -35,6 +35,7 @@ Patch14:        0015-background-tabs-stay-visible.patch
 Patch15:        0016-daemon-bridge.patch
 Patch16:        0017-origin-check.patch
 Patch17:        0018-error-page-reporting.patch
+Patch18:        0019-bridge-token.patch
 
 BuildArch:      noarch
 
@@ -111,6 +112,9 @@ install -Dpm0644 %{SOURCE1} %{buildroot}%{_userunitdir}/%{name}.service
 %config(noreplace) %{_sysconfdir}/zen/policies/policies.json
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 0.1.2^0.git.4de1d80-26
+- Require runtime-dir token on /ctl and /ext
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 0.1.2^0.git.4de1d80-25
 - Report browser error pages on navigate and page commands
 
