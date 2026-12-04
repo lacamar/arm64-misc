@@ -24,9 +24,9 @@
 # Convince rust-srpm-macros to use Cargo.lock with the Smithay commit.
 %global __cargo_common_opts %{?_smp_mflags} -Z avoid-dev-deps --locked
 
-%global bumpver 35
+%global bumpver 36
 %global tag 26.04
-%global commit 6a6a6a79e010e4e89f48f9b0df511268c8231219
+%global commit 531038d81871ab68c5d279156333ff52bee4df4b
 %global shortcommit %{sub %{commit} 1 8}
 %global smithay_commit 57e69728632a5bff49a1f278d5fc1559e847e57e
 
@@ -186,6 +186,9 @@ install -Dm644 -t %{buildroot}%{zsh_completions_dir} ./_niri
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^36.git.531038d8-55
+- Update to commit 531038d81871ab68c5d279156333ff52bee4df4b
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^35.git.6a6a6a79-55
 - Update to commit 6a6a6a79e010e4e89f48f9b0df511268c8231219
 
