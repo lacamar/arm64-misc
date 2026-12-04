@@ -92,9 +92,9 @@
 
 Name:           mesa
 Summary:        Mesa graphics libraries
-%global commit 85ce2568c1ce8e58629696ea1e2ba9232ecbdb37
+%global commit aa47b297c3f204b450172e72382b2a5106a1078a
 %global shortcommit %{sub %{commit} 1 8}
-%global bumpver 23
+%global bumpver 24
 %global ver 27.0.0
 Version:        %{ver}~%{bumpver}.git.%{shortcommit}
 Release:        7%{?dist}
@@ -785,6 +785,9 @@ ln -s libGLX_mesa.so.0 %{buildroot}%{_libdir}/libGLX_system.so.0
 %endif
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~24.git.aa47b297-7
+- Update to commit aa47b297c3f204b450172e72382b2a5106a1078a
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~23.git.85ce2568-7
 - Rebased hk-placed-map.patch onto mesa cabff485 (hk_image.h context moved by the new plane offset fie
 - all 6 spec patches apply with --fuzz=0
