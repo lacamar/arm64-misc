@@ -97,7 +97,7 @@ Summary:        Mesa graphics libraries
 %global bumpver 23
 %global ver 27.0.0
 Version:        %{ver}~%{bumpver}.git.%{shortcommit}
-Release:        6%{?dist}
+Release:        7%{?dist}
 License:        MIT AND BSD-3-Clause AND SGI-B-2.0
 URL:            https://mesa3d.org
 
@@ -785,6 +785,10 @@ ln -s libGLX_mesa.so.0 %{buildroot}%{_libdir}/libGLX_system.so.0
 %endif
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~23.git.85ce2568-7
+- Rebased hk-placed-map.patch onto mesa cabff485 (hk_image.h context moved by the new plane offset fie
+- all 6 spec patches apply with --fuzz=0
+
 * Tue Dec 01 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~23.git.85ce2568-6
 - Update to commit 85ce2568c1ce8e58629696ea1e2ba9232ecbdb37
 
