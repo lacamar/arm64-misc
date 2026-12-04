@@ -1,0 +1,53 @@
+--- a/src/gatt-client.c
++++ b/src/gatt-client.c
+@@ -2415,4 +2415,35 @@
+ }
+ 
++static void descriptor_clear_ops(void *data, void *user_data)
++{
++	struct descriptor *desc = data;
++
++	desc->read_op = NULL;
++	desc->write_op = NULL;
++}
++
++static void characteristic_clear_ops(void *data, void *user_data)
++{
++	struct characteristic *chrc = data;
++
++	chrc->read_op = NULL;
++	chrc->write_op = NULL;
++	queue_foreach(chrc->descs, descriptor_clear_ops, NULL);
++}
++
++static void service_clear_ops(void *data, void *user_data)
++{
++	struct service *service = data;
++
++	queue_foreach(service->chrcs, characteristic_clear_ops, NULL);
++}
++
++static void client_drop_gatt(struct btd_gatt_client *client)
++{
++	bt_gatt_client_unref(client->gatt);
++	client->gatt = NULL;
++	queue_foreach(client->services, service_clear_ops, NULL);
++}
++
+ void btd_gatt_client_connected(struct btd_gatt_client *client)
+ {
+@@ -2427,5 +2458,5 @@
+ 	DBG("Device connected.");
+ 
+-	bt_gatt_client_unref(client->gatt);
++	client_drop_gatt(client);
+ 	client->gatt = bt_gatt_client_clone(gatt);
+ 
+@@ -2494,6 +2525,5 @@
+ 	queue_foreach(client->all_notify_clients, clear_notify_id, NULL);
+ 
+-	bt_gatt_client_unref(client->gatt);
+-	client->gatt = NULL;
++	client_drop_gatt(client);
+ }
+ 

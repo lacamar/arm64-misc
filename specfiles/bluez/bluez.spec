@@ -6,7 +6,7 @@
 
 Name:    bluez
 Version: 5.88
-Release: 1%{?dist}.1
+Release: 1%{?dist}.2
 Summary: Bluetooth utilities
 License: GPL-2.0-or-later
 URL:     http://www.bluez.org/
@@ -14,6 +14,7 @@ URL:     http://www.bluez.org/
 Source0: https://www.kernel.org/pub/linux/bluetooth/%{name}-%{version}.tar.xz
 
 Patch0:  bluez-stop-discovery-rejected.patch
+Patch1:  bluez-gatt-client-stale-ops.patch
 
 BuildRequires: dbus-devel >= 1.6
 BuildRequires: glib2-devel
@@ -315,5 +316,8 @@ fi
 %{_userunitdir}/obex.service
 
 %changelog
+* Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 5.88-1.2
+- Clear GATT read/write ops on disconnect
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 5.88-1.1
 - Restart discovery when restart stop is rejected
