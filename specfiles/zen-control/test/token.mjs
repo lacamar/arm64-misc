@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
 const { WebSocket } = createRequire(resolve(process.argv[2]) + "/package.json")("ws");
@@ -19,6 +19,7 @@ export default async function (call) {
     ["/ctl", 401], ["/ctl?token=wrong", 401], [`/ctl?token=${token}`, 101],
     ["/ext", 401], ["/ext?token=wrong", 401], [`/ext?token=${token}`, 101],
   ];
+  if ((statSync(`${process.env.XDG_RUNTIME_DIR}/zen-control/token`).mode & 0o777) !== 0o600) throw new Error("token file is not 0600");
   if (!(await call("browser_status", {}, true)).includes('"connected": true')) throw new Error("extension did not connect with the token");
   for (const [path, want] of cases) {
     const got = await handshake(path);
