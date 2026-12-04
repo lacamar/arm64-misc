@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global buildflags RELEASE=1 LOGO=fedora
 
-%global fatfs_commit 4eccb50d011146fbed20e133d33b22f3c27292e7
+%global fatfs_commit 38b3a7950bf0e765e34286d1dfe76c519ee347e2
 
 %global _description %{expand:
 m1n1 is the bootloader developed by the Asahi Linux project to bridge the Apple
@@ -11,7 +11,7 @@ m1n1 is the bootloader developed by the Asahi Linux project to bridge the Apple
 
 Name:           m1n1
 Version:        %(echo '%{srcversion}' | tr '-' '~')
-Release:        100%{?dist}
+Release:        101%{?dist}
 Summary:        Bootloader and experimentation playground for Apple Silicon
 
 License:        GPL-2.0-or-later AND CC0-1.0 AND OFL-1.1-RFN AND Zlib AND (BSD-2-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-2.0-or-later) AND MIT AND (MIT OR Apache-2.0)
@@ -151,5 +151,8 @@ install -Dpm0644 m1n1.conf.example %{buildroot}%{_sysconfdir}/m1n1.conf
 %{_udevrulesdir}/80-m1n1.rules
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 2.0.1-101
+- Bump rust-fatfs to 38b3a79
+
 * Thu Dec 03 2026 Lachlan Marie <lchlnm@pm.me> - 2.0.1-100
 - 1 MiB kboot DT buffer (fairydust 905+ DTBs overflow 96 KiB)
