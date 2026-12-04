@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        54%{?dist}
+Release:        55%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -186,6 +186,10 @@ install -Dm644 -t %{buildroot}%{zsh_completions_dir} ./_niri
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^34.git.81367d1c-55
+- Rebased niri-vulkan.patch onto niri 81367d1c (winit.rs import hunk now keeps upstream Color32F)
+- spec updated to commit 81367d1c, bumpver 34
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^34.git.81367d1c-54
 - Update to commit 81367d1c9ba94ad7b137ef4efab6549057e7b7e3
 - Rebase niri-vulkan.patch
