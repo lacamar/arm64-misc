@@ -1,0 +1,55 @@
+set -u
+check=$(realpath "$(dirname "$0")/check-specs")
+fails=0
+
+spec() {
+  printf 'Name: foo\nVersion: %s\n\n%%changelog\n%s\n' "$1" "$2" > foo.spec
+}
+
+expect() {
+  local want=$1 name=$2 got=0
+  "$check" 2>/dev/null || got=$?
+  if [[ $got == "$want" ]]; then echo "ok   $name"; else echo "FAIL $name: rc=$got want=$want"; fails=1; fi
+  git reset -q --hard
+}
+
+old='* Mon Jan 05 2026 A <a@b> - 1-1
+- Init'
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+git init -q
+git config user.email t@t
+git config user.name t
+spec 1 "$old"
+git add foo.spec
+expect 0 "new spec"
+spec 1 "$old"
+git add foo.spec
+git commit -qm init
+
+spec 2 "$old"
+git add foo.spec
+expect 1 "modified spec without new entry"
+
+spec 2 "* Tue Jan 06 2026 A <a@b> - 2-1
+ - Bump
+$old"
+git add foo.spec
+expect 1 "space-indented bullet"
+
+spec 2 "* Tue Jan 06 2026 A <a@b> - 2-1
+- Bump
+$old"
+git add foo.spec
+expect 0 "valid entry"
+
+spec 1 '%autochangelog'
+git add foo.spec
+git commit -qm auto
+spec 2 '%autochangelog'
+git add foo.spec
+expect 0 "autochangelog"
+
+exit $fails
