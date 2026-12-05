@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.28.0
-Release:        42%{?dist}
+Release:        43%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -16,6 +16,8 @@ Source1:        %{url}/releases/download/%{version}/%{name}-%{version}.tar.gz.si
 # Daniel Eklöf (Git signing) <daniel@ekloef.se>
 Source2:        gpgkey-5BBD4992C116573F.asc
 Source3:        org.codeberg.dnkl.foot.metainfo.xml
+Source4:        foot-mcp
+Source5:        test-foot-mcp
 
 # Session save/restore for --server (downstream)
 Patch0:         foot-session-restore.patch
@@ -31,6 +33,7 @@ Patch9:         foot-no-done-notify.patch
 Patch10:        foot-sidebar-auto-reveal.patch
 Patch11:        foot-split-drag-live.patch
 Patch12:        foot-pointer-focus-detach.patch
+Patch13:        foot-ctl.patch
 
 BuildRequires:  gcc
 BuildRequires:  gpgverify
@@ -99,6 +102,15 @@ Requires:       ncurses-base
 %description    terminfo
 %{summary}.
 
+%package        mcp
+Summary:        MCP server to drive %{name} tabs
+BuildArch:      noarch
+Requires:       %{name} = %{version}-%{release}
+
+%description    mcp
+MCP stdio server that lists, focuses, splits, renames and pins %{name}
+tabs and sends text to them through footclient --ctl.
+
 
 %prep
 %{gpgverify} --keyring='%{SOURCE2}' --signature='%{SOURCE1}' --data='%{SOURCE0}'
@@ -114,6 +126,7 @@ Requires:       ncurses-base
 
 %install
 %meson_install
+install -D -pm0755 %{SOURCE4} %{buildroot}%{_bindir}/%{name}-mcp
 install -D -pv -m0644 %{SOURCE3} \
     %{buildroot}%{_metainfodir}/org.codeberg.dnkl.foot.metainfo.xml
 # Will be installed to correct location with rpm macros
@@ -122,6 +135,7 @@ rm %{buildroot}%{_docdir}/%{name}/LICENSE
 
 %check
 %meson_test
+python3 %{SOURCE5} %{buildroot}%{_bindir}/%{name}-mcp
 appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/*.metainfo.xml
 desktop-file-validate \
     %{buildroot}/%{_datadir}/applications/%{name}*.desktop
@@ -164,8 +178,15 @@ desktop-file-validate \
 %{_datadir}/terminfo/f/%{foot_terminfo}
 %{_datadir}/terminfo/f/%{foot_terminfo}-direct
 
+%files mcp
+%{_bindir}/%{name}-mcp
+
 
 %changelog
+* Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-43
+- Add footclient --ctl tab commands
+- Add foot-mcp subpackage
+
 * Thu Dec 03 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-42
 - Fix crash on sidebar click after closing moused pane
 

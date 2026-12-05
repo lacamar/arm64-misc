@@ -1,0 +1,82 @@
+#!/usr/bin/python3
+import json
+import os
+import subprocess
+import sys
+
+ID = {"id": {"type": "integer", "description": "FOOT_TAB_ID of the tab, or a PID inside it"}}
+TOOLS = {
+    "list": ("List foot tabs with id, window, active, pinned and title", {}),
+    "focus": ("Bring a tab and its window to the front", ID),
+    "split": ("Open a new split pane next to a tab", ID),
+    "send": ("Type text into a tab; end with \\r to submit", {**ID, "text": {"type": "string"}}),
+    "rename": ("Set the tab label; empty restores the title", {**ID, "label": {"type": "string"}}),
+    "pin": ("Pin or unpin a tab", {**ID, "pinned": {"type": "boolean"}}),
+}
+
+
+def socket_args():
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime is None:
+        return []
+    pointer = f"{runtime}/foot-tab-{os.environ.get('WAYLAND_DISPLAY', 'wayland-0')}.sock"
+    return [f"--server-socket={pointer}"] if os.path.exists(pointer) else []
+
+
+def call(name, args):
+    argv = [name] + [str(args["id"])] if name != "list" else [name]
+    if name in ("send", "rename"):
+        argv.append(args["text" if name == "send" else "label"])
+    elif name == "pin":
+        argv.append("1" if args["pinned"] else "0")
+    proc = subprocess.run(["footclient", *socket_args(), "--ctl", "--", *argv],
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        return f"footclient --ctl {name} failed ({proc.returncode}): {proc.stderr.strip()}", True
+    if name != "list":
+        return "ok", False
+    tabs = [dict(zip(("id", "window", "active", "pinned", "title"), line.split("\t", 4)))
+            for line in proc.stdout.splitlines()]
+    for tab in tabs:
+        tab.update(id=int(tab["id"]), window=int(tab["window"]),
+                   active=tab["active"] == "1", pinned=tab["pinned"] == "1")
+    return json.dumps(tabs), False
+
+
+def handle(msg):
+    method, params = msg.get("method"), msg.get("params") or {}
+    if method == "initialize":
+        return {"protocolVersion": params.get("protocolVersion", "2025-06-18"),
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "foot", "version": "1"}}
+    if method == "tools/list":
+        return {"tools": [{"name": f"foot_{n}", "description": d,
+                           "inputSchema": {"type": "object", "properties": p, "required": list(p)}}
+                          for n, (d, p) in TOOLS.items()]}
+    if method == "tools/call":
+        name = params.get("name", "").removeprefix("foot_")
+        if name not in TOOLS:
+            raise ValueError(f"unknown tool {params.get('name')}")
+        text, error = call(name, params.get("arguments") or {})
+        return {"content": [{"type": "text", "text": text}], "isError": error}
+    if method == "ping":
+        return {}
+    raise LookupError(method)
+
+
+def main():
+    for line in sys.stdin:
+        msg = json.loads(line)
+        if "id" not in msg:
+            continue
+        try:
+            reply = {"result": handle(msg)}
+        except (ValueError, KeyError) as e:
+            reply = {"error": {"code": -32602, "message": f"invalid params: {e}"}}
+        except LookupError as e:
+            reply = {"error": {"code": -32601, "message": f"method not found: {e}"}}
+        print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], **reply}), flush=True)
+
+
+if __name__ == "__main__":
+    main()

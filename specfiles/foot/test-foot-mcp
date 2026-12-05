@@ -1,0 +1,64 @@
+#!/usr/bin/python3
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+STUB = """#!/bin/sh
+printf '%s\\n' "$*" >> "$LOG"
+case "$*" in *" 999"*) exit 1;; esac
+[ "$4" = list ] && printf '12\\t12\\t1\\t0\\tvim a.c\\n13\\t12\\t0\\t1\\tagent\\tx\\n'
+exit 0
+"""
+
+with tempfile.TemporaryDirectory() as tmp:
+    stub = os.path.join(tmp, "footclient")
+    with open(stub, "w") as f:
+        f.write(STUB)
+    os.chmod(stub, 0o755)
+    open(os.path.join(tmp, "foot-tab-w9.sock"), "w").close()
+    log = os.path.join(tmp, "log")
+    env = {**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "LOG": log,
+           "XDG_RUNTIME_DIR": tmp, "WAYLAND_DISPLAY": "w9"}
+    calls = [
+        ("initialize", {"protocolVersion": "2024-11-05"}),
+        ("tools/list", {}),
+        ("tools/call", {"name": "foot_list", "arguments": {}}),
+        ("tools/call", {"name": "foot_focus", "arguments": {"id": 12}}),
+        ("tools/call", {"name": "foot_split", "arguments": {"id": 12}}),
+        ("tools/call", {"name": "foot_send", "arguments": {"id": 12, "text": "-ls\r"}}),
+        ("tools/call", {"name": "foot_rename", "arguments": {"id": 13, "label": "a b"}}),
+        ("tools/call", {"name": "foot_pin", "arguments": {"id": 13, "pinned": False}}),
+        ("tools/call", {"name": "foot_focus", "arguments": {"id": 999}}),
+        ("tools/call", {"name": "foot_nope", "arguments": {}}),
+        ("tools/call", {"name": "foot_focus", "arguments": {}}),
+        ("bogus", {}),
+    ]
+    stdin = "".join(json.dumps({"jsonrpc": "2.0", "id": i, "method": m, "params": p}) + "\n"
+                    for i, (m, p) in enumerate(calls))
+    stdin += json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n"
+    out = subprocess.run([sys.argv[1]], input=stdin, capture_output=True, text=True,
+                         env=env, check=True).stdout
+    replies = [json.loads(line) for line in out.splitlines()]
+    assert [r["id"] for r in replies] == list(range(len(calls))), replies
+
+    assert replies[0]["result"]["protocolVersion"] == "2024-11-05"
+    assert [t["name"] for t in replies[1]["result"]["tools"]] == [
+        "foot_list", "foot_focus", "foot_split", "foot_send", "foot_rename", "foot_pin"]
+    assert json.loads(replies[2]["result"]["content"][0]["text"]) == [
+        {"id": 12, "window": 12, "active": True, "pinned": False, "title": "vim a.c"},
+        {"id": 13, "window": 12, "active": False, "pinned": True, "title": "agent\tx"}]
+    assert all(r["result"] == {"content": [{"type": "text", "text": "ok"}], "isError": False}
+               for r in replies[3:8]), replies[3:8]
+    assert replies[8]["result"]["isError"] is True
+    assert replies[9]["error"]["code"] == -32602
+    assert replies[10]["error"]["code"] == -32602
+    assert replies[11]["error"]["code"] == -32601
+
+    with open(log, newline="") as f:
+        sock = f"--server-socket={tmp}/foot-tab-w9.sock --ctl --"
+        assert f.read().split("\n")[:-1] == [f"{sock} {a}" for a in (
+            "list", "focus 12", "split 12", "send 12 -ls\r", "rename 13 a b", "pin 13 0",
+            "focus 999")]
+print("ok")
