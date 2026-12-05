@@ -1,14 +1,14 @@
-%global objc_commit 762f9d7ed2a518cbd8ab13c3ace3176de2db08f0
-%global make_commit d0349cc83a23367acdc53df364f73504c281b26c
-%global base_commit 3d7013e144b153abcd6c088dc8d6c64ebd43bc4b
+%global objc_commit d0b8a0401d030a23e1ca1218290b83b9ba892ed6
+%global make_commit f5ca397bd33dad080391dc93609b03a76544b1a2
+%global base_commit cc09f3f1857373e7b76256ed29ee6ee41d9f76f0
 %global toolchain clang
 %global privlib %{_libdir}/%{name}
 %global __provides_exclude_from ^%{privlib}/.*$
 %global __requires_exclude ^lib(objc|gnustep-base)\\.so.*$
 
 Name:           mil-hwx-compiler
-Version:        0.3.4
-Release:        4%{?dist}
+Version:        0.3.5
+Release:        1%{?dist}
 Summary:        Core ML MIL to Apple Neural Engine program compiler
 License:        MIT AND LGPL-2.1-or-later
 URL:            https://github.com/joshuaswarren/mil-hwx-compiler
@@ -96,6 +96,12 @@ python3 tests/test_h14_fixture_programs.py build/mil-hwxc
 %{privlib}/
 
 %changelog
+* Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 0.3.5-1
+- Update to 0.3.5
+- Update objc to d0b8a0401d030a23e1ca1218290b83b9ba892ed6
+- Update make to f5ca397bd33dad080391dc93609b03a76544b1a2
+- Update base to cc09f3f1857373e7b76256ed29ee6ee41d9f76f0
+
 * Sat Nov 28 2026 Lachlan Marie <lchlnm@pm.me> - 0.3.4-4
 - Update objc to 762f9d7ed2a518cbd8ab13c3ace3176de2db08f0
 
