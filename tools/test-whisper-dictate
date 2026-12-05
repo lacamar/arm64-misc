@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -u
+root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel) || exit 1
+tmp=$(mktemp -d) || exit 1
+pgid=
+trap '[[ -n $pgid ]] && kill -KILL -- "-$pgid" 2>/dev/null; rm -rf "$tmp"' EXIT
+fails=0
+fail() { echo "FAIL $*"; fails=1; }
+
+mkdir -p "$tmp/bin" "$tmp/run" "$tmp/data/whisper" || exit 1
+: >"$tmp/data/whisper/ggml-large-v3-turbo.bin" || exit 1
+cat >"$tmp/bin/whisper-stream" <<'EOF' || exit 1
+#!/bin/sh
+cat <<'OUT'
+init: found 1 capture devices:
+[Start speaking]
+
+### Transcription 0 START | t0 = 0 ms | t1 = 4000 ms
+
+[00:00:00.000 --> 00:00:04.000]   Hello world.
+[00:00:00.000 --> 00:00:02.000]   [BLANK_AUDIO]
+[00:00:00.000 --> 00:00:02.000]   (wind blowing)
+[00:00:00.000 --> 00:00:02.000]   *music*
+[00:00:00.000 --> 00:00:02.000]   Thank you.
+[00:00:00.000 --> 00:00:02.000]   Thanks for watching!
+[00:00:00.000 --> 00:00:02.000]   Takk for meg.
+[00:00:00.000 --> 00:00:02.000]
+[00:00:04.000 --> 00:00:08.000]   - Second phrase, with [brackets].
+
+### Transcription 0 END
+OUT
+touch "$WHISPER_TEST_DONE"
+exec sleep 300
+EOF
+printf '#!/bin/sh\nprintf "%%s|\\n" "$2" >>"$WHISPER_TEST_TYPED"\n' >"$tmp/bin/wtype" || exit 1
+printf '#!/bin/sh\n' >"$tmp/bin/notify-send" || exit 1
+chmod +x "$tmp"/bin/* || exit 1
+
+export PATH="$tmp/bin:$PATH" XDG_RUNTIME_DIR="$tmp/run" XDG_DATA_HOME="$tmp/data"
+export WHISPER_TEST_TYPED="$tmp/typed" WHISPER_TEST_DONE="$tmp/done"
+dictate="$root/specfiles/whisper-cpp/whisper-dictate"
+
+sh "$dictate" || fail "first run exit $?"
+[[ -s $tmp/run/whisper-dictate/pgid ]] || fail "no pgid file after start"
+pgid=$(cat "$tmp/run/whisper-dictate/pgid" 2>/dev/null)
+for _ in $(seq 50); do
+  [[ -e $tmp/done && $(wc -l <"$tmp/typed" 2>/dev/null) -ge 2 ]] && break
+  sleep 0.1
+done
+sleep 0.2
+expected=$'Hello world. |\nSecond phrase, with [brackets]. |'
+typed=$(cat "$tmp/typed" 2>/dev/null)
+[[ $typed == "$expected" ]] || fail "typed text:"$'\n'"$typed"
+kill -0 -- "-$pgid" 2>/dev/null || fail "process group $pgid not running"
+
+sh "$dictate" || fail "second run exit $?"
+[[ -e $tmp/run/whisper-dictate/pgid ]] && fail "pgid file left after stop"
+for _ in $(seq 20); do
+  kill -0 -- "-$pgid" 2>/dev/null || break
+  sleep 0.1
+done
+kill -0 -- "-$pgid" 2>/dev/null && fail "process group $pgid still running"
+
+[[ $fails == 0 ]] && echo "PASS whisper-dictate"
+exit $fails
