@@ -1,6 +1,6 @@
 Name:           steam-box64
 Version:        0
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        Steam wrapper running x86 Steam via box64 on Fedora Asahi Remix
 
 License:        MIT
@@ -72,6 +72,10 @@ install -Dpm0644 -t %{buildroot}%{_datadir}/icons/hicolor/scalable/apps %{SOURCE
 %{_datadir}/icons/hicolor/scalable/apps/steam-box64.svg
 
 %changelog
+* Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 0-5
+- Add specfiles/steam-box64/test_wine_ec.py: fake Steam tree/HOME, stubbed wine/bwrap/realign
+- asserts symlink targets (newest Proton ARM64, relink), aliases, cp -u, user.reg regedit, overrides, 
+
 * Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 0-4
 - Add test_steam_muvm.py: host_pid offset-9 rewrite, type/length pass-through, missing/invalid environ
 - mutation-checked
