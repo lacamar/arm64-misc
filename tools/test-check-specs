@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 set -u
 check=$(realpath "$(dirname "$0")/check-specs")
 fails=0
@@ -16,9 +17,9 @@ expect() {
 old='* Mon Jan 05 2026 A <a@b> - 1-1
 - Init'
 
-tmp=$(mktemp -d)
+tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
-cd "$tmp"
+cd "$tmp" || exit 1
 git init -q
 git config user.email t@t
 git config user.name t
