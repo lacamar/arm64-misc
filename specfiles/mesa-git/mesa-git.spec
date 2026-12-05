@@ -43,9 +43,9 @@
 
 Name:           mesa
 Summary:        Mesa graphics libraries
-%global commit 8d2f221fb675f26970e3b22b6d65bec5a3ef4e1d
+%global commit 14a8017aafb87f471b43274912ca75947c04c6a1
 %global shortcommit %{sub %{commit} 1 8}
-%global bumpver 26
+%global bumpver 27
 %global ver 27.0.0
 Version:        %{ver}~%{bumpver}.git.%{shortcommit}
 Release:        8%{?dist}
@@ -615,6 +615,9 @@ ln -s libGLX_mesa.so.0 %{buildroot}%{_libdir}/libGLX_system.so.0
 %endif
 
 %changelog
+* Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~27.git.14a8017a-8
+- Update to commit 14a8017aafb87f471b43274912ca75947c04c6a1
+
 * Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~26.git.8d2f221f-8
 - Drop RHEL, x86 and s390x conditionals
 - Drop d3d12 and dzn
