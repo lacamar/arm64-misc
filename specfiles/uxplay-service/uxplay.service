@@ -1,0 +1,11 @@
+[Unit]
+Description=UxPlay - AirPlay Mirroring Receiver
+After=pipewire.service wireplumber.service graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/uxplay -vs waylandsink
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,6 +1,6 @@
 Name:           shairport-sync
 Version:        5.6.3
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        AirTunes emulator. Multi-Room with Audio Synchronisation
 # MIT licensed except for tinysvcmdns under BSD,
 # FFTConvolver/ under GPLv3+ and audio_sndio.c
@@ -9,6 +9,7 @@ Summary:        AirTunes emulator. Multi-Room with Audio Synchronisation
 License:        LicenseRef-Callaway-MIT AND LicenseRef-Callaway-BSD AND GPL-3.0-or-later AND ISC
 URL:            https://github.com/mikebrady/shairport-sync
 Source0:        https://github.com/mikebrady/%{name}/archive/%{version}/%{name}-%{version}.tar.gz
+Source1:        shairport-sync-user.service
 
 Requires: avahi
 BuildRequires: make
@@ -93,13 +94,16 @@ rm %{buildroot}/etc/shairport-sync.conf.sample
 mkdir -p %{buildroot}/%{_sharedstatedir}/%{name}
 
 install -m0644 -D shairport-sync.sysusers.conf %{buildroot}%{_sysusersdir}/shairport-sync.conf
+install -m0644 -D %{SOURCE1} %{buildroot}%{_userunitdir}/%{name}.service
 
 
 %post
 %systemd_post %{name}.service
+%systemd_user_post %{name}.service
 
 %preun
 %systemd_preun %{name}.service
+%systemd_user_preun %{name}.service
 
 %postun
 %systemd_postun_with_restart %{name}.service
@@ -111,12 +115,16 @@ install -m0644 -D shairport-sync.sysusers.conf %{buildroot}%{_sysusersdir}/shair
 /usr/bin/shairport-sync
 /usr/share/man/man1/shairport-sync.1.gz
 %{_unitdir}/%{name}.service
+%{_userunitdir}/%{name}.service
 %doc README.md RELEASENOTES.md TROUBLESHOOTING.md
 %license LICENSES
 %attr(-, %{name}, %{name}) %{_sharedstatedir}/%{name}
 %{_sysusersdir}/shairport-sync.conf
 
 %changelog
+* Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 5.6.3-2
+- Add user unit
+
 * Sun Nov 15 2026 Lachlan Marie <lchlnm@pm.me> - 5.6.3-1
 - Normalize spec for mx-rpm -U
 

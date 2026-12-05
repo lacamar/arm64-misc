@@ -1,0 +1,15 @@
+[Unit]
+Description=Shairport Sync - AirPlay Audio Receiver
+After=pipewire.service wireplumber.service graphical-session.target
+PartOf=graphical-session.target
+Requires=pipewire.service
+
+[Service]
+ExecStart=/usr/bin/shairport-sync -v -o pipewire --log-to-syslog
+SystemCallArchitectures=native
+MemoryDenyWriteExecute=true
+NoNewPrivileges=true
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -u
+root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel) || exit 1
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+fails=0
+fail() { echo "FAIL $*"; fails=1; }
+
+mkdir "$tmp/units" || exit 1
+command cp -f "$root/specfiles/shairport-sync/shairport-sync-user.service" "$tmp/units/shairport-sync.service" || exit 1
+command cp -f "$root/specfiles/uxplay-service/uxplay.service" "$tmp/units/uxplay.service" || exit 1
+for u in "$tmp"/units/*.service; do
+  out=$(systemd-analyze --user verify "$u" 2>&1) || fail "verify $(basename "$u"): $out"
+done
+grep -qx 'ExecStart=/usr/bin/uxplay -vs waylandsink' "$tmp/units/uxplay.service" || fail "uxplay ExecStart"
+grep -qx 'WantedBy=graphical-session.target' "$tmp/units/uxplay.service" || fail "uxplay WantedBy"
+grep -qx 'ExecStart=/usr/bin/shairport-sync -v -o pipewire --log-to-syslog' "$tmp/units/shairport-sync.service" || fail "shairport-sync ExecStart"
+grep -q nqptp "$tmp/units/shairport-sync.service" && fail "shairport-sync user unit pulls nqptp"
+
+rpmspec -P "$root/specfiles/shairport-sync/shairport-sync.spec" 2>/dev/null | grep -qx '/usr/lib/systemd/user/shairport-sync.service' \
+  || fail "shairport-sync.spec does not ship the user unit"
+
+command cp -f "$root/specfiles/uxplay-service/uxplay.service" "$tmp/" || exit 1
+rpmbuild -bb --quiet --define "_topdir $tmp/rpm" --define "_sourcedir $tmp" \
+  "$root/specfiles/uxplay-service/uxplay-service.spec" >"$tmp/build.log" 2>&1 || { cat "$tmp/build.log"; fail "uxplay-service build"; }
+rpm -qlp "$tmp"/rpm/RPMS/noarch/uxplay-service-*.rpm 2>/dev/null | grep -qx '/usr/lib/systemd/user/uxplay.service' \
+  || fail "uxplay-service rpm does not ship the user unit"
+
+[[ $fails == 0 ]] && echo "PASS airplay units"
+exit $fails
