@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -u
+build=$(realpath "${1:?usage: test-foot-ctl FOOT_BUILD_DIR}") || exit 1
+tmp=$(mktemp -d) || exit 1
+trap 'kill $foot_pid $sway_pid 2>/dev/null; rm -rf "$tmp"' EXIT
+mkdir -m700 "$tmp/rt" || exit 1
+export HOME=$tmp XDG_RUNTIME_DIR=$tmp/rt XDG_STATE_HOME=$tmp/st XDG_CONFIG_HOME=$tmp/st
+unset DISPLAY SWAYSOCK
+printf 'output HEADLESS-1 resolution 1280x800\n' > "$tmp/sway.cfg"
+WAYLAND_DISPLAY= WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
+    sway -c "$tmp/sway.cfg" >/dev/null 2>&1 & sway_pid=$!
+sleep 2
+export WAYLAND_DISPLAY=wayland-1
+"$build/foot" --server="$tmp/rt/s.sock" -c /dev/null >/dev/null 2>&1 & foot_pid=$!
+sleep 1
+ctl() { "$build/footclient" -s "$tmp/rt/s.sock" --ctl -- "$@"; }
+row() { ctl list | awk -F'\t' -v id="$1" '$1 == id'; }
+fails=0
+expect() { [[ $2 == "$3" ]] || { echo "FAIL $1: got '$2', want '$3'"; fails=1; }; }
+
+"$build/footclient" -s "$tmp/rt/s.sock" -N
+sleep 1
+id=$(ctl list | cut -f1)
+expect list "$(row "$id" | cut -f2-)" "$id	1	0	foot"
+ctl rename "$id" "agent one"; expect rename "$(row "$id" | cut -f5)" "agent one"
+ctl pin "$id" 1; expect pin "$(row "$id" | cut -f4)" 1
+ctl send "$id" "touch $tmp/sent"$'\r'
+ctl split "$id"; sleep 1
+expect split "$(ctl list | wc -l)" 2
+expect split-active "$(row "$id" | cut -f3)" 0
+ctl focus "$id"; expect focus "$(row "$id" | cut -f3)" 1
+sleep 0.5
+expect send "$(ls "$tmp/sent" 2>&1)" "$tmp/sent"
+ctl focus 999999; expect bad-id $? 1
+ctl bogus "$id"; expect bad-cmd $? 2
+[[ $fails == 0 ]] && echo ok
+exit $fails

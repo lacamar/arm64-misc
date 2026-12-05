@@ -7,7 +7,7 @@ import sys
 ID = {"id": {"type": "integer", "description": "FOOT_TAB_ID of the tab, or a PID inside it"}}
 TOOLS = {
     "list": ("List foot tabs with id, window, active, pinned and title", {}),
-    "focus": ("Bring a tab and its window to the front", ID),
+    "focus": ("Select a tab in its window and mark the window urgent", ID),
     "split": ("Open a new split pane next to a tab", ID),
     "send": ("Type text into a tab; end with \\r to submit", {**ID, "text": {"type": "string"}}),
     "rename": ("Set the tab label; empty restores the title", {**ID, "label": {"type": "string"}}),
