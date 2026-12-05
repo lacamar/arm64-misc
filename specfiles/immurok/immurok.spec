@@ -2,7 +2,7 @@
 
 Name:           immurok
 Version:        0.9.4
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Wireless fingerprint key companion for Linux
 
 License:        Apache-2.0
@@ -76,8 +76,16 @@ fi
 %systemd_user_preun immurok-session-agent.service
 
 %postun
-%systemd_postun_with_restart immurok-daemon.service
-%systemd_user_postun_with_restart immurok-session-agent.service
+%systemd_postun immurok-daemon.service
+%systemd_user_postun immurok-session-agent.service
+
+%posttrans
+if [ -d /run/systemd/system ]; then
+    systemctl try-restart immurok-daemon.service || :
+    for u in $(loginctl list-users --no-legend 2>/dev/null | awk '$1 >= 1000 { print $1 }'); do
+        systemctl --user -M "$u@" try-restart immurok-session-agent.service || :
+    done
+fi
 
 %files
 %license LICENSE
@@ -100,6 +108,9 @@ fi
 %{_datadir}/polkit-1/actions/com.immurok.pam-helper.policy
 
 %changelog
+* Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.4-6
+- Restart daemon and session agents after upgrade
+
 * Wed Dec 02 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.4-5
 - Touch prompt only while waiting
 - Timeout hint before password
