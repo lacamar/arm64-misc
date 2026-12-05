@@ -1,6 +1,4 @@
 #!/usr/bin/bash
-MAX_THREADS=${PORTAL_MAX_THREADS:-64}
-MAX_MEMORY_STALL=${PORTAL_MAX_MEMORY_STALL:-10}
 PSI_MEMORY=${PSI_MEMORY:-/proc/pressure/memory}
 
 probe() {
@@ -22,7 +20,7 @@ log_callers() {
 
 restart() {
   stall=$(awk -F'[= ]' '/^full/{print int($3)}' "$PSI_MEMORY" 2>/dev/null)
-  if (( ${stall:-0} >= MAX_MEMORY_STALL )); then
+  if (( ${stall:-0} >= 10 )); then
     echo "xdg-desktop-portal (pid $pid, $threads threads) $1 under ${stall}% memory stall; not restarting"
     exit 0
   fi
@@ -41,7 +39,7 @@ systemctl --user -q is-active xdg-desktop-portal || exit 0
 pid=$(systemctl --user show -p MainPID --value xdg-desktop-portal)
 threads=$(ls /proc/$pid/task 2>/dev/null | wc -l)
 echo "threads=$threads"
-(( threads > MAX_THREADS )) && restart "leaking threads"
+(( threads > 64 )) && restart "leaking threads"
 probe && exit 0
 sleep 10
 probe && exit 0
