@@ -1,5 +1,5 @@
 Name: monero-gui
-Version: 0.18.5.4
+Version: 0.18.5.5
 Release: 1%{?dist}
 Summary: Monero: the secure, private, untraceable cryptocurrency
 
@@ -7,15 +7,13 @@ License: Monero Project
 URL: https://github.com/monero-project/monero-gui
 Source0: https://github.com/monero-project/monero-gui/archive/refs/tags/v%{version}.tar.gz
 
-Patch0: net_ssl-openssl-const.patch
-
 %{lua:
 local externals = {
-  { name="monero",        ref="85f036b", owner="monero-project", path="", version="0.18.5.4", license="BSD-3-Clause" },
-  { name="quirc",         ref="927d680", owner="dlbeer", path="../external/quirc", license="ISC License" },
+  { name="monero",        ref="618450b", owner="monero-project", path="", version="0.18.5.5", license="BSD-3-Clause" },
+  { name="quirc",         ref="f2e4271", owner="dlbeer", path="../external/quirc", license="ISC License" },
   { name="RandomX",       ref="12f2c2f", owner="tevador", path="external/randomx", version="1.2.3", license="BSD-3-Clause" },
   { name="rapidjson",     ref="129d19b", owner="Tencent", path="external/rapidjson", version="1.1.0", license="MIT" },
-  { name="supercop",      ref="633500a", owner="monero-project", path="external/supercop" },
+  { name="supercop",      ref="7934c2e", owner="monero-project", path="external/supercop" },
   { name="trezor-common", ref="bff7fdf", owner="trezor", path="external/trezor-common", license="LGPLv3" },
 }
 
@@ -75,9 +73,6 @@ Monero is a private, secure, untraceable, decentralised digital currency. You ar
 
 %{lua: print_setup_externals()}
 
-%patch -P0 -p1
-
-
 %build
 cmake -B %{__cmake_builddir} \
   -DCMAKE_INSTALL_PREFIX=%{_prefix} \
@@ -112,6 +107,11 @@ install -Dpm0644 -t %{buildroot}%{_datadir}/applications share/org.getmonero.Mon
 
 
 %changelog
+* Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 0.18.5.5-1
+- Update to 0.18.5.5
+- Bump bundled monero, quirc, supercop
+- Drop openssl const patch, fixed upstream
+
 * Sun Nov 15 2026 Lachlan Marie <lchlnm@pm.me> - 0.18.5.4-1
 - Normalize spec for mx-rpm -U
 
