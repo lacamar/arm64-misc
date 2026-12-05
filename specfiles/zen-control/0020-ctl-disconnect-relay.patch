@@ -1,0 +1,11 @@
+--- a/server/index.js
++++ b/server/index.js
+@@ -115,7 +115,7 @@ function startOwner() {
+         if (pending.has(msg.id)) return settle(msg);
+         for (const c of ctlClients) if (c.ids.has(msg.id)) { c.ids.delete(msg.id); relay(c.sock, JSON.stringify(msg)); return; }
+       });
+-      sock.on("close", () => { if (ext === sock) { ext = null; log("extension disconnected"); } for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error("Extension disconnected")); } pending.clear(); });
++      sock.on("close", () => { if (ext === sock) { ext = null; log("extension disconnected"); } for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error("Extension disconnected")); } pending.clear(); for (const c of ctlClients) { for (const id of c.ids) relay(c.sock, JSON.stringify({ type: "result", id, ok: false, error: "Extension disconnected" })); c.ids.clear(); } });
+     } else if (path === "/ctl") {
+       const c = { sock, ids: new Set() };
+       ctlClients.add(c);
