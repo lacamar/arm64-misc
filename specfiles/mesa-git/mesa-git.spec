@@ -8,82 +8,33 @@
 }%{?-e:.%{-e*}}%{?-s:.%{-s*}}%{!?-n:%{?dist}}
 ## END: Set by rpmautospec
 
-%ifnarch s390x
 %global with_hardware 1
 %global with_kmsro 1
 %global with_radeonsi 1
 %global with_spirv_tools 1
 %global with_vmware 1
 %global with_vulkan_hw 1
-%if !0%{?rhel}
 %global with_r300 1
 %global with_r600 1
 %global with_opencl 1
 %global with_va 1
-%endif
-%if !0%{?rhel} || 0%{?rhel} >= 9
-%global with_nvk %{with_vulkan_hw}
-%endif
-%global base_vulkan %{?with_vulkan_hw:,amd}%{!?with_vulkan_hw:%{nil}}
-%endif
-
-%ifarch aarch64 x86_64
-%if !0%{?rhel}
+%global with_nvk 1
 %global with_teflon 1
-%endif
-%endif
-
-%ifarch %{ix86} x86_64
-%global with_crocus 1
-%global with_iris   1
-%global intel_platform_vulkan %{?with_vulkan_hw:,intel,intel_hasvk}%{!?with_vulkan_hw:%{nil}}
-%if !0%{?rhel}
-%global with_i915   1
-%endif
-%endif
-%ifarch x86_64
-%if 0%{?with_vulkan_hw}
-%global with_intel_vk_rt 1
-%endif
-%endif
-
-%ifarch aarch64 x86_64 %{ix86}
-%if !0%{?rhel}
-%global with_asahi     1
-%if 0%{?fedora} >= 44
-%global with_d3d12     1
-%endif
-%global with_etnaviv   1
-%global with_lima      1
-%global with_tegra     1
-%global with_vc4       1
-%global with_v3d       1
-%endif
+%global with_asahi 1
+%global with_etnaviv 1
+%global with_lima 1
+%global with_tegra 1
+%global with_vc4 1
+%global with_v3d 1
 %global with_freedreno 1
-%global with_panfrost  1
-%if 0%{?with_asahi}
-%global asahi_platform_vulkan %{?with_vulkan_hw:,asahi}%{!?with_vulkan_hw:%{nil}}
-%endif
-%global extra_platform_vulkan %{?with_vulkan_hw:,broadcom,freedreno,panfrost,imagination}%{!?with_vulkan_hw:%{nil}}
-%endif
-
-%if !0%{?rhel}
+%global with_panfrost 1
 %global with_libunwind 1
 %global with_lmsensors 1
-%global with_virtio    1
-%endif
+%global with_virtio 1
 
-%ifarch %{valgrind_arches}
 %bcond_without valgrind
-%else
-%bcond_with valgrind
-%endif
 
-%global vulkan_drivers swrast%{?base_vulkan}%{?intel_platform_vulkan}%{?asahi_platform_vulkan}%{?extra_platform_vulkan}%{?with_nvk:,nouveau}%{?with_virtio:,virtio}%{?with_d3d12:,microsoft-experimental}
-
-%if 0%{?with_nvk} && 0%{?rhel}
-%global vendor_nvk_crates 1
-%endif
+%global vulkan_drivers swrast,amd,asahi,broadcom,freedreno,panfrost,imagination,nouveau,virtio
 
 # We've gotten a report that enabling LTO for mesa breaks some games. See
 # https://bugzilla.redhat.com/show_bug.cgi?id=1862771 for details.
@@ -97,7 +48,7 @@ Summary:        Mesa graphics libraries
 %global bumpver 26
 %global ver 27.0.0
 Version:        %{ver}~%{bumpver}.git.%{shortcommit}
-Release:        7%{?dist}
+Release:        8%{?dist}
 License:        MIT AND BSD-3-Clause AND SGI-B-2.0
 URL:            https://mesa3d.org
 
@@ -116,27 +67,6 @@ Patch2:         hk-placed-map.patch
 Patch3:         hk-vs-attrib-limit.patch
 Patch4:         asahi-shadow-flush-wb.patch
 Patch5:         agx-query-nowait.patch
-
-# In CentOS/RHEL, Rust crates required to build NVK are vendored.
-# The minimum target versions are obtained from the .wrap files
-# https://gitlab.freedesktop.org/mesa/mesa/-/tree/main/subprojects
-# but we generally want the latest compatible versions
-%global rust_paste_ver 1.0.15
-%global rust_proc_macro2_ver 1.0.106
-%global rust_quote_ver 1.0.44
-%global rust_syn_ver 2.0.115
-%global rust_unicode_ident_ver 1.0.23
-%global rustc_hash_ver 2.1.1
-%global rust_bitflags_ver 2.9.1
-%global rust_xml_ver 1.2.1
-Source10:       https://crates.io/api/v1/crates/paste/%{rust_paste_ver}/download#/paste-%{rust_paste_ver}.tar.gz
-Source11:       https://crates.io/api/v1/crates/proc-macro2/%{rust_proc_macro2_ver}/download#/proc-macro2-%{rust_proc_macro2_ver}.tar.gz
-Source12:       https://crates.io/api/v1/crates/quote/%{rust_quote_ver}/download#/quote-%{rust_quote_ver}.tar.gz
-Source13:       https://crates.io/api/v1/crates/syn/%{rust_syn_ver}/download#/syn-%{rust_syn_ver}.tar.gz
-Source14:       https://crates.io/api/v1/crates/unicode-ident/%{rust_unicode_ident_ver}/download#/unicode-ident-%{rust_unicode_ident_ver}.tar.gz
-Source15:       https://crates.io/api/v1/crates/rustc-hash/%{rustc_hash_ver}/download#/rustc-hash-%{rustc_hash_ver}.tar.gz
-Source16:       https://crates.io/api/v1/crates/bitflags/%{rust_bitflags_ver}/download#/bitflags-%{rust_bitflags_ver}.tar.gz
-Source17:       https://crates.io/api/v1/crates/xml/%{rust_xml_ver}/download#/xml-%{rust_xml_ver}.tar.gz
 
 BuildRequires:  meson >= 1.4.0
 BuildRequires:  gcc
@@ -205,11 +135,7 @@ BuildRequires:  pkgconfig(LLVMSPIRVLib)
 %endif
 %if 0%{?with_opencl} || 0%{?with_nvk}
 BuildRequires:  bindgen
-%if 0%{?rhel}
-BuildRequires:  rust-toolset
-%else
 BuildRequires:  cargo-rpm-macros
-%endif
 %endif
 %if 0%{?with_opencl}
 BuildRequires:  libstdc++-static
@@ -229,9 +155,6 @@ BuildRequires:  glslang
 %if 0%{?with_vulkan_hw}
 BuildRequires:  pkgconfig(vulkan)
 %endif
-%if 0%{?with_d3d12}
-BuildRequires:  pkgconfig(DirectX-Headers) >= 1.619.1
-%endif
 
 %description
 %{summary}.
@@ -243,6 +166,7 @@ Obsoletes:      mesa-omx-drivers < %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes:      mesa-libd3d < %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes:      mesa-libd3d-devel < %{?epoch:%{epoch}:}%{version}-%{release}
 Obsoletes:      mesa-vdpau-drivers < %{?epoch:%{epoch}:}%{version}-%{release}
+Obsoletes:      mesa-dxil-devel < %{?epoch:%{epoch}:}%{version}-%{release}
 
 %description filesystem
 %{summary}.
@@ -350,15 +274,6 @@ Summary:        Mesa TensorFlow Lite delegate
 %{summary}.
 %endif
 
-%if 0%{?with_d3d12}
-%package dxil-devel
-Summary:        Mesa SPIR-V to DXIL binary
-Requires:       %{name}-filesystem%{?_isa} = %{?epoch:%{epoch}:}%{version}-%{release}
-
-%description dxil-devel
-Development tools for translating SPIR-V shader code to DXIL for Direct3D 12
-%endif
-
 %package vulkan-drivers
 Summary:        Mesa Vulkan drivers
 Requires:       vulkan%{_isa}
@@ -376,22 +291,6 @@ mkdir subprojects/venus-protocol-1.1.3
 tar -xf %{SOURCE2} -C subprojects/venus-protocol-1.1.3 --strip-components=1
 %if 0%{?fedora} && 0%{?fedora} < 44
 tar -xf %{SOURCE3} -C subprojects
-%endif
-
-# Extract Rust crates meson cache directory
-%if 0%{?vendor_nvk_crates}
-mkdir subprojects/packagecache/
-tar -xvf %{SOURCE10} -C subprojects/packagecache/
-tar -xvf %{SOURCE11} -C subprojects/packagecache/
-tar -xvf %{SOURCE12} -C subprojects/packagecache/
-tar -xvf %{SOURCE13} -C subprojects/packagecache/
-tar -xvf %{SOURCE14} -C subprojects/packagecache/
-tar -xvf %{SOURCE15} -C subprojects/packagecache/
-tar -xvf %{SOURCE16} -C subprojects/packagecache/
-tar -xvf %{SOURCE17} -C subprojects/packagecache/
-for d in subprojects/packagecache/*-*; do
-    echo '{"files":{}}' > $d/.cargo-checksum.json
-done
 %endif
 
 %if 0%{?with_nvk}
@@ -412,14 +311,10 @@ rustc-hash = "$(grep ^directory subprojects/rustc-hash*.wrap | sed 's|.*-||')"
 bitflags = "$(grep ^directory subprojects/bitflags*.wrap | sed 's|.*-||')"
 xml = "$(grep ^directory subprojects/xml-rs*.wrap | sed 's|.*-||')"
 _EOF
-%if 0%{?vendor_nvk_crates}
-%cargo_prep -v subprojects/packagecache
-%else
 %cargo_prep
 
 %generate_buildrequires
 %cargo_generate_buildrequires
-%endif
 %endif
 
 
@@ -429,9 +324,7 @@ export RUSTFLAGS="%build_rustflags"
 
 %if 0%{?with_nvk}
 # So... Meson can't actually find them without tweaks
-%if !0%{?vendor_nvk_crates}
 export MESON_PACKAGE_CACHE_DIR="%{cargo_registry}/"
-%endif
 
 # This function rewrites a mesa .wrap file:
 # - Removes the lines that start with "source"
@@ -468,9 +361,7 @@ rewrite_wrap_file xml
 %meson \
   -Dplatforms=x11,wayland \
 %if 0%{?with_hardware}
-  -Dgallium-drivers=llvmpipe,virgl,nouveau%{?with_r300:,r300}%{?with_crocus:,crocus}%{?with_i915:,i915}%{?with_iris:,iris}%{?with_vmware:,svga}%{?with_radeonsi:,radeonsi}%{?with_r600:,r600}%{?with_asahi:,asahi}%{?with_freedreno:,freedreno}%{?with_etnaviv:,etnaviv}%{?with_tegra:,tegra}%{?with_vc4:,vc4}%{?with_v3d:,v3d}%{?with_lima:,lima}%{?with_panfrost:,panfrost}%{?with_vulkan_hw:,zink}%{?with_d3d12:,d3d12}%{?with_teflon:,ethosu,rocket} \
-%else
-  -Dgallium-drivers=llvmpipe,virgl \
+  -Dgallium-drivers=llvmpipe,virgl,nouveau%{?with_r300:,r300}%{?with_vmware:,svga}%{?with_radeonsi:,radeonsi}%{?with_r600:,r600}%{?with_asahi:,asahi}%{?with_freedreno:,freedreno}%{?with_etnaviv:,etnaviv}%{?with_tegra:,tegra}%{?with_vc4:,vc4}%{?with_v3d:,v3d}%{?with_lima:,lima}%{?with_panfrost:,panfrost}%{?with_vulkan_hw:,zink}%{?with_teflon:,ethosu,rocket} \
 %endif
   -Dgallium-va=%{?with_va:enabled}%{!?with_va:disabled} \
   -Dgallium-mediafoundation=disabled \
@@ -487,22 +378,13 @@ rewrite_wrap_file xml
   -Dglx=dri \
   -Degl=enabled \
   -Dglvnd=enabled \
-  -Dintel-rt=%{?with_intel_vk_rt:enabled}%{!?with_intel_vk_rt:disabled} \
+  -Dintel-rt=disabled \
   -Dmicrosoft-clc=disabled \
   -Dllvm=enabled \
   -Dshared-llvm=enabled \
   -Dvalgrind=%{?with_valgrind:enabled}%{!?with_valgrind:disabled} \
   -Dbuild-tests=false \
-%if !0%{?with_libunwind}
-  -Dlibunwind=disabled \
-%endif
-%if !0%{?with_lmsensors}
-  -Dlmsensors=disabled \
-%endif
   -Dandroid-libbacktrace=disabled \
-%ifarch %{ix86}
-  -Dglx-read-only-text=true \
-%endif
   -Dspirv-tools=%{?with_spirv_tools:enabled}%{!?with_spirv_tools:disabled} \
   %{nil}
 %meson_build
@@ -510,9 +392,6 @@ rewrite_wrap_file xml
 %if 0%{?with_nvk}
 %cargo_license_summary
 %{cargo_license} > LICENSE.dependencies
-%if 0%{?vendor_nvk_crates}
-%cargo_vendor_manifest
-%endif
 %endif
 
 %install
@@ -525,12 +404,6 @@ rm -vf %{buildroot}%{_libdir}/libGLX_mesa.so
 rm -vf %{buildroot}%{_libdir}/libEGL_mesa.so
 # XXX can we just not build this
 rm -vf %{buildroot}%{_libdir}/libGLES*
-
-%if ! 0%{?with_asahi}
-# This symlink is unconditionally created when any kmsro driver is enabled
-# We don't want this one so delete it
-rm -vf %{buildroot}%{_libdir}/dri/apple_dri.so
-%endif
 
 # glvnd needs a default provider for indirect rendering where it cannot
 # determine the vendor
@@ -604,24 +477,10 @@ ln -s libGLX_mesa.so.0 %{buildroot}%{_libdir}/libGLX_system.so.0
 %{_libdir}/dri/radeonsi_dri.so
 %{_datadir}/drirc.d/00-radeonsi-defaults.conf
 %endif
-%ifarch %{ix86} x86_64
-%{_libdir}/dri/crocus_dri.so
-%{_datadir}/drirc.d/00-crocus-defaults.conf
-%{_libdir}/dri/iris_dri.so
-%{_datadir}/drirc.d/00-iris-defaults.conf
-%if 0%{?with_i915}
-%{_libdir}/dri/i915_dri.so
-%endif
-%endif
-%ifnarch s390x
 %if 0%{?with_asahi}
 %{_libdir}/dri/apple_dri.so
 %{_libdir}/dri/asahi_dri.so
 %{_datadir}/drirc.d/00-asahi-defaults.conf
-%endif
-%if 0%{?with_d3d12}
-%{_libdir}/dri/d3d12_dri.so
-%{_datadir}/drirc.d/00-d3d12-defaults.conf
 %endif
 %{_libdir}/dri/ingenic-drm_dri.so
 %{_libdir}/dri/imx-drm_dri.so
@@ -633,7 +492,6 @@ ln -s libGLX_mesa.so.0 %{buildroot}%{_libdir}/libGLX_system.so.0
 %{_libdir}/dri/mxsfb-drm_dri.so
 %{_libdir}/dri/rcar-du_dri.so
 %{_libdir}/dri/stm_dri.so
-%endif
 %if 0%{?with_vc4}
 %{_libdir}/dri/vc4_dri.so
 %endif
@@ -707,28 +565,15 @@ ln -s libGLX_mesa.so.0 %{buildroot}%{_libdir}/libGLX_system.so.0
 %if 0%{?with_radeonsi}
 %{_libdir}/dri/radeonsi_drv_video.so
 %endif
-%if 0%{?with_d3d12}
-%{_libdir}/dri/d3d12_drv_video.so
-%endif
 %{_libdir}/dri/virtio_gpu_drv_video.so
 %if 0%{?with_vulkan_hw}
 %{_libdir}/dri/zink_drv_video.so
 %endif
 %endif
 
-%if 0%{?with_d3d12}
-%files dxil-devel
-%{_bindir}/spirv2dxil
-%{_libdir}/libspirv_to_dxil.a
-%{_libdir}/libspirv_to_dxil.so
-%endif
-
 %files vulkan-drivers
 %if 0%{?with_nvk}
 %license LICENSE.dependencies
-%if 0%{?vendor_nvk_crates}
-%license cargo-vendor.txt
-%endif
 %endif
 %{_libdir}/libvulkan_lvp.so
 %{_datadir}/vulkan/icd.d/lvp_icd.*.json
@@ -750,20 +595,6 @@ ln -s libGLX_mesa.so.0 %{buildroot}%{_libdir}/libGLX_system.so.0
 %{_datadir}/vulkan/icd.d/nouveau_icd.*.json
 %{_datadir}/drirc.d/00-nvk-defaults.conf
 %endif
-%if 0%{?with_d3d12}
-%{_libdir}/libvulkan_dzn.so
-%{_datadir}/vulkan/icd.d/dzn_icd.*.json
-%{_datadir}/drirc.d/00-dzn-defaults.conf
-%endif
-%ifarch %{ix86} x86_64
-%{_libdir}/libvulkan_intel.so
-%{_datadir}/vulkan/icd.d/intel_icd.*.json
-%{_datadir}/drirc.d/00-anv-defaults.conf
-%{_libdir}/libvulkan_intel_hasvk.so
-%{_datadir}/vulkan/icd.d/intel_hasvk_icd.*.json
-%{_datadir}/drirc.d/00-hasvk-defaults.conf
-%endif
-%ifarch aarch64 x86_64 %{ix86}
 %if 0%{?with_asahi}
 %{_libdir}/libvulkan_asahi.so
 %{_datadir}/vulkan/icd.d/asahi_icd.*.json
@@ -782,9 +613,13 @@ ln -s libGLX_mesa.so.0 %{buildroot}%{_libdir}/libGLX_system.so.0
 %{_datadir}/vulkan/icd.d/powervr_mesa_icd.*.json
 %{_datadir}/drirc.d/00-pvr-defaults.conf
 %endif
-%endif
 
 %changelog
+* Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~26.git.8d2f221f-8
+- Drop RHEL, x86 and s390x conditionals
+- Drop d3d12 and dzn
+- Drop vendored NVK crates
+
 * Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~26.git.8d2f221f-7
 - Update to commit 8d2f221fb675f26970e3b22b6d65bec5a3ef4e1d
 
