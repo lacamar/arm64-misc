@@ -1,5 +1,5 @@
 Name:           libsignal-jni
-Version:        0.106.1
+Version:        0.109.1
 Release:        1%{?dist}
 Summary:        libsignal JNI native library for signal-cli
 
@@ -42,5 +42,8 @@ install -Dm755 target/release/libsignal_jni.so %{buildroot}%{_libdir}/libsignal_
 %define debug_package %{nil}
 
 %changelog
+* Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 0.109.1-1
+- Update to 0.109.1
+
 * Wed Nov 25 2026 lacamar <lchlnm@pm.me> - 0.106.1-1
 - Initial package
