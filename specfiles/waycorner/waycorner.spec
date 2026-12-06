@@ -1,6 +1,6 @@
 Name:           waycorner
 Version:        0.2.3
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        Hot corners for Wayland. Create anchors in the corners of your monitors and execute a command of your choice.
 
 License:        MIT
@@ -18,6 +18,8 @@ Hot corners for Wayland. Create anchors in the corners of your monitors and exec
 %autosetup -n %{name}-%{version} -p1 -a1
 mv %{name}-%{version}-vendor/vendor vendor
 %cargo_prep -v vendor
+sed -i '/use_feature_or_nothing("rustc_attrs")/d' vendor/rustix/build.rs
+sed -i 's/"build.rs":"[0-9a-f]*",//' vendor/rustix/.cargo-checksum.json
 
 %build
 %cargo_vendor_manifest
@@ -34,6 +36,9 @@ mv %{name}-%{version}-vendor/vendor vendor
 %define debug_package %{nil}
 
 %changelog
+* Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 0.2.3-5
+- Fix rustix build with rustc 1.100
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 0.2.3-4
 - Three vendor-tarballer.sh copies are now 2-line wrappers that exec the shared tools/cargo-vendor-tar
 
