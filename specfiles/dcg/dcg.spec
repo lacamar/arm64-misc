@@ -4,7 +4,7 @@
 %global rustflags_codegen_units 16
 
 Name:           dcg
-Version:        0.17.2
+Version:        0.18.1
 Release:        1%{?dist}
 Summary:        Block destructive commands run by AI coding agents
 
@@ -48,6 +48,9 @@ target/rpm/%{name} completions fish | install -Dm0644 /dev/stdin %{buildroot}%{f
 %{fish_completions_dir}/%{name}.fish
 
 %changelog
+* Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 0.18.1-1
+- Update to 0.18.1
+
 * Fri Nov 27 2026 Lachlan Marie <lchlnm@pm.me> - 0.17.2-1
 - Update to 0.17.2
 
