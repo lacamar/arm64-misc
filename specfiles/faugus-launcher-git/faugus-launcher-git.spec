@@ -1,9 +1,9 @@
-%global bumpver 0
+%global bumpver 1
 %global _name faugus-launcher
 
 %global tag 2.6.3
 
-%global commit 21759cc68e248ef9d09217dc2a0e985e11c4c8f6
+%global commit b505946aea774a383b22cfb36e98181e35a76180
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           faugus-launcher-git
@@ -67,6 +67,9 @@ A simple and lightweight app for running Windows games using UMU-Launcher/UMU-Pr
 %{_datadir}/licenses/faugus-launcher/LICENSE
 
 %changelog
+* Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 2.6.3^1.git.b505946-1
+- Update to commit b505946aea774a383b22cfb36e98181e35a76180
+
 * Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 2.6.3^0.git.21759cc-1
 - Update to 2.6.3
 
