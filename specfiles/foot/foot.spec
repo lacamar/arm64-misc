@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.28.0
-Release:        43%{?dist}
+Release:        44%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -183,6 +183,10 @@ desktop-file-validate \
 
 
 %changelog
+* Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-44
+- Deleted stale specfiles/foot/tabs-plan.md
+- nothing referred to it
+
 * Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-43
 - Add footclient --ctl tab commands
 - Add foot-mcp subpackage
