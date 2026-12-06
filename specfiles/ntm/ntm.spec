@@ -2,7 +2,7 @@
 %global goipath github.com/Dicklesworthstone/ntm
 
 Name:           ntm
-Version:        1.40.0
+Version:        1.41.0
 Release:        1%{?dist}
 Summary:        Named Tmux Manager for orchestrating AI coding agents
 
@@ -43,6 +43,9 @@ install -Dpm0755 %{name} %{buildroot}%{_bindir}/%{name}
 %{fish_completions_dir}/ntm.fish
 
 %changelog
+* Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 1.41.0-1
+- Update to 1.41.0
+
 * Sat Nov 28 2026 Lachlan Marie <lchlnm@pm.me> - 1.40.0-1
 - Update to 1.40.0
 
