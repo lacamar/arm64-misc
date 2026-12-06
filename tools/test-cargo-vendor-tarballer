@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -u
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+export CARGO_HOME=$tmp/cargo
+mkdir -p "$tmp/dep/src" "$tmp/demo-1/src" "$tmp/out" || exit 1
+printf '[package]\nname = "dep"\nversion = "1.0.0"\nedition = "2021"\n' > "$tmp/dep/Cargo.toml"
+touch "$tmp/dep/src/lib.rs"
+git -C "$tmp/dep" init -q && git -C "$tmp/dep" add -A && git -C "$tmp/dep" -c user.name=t -c user.email=t@t commit -qm t || exit 1
+printf '[package]\nname = "demo"\nversion = "1.0.0"\nedition = "2021"\n[dependencies]\ndep = { git = "file://%s/dep" }\n' "$tmp" > "$tmp/demo-1/Cargo.toml"
+echo 'fn main() {}' > "$tmp/demo-1/src/main.rs"
+(cd "$tmp/demo-1" && /usr/bin/cargo generate-lockfile -q) || exit 1
+tar -C "$tmp" -czf "$tmp/demo-1.tar.gz" demo-1 || exit 1
+printf 'Name: demo\nVersion: 1\nRelease: 1\nSummary: s\nLicense: MIT\nSource0: file://%s/demo-1.tar.gz\nSource1: demo-1-vendor.tar.zst\n%%description\nd\n' "$tmp" > "$tmp/demo.spec"
+mkdir "$tmp/stub" || exit 1
+printf '#!/bin/sh\nexit 1\n' > "$tmp/stub/cargo"
+printf '#!/bin/sh\ncase " $* " in *" --retry "*) exec /usr/bin/curl "$@";; esac\nexit 1\n' > "$tmp/stub/curl"
+chmod 755 "$tmp/stub/cargo" "$tmp/stub/curl"
+PATH=$tmp/stub:$PATH bash "$(dirname "$0")/../specfiles/libsignal-jni/vendor-tarballer.sh" "$tmp/demo.spec" "$tmp/out" || { echo "FAIL tarballer"; exit 1; }
+tar --zstd -xOf "$tmp/out/demo-1-vendor.tar.zst" demo-1-vendor/vendor-config.toml | grep -q '^\[source\.vendored-sources\]' || { echo "FAIL vendor-config.toml"; exit 1; }
+echo ok

@@ -8,6 +8,6 @@ out=$2/$(basename "$vendor")
 top=$(basename "$vendor" .tar.zst)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/src" "$work/$top"
-curl -fsSL "$src0" | tar -xz -C "$work/src" --strip-components=1
-(cd "$work/src" && cargo vendor --locked "$work/$top/vendor" >/dev/null)
+curl -fsSL --retry 5 "$src0" | tar -xz -C "$work/src" --strip-components=1
+(cd "$work/src" && /usr/bin/cargo vendor --locked "$work/$top/vendor" >"$work/$top/vendor-config.toml")
 tar -C "$work" --zstd -cf "$out" "$top"
