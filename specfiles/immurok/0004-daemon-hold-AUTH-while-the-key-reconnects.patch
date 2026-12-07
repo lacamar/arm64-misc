@@ -1,0 +1,214 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lachlan Marie <lchlnm@pm.me>
+Date: Mon, 7 Dec 2026 22:54:06 +0100
+Subject: [PATCH] daemon: hold AUTH while the key reconnects and take the wake
+ touch
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ crates/immurok-daemon/src/ble.rs    |  24 ++++-
+ crates/immurok-daemon/src/socket.rs | 131 ++++++++++++++++++++++++++--
+ 2 files changed, 146 insertions(+), 9 deletions(-)
+
+diff --git a/crates/immurok-daemon/src/ble.rs b/crates/immurok-daemon/src/ble.rs
+index 3a812c4..c270e54 100644
+--- a/crates/immurok-daemon/src/ble.rs
++++ b/crates/immurok-daemon/src/ble.rs
+@@ -895,6 +895,10 @@ async fn connect_and_serve(
+             });
+             device_reported_paired = Some(paired);
+             info!("Device status: bitmap=0x{:02x} paired={} battery={}", bitmap, paired, battery);
++            if let Some(held) = held_fp_match(&rsp) {
++                info!("Device held a fingerprint match from before the connection");
++                handle_fp_match_signed(held, &mut state, coordinator, &mut helper).await;
++            }
+         }
+     }
+ 
+@@ -1320,6 +1324,12 @@ async fn handle_fp_match_signed(
+     }
+ }
+ 
++fn held_fp_match(status: &[u8]) -> Option<&[u8]> {
++    status
++        .get(10..21)
++        .filter(|m| status[9] == 0 && m[0] == NOTIFY_FP_MATCH_SIGNED)
++}
++
+ async fn send_ack(helper: &mut HelperIO) {
+     if let Err(e) = helper.cmd_write(&[CMD_FP_MATCH_ACK, 0x00]).await {
+         warn!("ACK failed: {}", e);
+@@ -2275,7 +2285,19 @@ fn find_helper_script() -> String {
+ 
+ #[cfg(test)]
+ mod tests {
+-    use super::{classify_session_end, is_link_lost_error, LinkVerdict};
++    use super::{classify_session_end, held_fp_match, is_link_lost_error, LinkVerdict};
++
++    #[test]
++    fn held_fp_match_is_read_from_the_status_tail() {
++        let mut status = vec![0u8; 21];
++        status[10] = 0x21;
++        status[11] = 7;
++        assert_eq!(held_fp_match(&status), Some(&status[10..21]));
++        assert_eq!(held_fp_match(&status[..20]), None);
++        assert_eq!(held_fp_match(&status[..9]), None);
++        status[10] = 0;
++        assert_eq!(held_fp_match(&status), None);
++    }
+ 
+     #[test]
+     fn link_lost_errors_are_recognised() {
+diff --git a/crates/immurok-daemon/src/socket.rs b/crates/immurok-daemon/src/socket.rs
+index e72ac63..e21af8b 100644
+--- a/crates/immurok-daemon/src/socket.rs
++++ b/crates/immurok-daemon/src/socket.rs
+@@ -586,6 +586,44 @@ fn is_service_allowed(settings: &crate::settings::Settings, service: &str) -> bo
+     settings.unlock_sudo
+ }
+ 
++const LINK_WAIT_SECS: u64 = 20;
++
++#[derive(Debug, PartialEq)]
++enum Wake {
++    Ready,
++    Approved,
++    Gone,
++    Timeout,
++}
++
++fn link_ready(coord: &Coordinator) -> bool {
++    coord.is_connected.load(Ordering::Relaxed) && coord.is_device_verified.load(Ordering::Relaxed)
++}
++
++async fn wait_for_link(
++    coord: &Coordinator,
++    wake: &mut tokio::sync::oneshot::Receiver<bool>,
++    stream: &mut UnixStream,
++    limit: Duration,
++) -> Wake {
++    let deadline = tokio::time::sleep(limit);
++    tokio::pin!(deadline);
++    let mut byte = [0u8; 1];
++    loop {
++        if link_ready(coord) {
++            return Wake::Ready;
++        }
++        tokio::select! {
++            approved = &mut *wake => {
++                return if approved.unwrap_or(false) { Wake::Approved } else { Wake::Gone };
++            }
++            _ = stream.read(&mut byte) => return Wake::Gone,
++            _ = &mut deadline => return Wake::Timeout,
++            _ = tokio::time::sleep(Duration::from_millis(200)) => {}
++        }
++    }
++}
++
+ async fn handle_auth(
+     coord: &Arc<Coordinator>,
+     user: &str,
+@@ -647,14 +685,39 @@ async fn handle_auth(
+         return Response::Ok("PRE_AUTH".into());
+     }
+ 
+-    // 3. Device must be connected and verified
+-    if !coord.is_connected.load(Ordering::Relaxed) {
+-        warn!("AUTH denied: device not connected");
+-        return Response::Deny("NOT_CONNECTED".into());
+-    }
+-    if !coord.is_device_verified.load(Ordering::Relaxed) {
+-        warn!("AUTH denied: device not verified");
+-        return Response::Deny("NOT_VERIFIED".into());
++    if !link_ready(coord) {
++        let (wake_tx, mut wake_rx) = tokio::sync::oneshot::channel::<bool>();
++        if !coord.try_set_pending_pam(wake_tx).await {
++            warn!(
++                "AUTH busy: another auth in flight (user={} service={})",
++                user, service
++            );
++            return Response::Error("BUSY".into());
++        }
++        let woke = wait_for_link(
++            coord,
++            &mut wake_rx,
++            stream,
++            Duration::from_secs(LINK_WAIT_SECS),
++        )
++        .await;
++        coord.deny_pending_pam().await;
++        match woke {
++            Wake::Approved => {
++                info!("AUTH approved via wake touch: {}", user);
++                return Response::Ok("AUTHENTICATED".into());
++            }
++            Wake::Gone => return Response::Deny("FP_DENIED".into()),
++            Wake::Timeout if !coord.is_connected.load(Ordering::Relaxed) => {
++                warn!("AUTH denied: device not connected");
++                return Response::Deny("NOT_CONNECTED".into());
++            }
++            Wake::Timeout => {
++                warn!("AUTH denied: device not verified");
++                return Response::Deny("NOT_VERIFIED".into());
++            }
++            Wake::Ready => {}
++        }
+     }
+ 
+     // 4. Race between BLE AUTH_REQUEST and proactive FP match (0x21).
+@@ -2121,3 +2184,55 @@ mod request_line_tests {
+         ));
+     }
+ }
++
++#[cfg(test)]
++mod wake_tests {
++    use super::*;
++
++    fn coordinator() -> Arc<Coordinator> {
++        let (tx, _rx) = tokio::sync::mpsc::channel(1);
++        Coordinator::new(tx, std::path::PathBuf::from("/tmp/immurok-test"))
++    }
++
++    #[tokio::test]
++    async fn wake_touch_approves_an_auth_waiting_for_the_link() {
++        let coord = coordinator();
++        let (mut ours, _peer) = UnixStream::pair().unwrap();
++        let (tx, mut rx) = tokio::sync::oneshot::channel();
++        assert!(coord.try_set_pending_pam(tx).await);
++        let c = coord.clone();
++        tokio::spawn(async move {
++            tokio::time::sleep(Duration::from_millis(50)).await;
++            c.on_fp_match(1).await;
++        });
++        let woke = wait_for_link(&coord, &mut rx, &mut ours, Duration::from_secs(5)).await;
++        assert_eq!(woke, Wake::Approved);
++    }
++
++    #[tokio::test]
++    async fn link_up_ends_the_wait() {
++        let coord = coordinator();
++        let (mut ours, _peer) = UnixStream::pair().unwrap();
++        let (_tx, mut rx) = tokio::sync::oneshot::channel::<bool>();
++        let c = coord.clone();
++        tokio::spawn(async move {
++            tokio::time::sleep(Duration::from_millis(50)).await;
++            c.is_connected.store(true, Ordering::Relaxed);
++            c.is_device_verified.store(true, Ordering::Relaxed);
++        });
++        let woke = wait_for_link(&coord, &mut rx, &mut ours, Duration::from_secs(5)).await;
++        assert_eq!(woke, Wake::Ready);
++    }
++
++    #[tokio::test]
++    async fn closed_prompt_and_timeout_end_the_wait() {
++        let coord = coordinator();
++        let (mut ours, peer) = UnixStream::pair().unwrap();
++        let (_tx, mut rx) = tokio::sync::oneshot::channel::<bool>();
++        let woke = wait_for_link(&coord, &mut rx, &mut ours, Duration::from_millis(300)).await;
++        assert_eq!(woke, Wake::Timeout);
++        drop(peer);
++        let woke = wait_for_link(&coord, &mut rx, &mut ours, Duration::from_secs(5)).await;
++        assert_eq!(woke, Wake::Gone);
++    }
++}
