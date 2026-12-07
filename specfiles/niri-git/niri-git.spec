@@ -24,11 +24,11 @@
 # Convince rust-srpm-macros to use Cargo.lock with the Smithay commit.
 %global __cargo_common_opts %{?_smp_mflags} -Z avoid-dev-deps --locked
 
-%global bumpver 37
+%global bumpver 38
 %global tag 26.04
 %global commit cdd93aa124872d7e6e13a8bac95522e688d7583d
 %global shortcommit %{sub %{commit} 1 8}
-%global smithay_commit 57e69728632a5bff49a1f278d5fc1559e847e57e
+%global smithay_commit 908eee4889596c92edcba1a0d1b6d1f505fd4b66
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
@@ -187,6 +187,9 @@ install -Dm644 -t %{buildroot}%{zsh_completions_dir} ./_niri
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.cdd93aa1-57
+- Update smithay to 908eee4889596c92edcba1a0d1b6d1f505fd4b66
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^37.git.cdd93aa1-57
 - Keep fifo throttling on cursor and DnD icon surfaces
 
