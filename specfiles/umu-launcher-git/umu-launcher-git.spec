@@ -1,8 +1,8 @@
-%global bumpver 0
+%global bumpver 1
 %global tag 1.4.4
 %global _name umu-launcher
 
-%global commit e2b203a1fdd2af9f35166f5713cb3f85d72587e2
+%global commit fce2b8215a8c61b899b6a6bf69138f222085bf6f
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:        umu-launcher-git
@@ -70,6 +70,9 @@ make DESTDIR=%{buildroot} PYTHONDIR=%{python3_sitelib} install
 %{python3_sitelib}/umu*
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.4^1.git.fce2b82-2
+- Update to commit fce2b8215a8c61b899b6a6bf69138f222085bf6f
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.4^0.git.e2b203a-2
 - Three vendor-tarballer.sh copies are now 2-line wrappers that exec the shared tools/cargo-vendor-tar
 
