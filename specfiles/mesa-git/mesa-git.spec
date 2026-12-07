@@ -43,9 +43,9 @@
 
 Name:           mesa
 Summary:        Mesa graphics libraries
-%global commit 5c23a0adeddf2638eb8359271d6d881b8f695659
+%global commit 6442e3441eddc7c0d5c56701ade538121ed67e7d
 %global shortcommit %{sub %{commit} 1 8}
-%global bumpver 29
+%global bumpver 30
 %global ver 27.0.0
 Version:        %{ver}~%{bumpver}.git.%{shortcommit}
 Release:        8%{?dist}
@@ -615,6 +615,9 @@ ln -s libGLX_mesa.so.0 %{buildroot}%{_libdir}/libGLX_system.so.0
 %endif
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~30.git.6442e344-8
+- Update to commit 6442e3441eddc7c0d5c56701ade538121ed67e7d
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~29.git.5c23a0ad-8
 - Update to commit 5c23a0adeddf2638eb8359271d6d881b8f695659
 
