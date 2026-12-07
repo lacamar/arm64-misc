@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        55%{?dist}
+Release:        56%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -81,6 +81,7 @@ Patch:          niri-output-power.patch
 Patch:          niri-scratchpad-tray.patch
 Patch:          niri-scratchpad-backdrop.patch
 Patch:          niri-scratchpad-hide-anim.patch
+Patch:          niri-fifo-orphan-surfaces.patch
 
 BuildRequires:  cargo-rpm-macros >= 26
 BuildRequires:  pkgconfig(udev)
@@ -186,6 +187,9 @@ install -Dm644 -t %{buildroot}%{zsh_completions_dir} ./_niri
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^37.git.cdd93aa1-56
+- Signal fifo barriers on surfaces outside a window tree
+
 * Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^37.git.cdd93aa1-55
 - Update to commit cdd93aa124872d7e6e13a8bac95522e688d7583d
 
