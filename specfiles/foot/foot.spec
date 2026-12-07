@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.28.0
-Release:        44%{?dist}
+Release:        45%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -34,6 +34,7 @@ Patch10:        foot-sidebar-auto-reveal.patch
 Patch11:        foot-split-drag-live.patch
 Patch12:        foot-pointer-focus-detach.patch
 Patch13:        foot-ctl.patch
+Patch14:        foot-merge-menu.patch
 
 BuildRequires:  gcc
 BuildRequires:  gpgverify
@@ -183,6 +184,9 @@ desktop-file-validate \
 
 
 %changelog
+* Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-45
+- Add sidebar button to merge into another window
+
 * Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-44
 - Deleted stale specfiles/foot/tabs-plan.md
 - nothing referred to it
