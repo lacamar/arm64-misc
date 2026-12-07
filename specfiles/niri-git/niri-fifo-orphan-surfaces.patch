@@ -1,21 +1,26 @@
 diff --git a/src/niri.rs b/src/niri.rs
-index d69c2f3..7da5903 100644
+index d69c2f3..58a165b 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
-@@ -83,4 +83,4 @@ use smithay::wayland::commit_timing::{CommitTimerBarrierStateUserData, CommitTim
+@@ -82,6 +82,6 @@ use smithay::wayland::background_effect::BackgroundEffectState;
+ use smithay::wayland::commit_timing::{CommitTimerBarrierStateUserData, CommitTimingManagerState};
  use smithay::wayland::compositor::{
 -    with_states, with_surface_tree_downward, CompositorClientState, CompositorHandler,
 -    CompositorState, HookId, SurfaceData, TraversalAction,
 +    get_parent, with_states, with_surface_tree_downward, CompositorClientState,
 +    CompositorHandler, CompositorState, HookId, SurfaceData, TraversalAction,
  };
-@@ -910,2 +910,5 @@ impl State {
+ use smithay::wayland::content_type::{ContentTypeState, ContentTypeSurfaceCachedState};
+@@ -909,4 +909,7 @@ impl State {
+ 
          self.niri.signal_commit_timers();
 +        while self.niri.signal_orphan_fifo_barriers() {
 +            self.notify_blocker_cleared();
 +        }
  
-@@ -6229,2 +6232,33 @@ impl Niri {
+         // Handle commits for surfaces whose blockers cleared this cycle. This should happen before
+@@ -6228,4 +6231,43 @@ impl Niri {
+     }
  
 +    fn signal_orphan_fifo_barriers(&self) -> bool {
 +        let mut signaled = false;
@@ -36,7 +41,15 @@ index d69c2f3..7da5903 100644
 +            while let Some(parent) = get_parent(&root) {
 +                root = parent;
 +            }
-+            if self.output_for_root(&root).is_some() || self.popups.find_popup(&root).is_some() {
++            let is_cursor = matches!(
++                self.cursor_manager.cursor_image(),
++                CursorImageStatus::Surface(cursor) if *cursor == root
++            );
++            if is_cursor
++                || self.output_for_root(&root).is_some()
++                || self.popups.find_popup(&root).is_some()
++                || self.dnd_icon.as_ref().is_some_and(|icon| icon.surface == root)
++            {
 +                continue;
 +            }
 +
@@ -49,31 +62,41 @@ index d69c2f3..7da5903 100644
 +    }
 +
      fn signal_commit_timers(&mut self) {
+         if !mem::take(&mut self.commit_timers_dirty) {
 diff --git a/src/tests/client.rs b/src/tests/client.rs
 index a2a9a3d..cccbeb4 100644
 --- a/src/tests/client.rs
 +++ b/src/tests/client.rs
-@@ -12,2 +12,4 @@ use calloop_wayland_source::WaylandSource;
+@@ -11,4 +11,6 @@ use calloop::EventLoop;
+ use calloop_wayland_source::WaylandSource;
  use single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1;
 +use smithay::reexports::wayland_protocols::wp::fifo::v1::client::wp_fifo_manager_v1::WpFifoManagerV1;
 +use smithay::reexports::wayland_protocols::wp::fifo::v1::client::wp_fifo_v1::WpFifoV1;
  use smithay::reexports::wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1;
-@@ -38,2 +40,4 @@ use wayland_client::protocol::wl_registry::{self, WlRegistry};
+ use smithay::reexports::wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::zwp_keyboard_shortcuts_inhibitor_v1::{self, ZwpKeyboardShortcutsInhibitorV1};
+@@ -37,4 +39,6 @@ use wayland_client::protocol::wl_output::{self, WlOutput};
+ use wayland_client::protocol::wl_registry::{self, WlRegistry};
  use wayland_client::protocol::wl_seat::{self, WlSeat};
 +use wayland_client::protocol::wl_subcompositor::WlSubcompositor;
 +use wayland_client::protocol::wl_subsurface::WlSubsurface;
  use wayland_client::protocol::wl_surface::{self, WlSurface};
-@@ -68,2 +72,4 @@ pub struct State {
+ use wayland_client::{Connection, Dispatch, Proxy as _, QueueHandle};
+@@ -67,4 +71,6 @@ pub struct State {
+     pub viewporter: Option<WpViewporter>,
      pub ksim: Option<ZwpKeyboardShortcutsInhibitManagerV1>,
 +    pub subcompositor: Option<WlSubcompositor>,
 +    pub fifo_manager: Option<WpFifoManagerV1>,
  
-@@ -269,2 +275,4 @@ impl Client {
+     pub windows: Vec<Window>,
+@@ -268,4 +274,6 @@ impl Client {
+             viewporter: None,
              ksim: None,
 +            subcompositor: None,
 +            fifo_manager: None,
              windows: Vec::new(),
-@@ -692,2 +700,8 @@ impl Dispatch<WlRegistry, ()> for State {
+             layers: Vec::new(),
+@@ -691,4 +699,10 @@ impl Dispatch<WlRegistry, ()> for State {
+                     );
                      state.ksim = Some(registry.bind(name, version, qh, ()));
 +                } else if interface == WlSubcompositor::interface().name {
 +                    let version = min(version, WlSubcompositor::interface().version);
@@ -82,7 +105,9 @@ index a2a9a3d..cccbeb4 100644
 +                    let version = min(version, WpFifoManagerV1::interface().version);
 +                    state.fifo_manager = Some(registry.bind(name, version, qh, ()));
                  }
-@@ -1084 +1098,53 @@ impl Dispatch<ZwpKeyboardShortcutsInhibitorV1, ()> for State {
+ 
+@@ -1083,2 +1097,54 @@ impl Dispatch<ZwpKeyboardShortcutsInhibitorV1, ()> for State {
+     }
  }
 +
 +impl Dispatch<WlSubcompositor, ()> for State {
@@ -138,10 +163,11 @@ index a2a9a3d..cccbeb4 100644
 +}
 diff --git a/src/tests/fifo.rs b/src/tests/fifo.rs
 new file mode 100644
-index 0000000..6f5bb81
+index 0000000..108a647
 --- /dev/null
 +++ b/src/tests/fifo.rs
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,163 @@
++use smithay::input::pointer::{CursorImageAttributes, CursorImageStatus, CursorImageSurfaceData};
 +use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface as ServerSurface;
 +use smithay::reexports::wayland_server::Resource as _;
 +use smithay::wayland::compositor::{with_states, SurfaceAttributes};
@@ -150,6 +176,7 @@ index 0000000..6f5bb81
 +use wayland_client::Proxy as _;
 +
 +use super::*;
++use crate::niri::DndIcon;
 +
 +fn server_surface(f: &mut Fixture, surface: &WlSurface) -> ServerSurface {
 +    let protocol_id = surface.id().protocol_id();
@@ -237,11 +264,79 @@ index 0000000..6f5bb81
 +    f.double_roundtrip(id);
 +    assert_eq!(buffer_scale(&server_child), 3);
 +}
++
++#[test]
++fn cursor_surface_barrier_survives_refresh() {
++    let mut f = Fixture::new();
++    f.add_output(1, (1920, 1080));
++    let id = f.add_client();
++
++    let client = f.client(id);
++    let qh = client.qh.clone();
++    let cursor = client.state.create_surface();
++    let fifo = client
++        .state
++        .fifo_manager
++        .as_ref()
++        .unwrap()
++        .get_fifo(&cursor, &qh, ());
++    cursor.commit();
++    f.roundtrip(id);
++
++    let server_cursor = server_surface(&mut f, &cursor);
++    with_states(&server_cursor, |states| {
++        states.data_map.insert_if_missing_threadsafe(|| {
++            CursorImageSurfaceData::new(CursorImageAttributes {
++                hotspot: (0, 0).into(),
++            })
++        })
++    });
++    f.niri()
++        .cursor_manager
++        .set_cursor_image(CursorImageStatus::Surface(server_cursor.clone()));
++
++    fifo.set_barrier();
++    cursor.commit();
++    f.double_roundtrip(id);
++    assert!(has_barrier(&server_cursor));
++}
++
++#[test]
++fn dnd_icon_barrier_survives_refresh() {
++    let mut f = Fixture::new();
++    f.add_output(1, (1920, 1080));
++    let id = f.add_client();
++
++    let client = f.client(id);
++    let qh = client.qh.clone();
++    let icon = client.state.create_surface();
++    let fifo = client
++        .state
++        .fifo_manager
++        .as_ref()
++        .unwrap()
++        .get_fifo(&icon, &qh, ());
++    icon.commit();
++    f.roundtrip(id);
++
++    let surface = server_surface(&mut f, &icon);
++    f.niri().dnd_icon = Some(DndIcon {
++        surface: surface.clone(),
++        offset: (0, 0).into(),
++    });
++
++    fifo.set_barrier();
++    icon.commit();
++    f.double_roundtrip(id);
++    assert!(has_barrier(&surface));
++}
 diff --git a/src/tests/mod.rs b/src/tests/mod.rs
 index ad66c82..6964f39 100644
 --- a/src/tests/mod.rs
 +++ b/src/tests/mod.rs
-@@ -9,2 +9,3 @@ mod animations;
+@@ -8,4 +8,5 @@ mod test_input_backend;
+ mod animations;
  mod binds;
 +mod fifo;
  mod floating;
+ mod fullscreen;

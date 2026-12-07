@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        56%{?dist}
+Release:        57%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -187,6 +187,9 @@ install -Dm644 -t %{buildroot}%{zsh_completions_dir} ./_niri
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^37.git.cdd93aa1-57
+- Keep fifo throttling on cursor and DnD icon surfaces
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^37.git.cdd93aa1-56
 - Signal fifo barriers on surfaces outside a window tree
 
