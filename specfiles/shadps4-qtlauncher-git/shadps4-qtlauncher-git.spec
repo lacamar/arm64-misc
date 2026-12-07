@@ -1,7 +1,7 @@
-%global bumpver 4
+%global bumpver 0
 %global _name shadps4-qtlauncher
-%global tag 2026.11.19
-%global commit 2582f8a019e0adb529f39e5eebae6dc4189aea76
+%global tag 2026.12.07
+%global commit cd9bd5141fc06911617f4a4dfb9dd641f06875b4
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 %global _lto_cflags %{nil}
@@ -116,6 +116,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/net.shadps4.shadps4-q
 %{_datadir}/icons/hicolor/scalable/apps/net.shadps4.shadPS4.svg
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 2026.12.07^0.git.cd9bd51-1
+- Update to 2026.12.07
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 2026.11.19^4.git.2582f8a-1
 - Update to commit 2582f8a019e0adb529f39e5eebae6dc4189aea76
 
