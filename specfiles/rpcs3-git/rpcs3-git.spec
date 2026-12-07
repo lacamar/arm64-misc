@@ -1,7 +1,7 @@
-%global bumpver 4
+%global bumpver 5
 
 %global tag 0.0.44
-%global commit ee50b804ac62483b452daa1e6df80ffed1e72c99
+%global commit b42e424bfda29b12c35a9f7f704d5a4edb304e01
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:       rpcs3-git
@@ -19,7 +19,7 @@ Source0:  https://github.com/RPCS3/rpcs3/archive/%{commit}/rpcs3-%{shortcommit}.
 %{lua:
 local externals = {
  { name="7zip", ref="d3296e3", owner="ip7z", path="7zip/7zip", version="26.02",  license="GNU-LGPL" },
- { name="FAudio", ref="0c42375", owner="FNA-XNA", path="FAudio", version="26.08",  license="zlib" },
+ { name="FAudio", ref="fc207d3", owner="FNA-XNA", path="FAudio", version="26.08",  license="zlib" },
  { name="VulkanMemoryAllocator", ref="0f1a757", owner="GPUOpen-LibrariesAndSDKs", path="GPUOpen/VulkanMemoryAllocator", version="3.3.0",  license="MIT" },
  { name="openal-soft", ref="96c394c", owner="kcat", path="OpenAL/openal-soft", version="1.25.2",  license="PFFFT" },
  { name="soundtouch", ref="a0fba77", owner="RPCS3", path="SoundTouch/soundtouch/", version="2.4.1",  license="LGPLv2.1" },
@@ -27,7 +27,7 @@ local externals = {
  { name="cubeb", ref="4848575", owner="mozilla", path="cubeb/cubeb", version="2026.01.22", license="ISC" },
  { name="discord-rpc", ref="fb04b17", owner="Vestrel", path="discord-rpc/discord-rpc", license="MIT" },
  { name="gamemode", ref="c54d6d4", owner="FeralInteractive", path="feralinteractive/feralinteractive", version="1.8.2", license="BSD-3-Clause" },
- { name="Fusion", ref="9325424", owner="xioTechnologies", path="fusion/fusion", version="1.3.2",  license="MIT" },
+ { name="Fusion", ref="1c688c3", owner="xioTechnologies", path="fusion/fusion", version="1.3.2",  license="MIT" },
  { name="glslang", ref="f0bd025", owner="KhronosGroup", path="glslang/glslang", version="16.2.0",  license="BSD-3-Clause" },
  { name="hidapi", ref="d6b2a97", owner="RPCS3", path="hidapi/hidapi", version="0.15.0",  license="GPLv3, BSD" },
  { name="libpng", ref="3061454", owner="pnggroup", path="libpng/libpng", version="1.6.58",  license="PNGRLLv2" },
@@ -163,6 +163,9 @@ cmake -B build -G Ninja \
 
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.0.44^5.git.b42e424-1
+- Update to commit b42e424bfda29b12c35a9f7f704d5a4edb304e01
+
 * Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 0.0.44^4.git.ee50b80-1
 - Update to commit ee50b804ac62483b452daa1e6df80ffed1e72c99
 
