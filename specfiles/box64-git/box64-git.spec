@@ -2,12 +2,12 @@
 %global _name box64
 %global tag 0.4.5.1
 
-%global commit 2efc5e2daf62a74f8c26eaefc46fc03f4e65b5d9
+%global commit 0df733f7490ced7ddbf7639df9ebbd1ac6f0bf6f
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           %{_name}-git
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Conflicts:      %{_name}
 Provides:       %{_name} = %{version}-%{release}
 Summary:        Linux userspace x86_64 emulator with a twist, targeted at ARM64
@@ -157,6 +157,9 @@ fi
 %{_binfmtdir}/box64.conf
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.5.1^71.git.0df733f-1
+- Update to commit 0df733f7490ced7ddbf7639df9ebbd1ac6f0bf6f
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.5.1^71.git.2efc5e2-2
 - Update to commit 2efc5e2daf62a74f8c26eaefc46fc03f4e65b5d9
 
