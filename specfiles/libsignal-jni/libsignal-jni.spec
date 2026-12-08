@@ -43,6 +43,10 @@ install -Dm755 target/release/libsignal_jni.so %{buildroot}%{_libdir}/libsignal_
 %define debug_package %{nil}
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.108.8-1
+- Pin libsignal-jni to 0.108.8 (Epoch 1) to match the libsignal-client jar in signal-cli 0.14.11
+- add tools/test-libsignal-jni-lock
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 1:0.108.8-1
 - Pin to libsignal-client 0.108.8 of signal-cli 0.14.11
 - Add Epoch for downgrade
