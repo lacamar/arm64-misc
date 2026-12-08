@@ -13,7 +13,7 @@
 Name:           %{_name}-git
 Epoch:          1
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        PlayStation 4 emulator (native aarch64 port using box64 dynarec)
 License:        GPL-2.0-or-later
 URL:            https://github.com/shadps4-emu/shadPS4
@@ -170,6 +170,11 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/net.shadps4.shadPS4.d
 %{_datadir}/icons/hicolor/512x512/apps/net.shadps4.shadPS4.png
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^23.git.6e1902d-4
+- Rebased 0001-native-aarch64-box64.patch onto shadPS4 6e1902d (kernel exec loader rewrite): HLE expor
+- spec bumped to 6e1902d and boost-pfr bundled. Patch applies at fuzz 0, the patched tree compiles and
+- no game was run
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^23.git.6e1902d-3
 - Update to commit 6e1902d9fd6176739b22c131e49d5584014f6fac
 - Rebase aarch64 patch onto kernel exec loader
