@@ -1,8 +1,8 @@
-%global bumpver 22
+%global bumpver 23
 %global _name shadps4
 %global tag 0.21.0
 # Upstream shadps4-emu/shadPS4 commit the aarch64 patch series is based on
-%global commit ee3d2d2aa078d7970f2cfae466f6a04a90771d30
+%global commit 6e1902d9fd6176739b22c131e49d5584014f6fac
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 # Prebuilt FFmpeg release matching externals/ffmpeg-core
 %global ffmpeg_sha 94dde08
@@ -35,6 +35,7 @@ local externals = {
  { name="cpp-httplib", ref="28f8264d134a576422cd0f99f19719c2749d9e47", owner="shadexternals", path="cpp-httplib" },
  { name="ext-discord-rpc", ref="19f66e6dcabb2268965f453db9e5774ede43238f", owner="shadps4-emu", path="discord-rpc" },
  { name="rapidjson", ref="d621dc9e9c77f81e5c8a35b8dcc16dcd63351321", owner="Tencent", path="discord-rpc/thirdparty/rapidjson" },
+ { name="pfr", ref="fab357997bfc2585a23eada915149f0ca2dc4f61", owner="boostorg", path="boost-pfr" },
  { name="ext-boost", ref="ca6f230e67be7cc45fc919057f07b2aee64dadc1", owner="shadps4-emu", path="ext-boost" },
  { name="ext-ffmpeg-core", ref="94dde08c8a9e4271a93a2a7e4159e9fb05d30c0a", owner="shadps4-emu", path="ffmpeg-core" },
  { name="ext-fmt", ref="ec73fb72477d80926c758894a3ab2cb3994fd051", owner="shadps4-emu", path="fmt" },
@@ -169,6 +170,12 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/net.shadps4.shadPS4.d
 %{_datadir}/icons/hicolor/512x512/apps/net.shadps4.shadPS4.png
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^23.git.6e1902d-3
+- Update to commit 6e1902d9fd6176739b22c131e49d5584014f6fac
+- Rebase aarch64 patch onto kernel exec loader
+- Bundle boost-pfr
+- Match upstream guest TSC scale API
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^22.git.ee3d2d2-3
 - Update to commit ee3d2d2aa078d7970f2cfae466f6a04a90771d30
 

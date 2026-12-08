@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 214f48f..0de1196 100644
+index bb5e141..e8b04d0 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1060,11 +1060,18 @@ set(CORE src/core/aerolib/stubs.cpp
+@@ -1108,11 +1108,18 @@ set(CORE src/core/aerolib/stubs.cpp
           ${NET_LIB}
  )
  
@@ -21,7 +21,7 @@ index 214f48f..0de1196 100644
  endif()
  
  set(SHADER_RECOMPILER src/shader_recompiler/profile.h
-@@ -1386,6 +1393,9 @@ create_target_directory_groups(shadps4)
+@@ -1435,6 +1442,9 @@ create_target_directory_groups(shadps4)
  target_link_libraries(shadps4 PRIVATE spdlog::spdlog)
  target_link_libraries(shadps4 PRIVATE magic_enum::magic_enum fmt::fmt toml11::toml11 tsl::robin_map xbyak::xbyak Tracy::TracyClient RenderDoc::API FFmpeg::ffmpeg Dear_ImGui ImGuiFileDialog gcn half::half ZLIB::ZLIB PNG::PNG minimp3 dr_flac)
  target_link_libraries(shadps4 PRIVATE Boost::headers GPUOpen::VulkanMemoryAllocator LibAtrac9 sirit Vulkan::Headers xxHash::xxhash Zydis::Zydis SDL3::SDL3 pugixml::pugixml)
@@ -219,7 +219,7 @@ index 874b6a4..200f90a 100644
  #error "Unsupported architecture"
  #endif
 diff --git a/src/common/sx_lock.cpp b/src/common/sx_lock.cpp
-index 27cdd70..bd7cf68 100644
+index 9181ff2..8e08c3f 100644
 --- a/src/common/sx_lock.cpp
 +++ b/src/common/sx_lock.cpp
 @@ -4,7 +4,10 @@
@@ -245,18 +245,18 @@ index 27cdd70..bd7cf68 100644
              }
              if (i != ASX_LOOPS) {
                  continue;
-diff --git a/src/core/memory/address_space.cpp b/src/core/memory/address_space.cpp
-index f805364..eaeea14 100644
---- a/src/core/memory/address_space.cpp
-+++ b/src/core/memory/address_space.cpp
+diff --git a/src/core/kernel/address_space.cpp b/src/core/kernel/address_space.cpp
+index bfff8aa..f625047 100644
+--- a/src/core/kernel/address_space.cpp
++++ b/src/core/kernel/address_space.cpp
 @@ -10,6 +10,7 @@
  #include "common/assert.h"
  #include "common/elf_info.h"
  #include "common/error.h"
 +#include "core/cpu/cpu.h"
  #include "core/emulator_settings.h"
- #include "core/libraries/kernel/memory.h"
- #include "core/memory/address_space.h"
+ #include "core/kernel/address_space.h"
+ #include "core/kernel/vm_map.h"
 @@ -70,7 +71,11 @@ static u64 BackingSize = ORBIS_KERNEL_TOTAL_MEM_DEV_PRO + ORBIS_KERNEL_FLEXIBLE_
          True(prot & Core::MemoryProt::CpuRead) || True(prot & Core::MemoryProt::GpuRead);
      const bool write =
@@ -1595,23 +1595,26 @@ index 0000000..5d3d7ad
 +}
 diff --git a/src/core/cpu/cpu.cpp b/src/core/cpu/cpu.cpp
 new file mode 100644
-index 0000000..bcd953d
+index 0000000..b469675
 --- /dev/null
 +++ b/src/core/cpu/cpu.cpp
-@@ -0,0 +1,292 @@
+@@ -0,0 +1,308 @@
 +// SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +
++#include <array>
++#include <atomic>
 +#include <cstring>
 +#include <mutex>
 +#include <fmt/format.h>
 +#include "common/assert.h"
 +#include "common/logging/log.h"
 +#include "common/native_clock.h"
++#include "common/uint128.h"
 +#include "core/cpu/cpu.h"
 +#include "core/cpu_patches.h"
 +#include "core/libraries/kernel/time.h"
-+#include "core/memory/kernel.h"
++#include "core/kernel/kernel.h"
 +
 +#ifdef ARCH_ARM64
 +#include <sys/mman.h>
@@ -1866,27 +1869,40 @@ index 0000000..bcd953d
 +namespace Core {
 +
 +#ifdef ARCH_ARM64
-+static u64 s_guest_tsc_multiplier = u64{1} << GuestTscMultiplierShift;
++static std::array<GuestTscScale, 2> s_guest_tsc_scales{{
++    {.frac_multiplier = 0, .integer_part = 1},
++    {.frac_multiplier = 0, .integer_part = 1},
++}};
++static std::atomic<const GuestTscScale*> s_active_guest_tsc_scale{&s_guest_tsc_scales[0]};
 +
 +void UpdateGuestTscMultiplier() {
++    static std::mutex update_mutex;
++    std::unique_lock lock{update_mutex};
 +    const u64 guest_freq = Libraries::Kernel::sceKernelGetTscFrequency();
-+    const u64 host_freq = Common::NativeClock{}.GetTscFrequency();
++    const auto* kernel_clock = Libraries::Kernel::Dev::GetClock();
++    const u64 host_freq = kernel_clock != nullptr ? kernel_clock->GetTscFrequency()
++                                                  : Common::NativeClock{}.GetTscFrequency();
++    GuestTscScale next_scale{.frac_multiplier = 0, .integer_part = 1};
 +    if (host_freq != 0 && guest_freq != 0) {
-+        const auto scaled = static_cast<unsigned __int128>(guest_freq) << GuestTscMultiplierShift;
-+        s_guest_tsc_multiplier = static_cast<u64>(scaled / host_freq);
-+    } else {
-+        s_guest_tsc_multiplier = u64{1} << GuestTscMultiplierShift;
++        next_scale.integer_part = guest_freq / host_freq;
++        next_scale.frac_multiplier =
++            Common::GetFixedPoint64Factor(guest_freq % host_freq, host_freq);
 +    }
++    const size_t next_index =
++        s_active_guest_tsc_scale.load(std::memory_order_relaxed) == &s_guest_tsc_scales[0] ? 1 : 0;
++    s_guest_tsc_scales[next_index] = next_scale;
++    s_active_guest_tsc_scale.store(&s_guest_tsc_scales[next_index], std::memory_order_release);
 +}
 +
-+const u64* GetGuestTscMultiplierPtr() {
++GuestTscScale GetGuestTscScale() {
 +    static std::once_flag flag;
 +    std::call_once(flag, [] { UpdateGuestTscMultiplier(); });
-+    return &s_guest_tsc_multiplier;
++    return *s_active_guest_tsc_scale.load(std::memory_order_acquire);
 +}
 +
-+u64 GetGuestTscMultiplier() {
-+    return *GetGuestTscMultiplierPtr();
++u64 ScaleHostTsc(u64 host_tsc) {
++    const auto scale = GetGuestTscScale();
++    return host_tsc * scale.integer_part + Common::MultiplyHigh(host_tsc, scale.frac_multiplier);
 +}
 +#endif
 +
@@ -1988,7 +2004,7 @@ index 0000000..06b511f
 +
 +} // namespace Core::Cpu
 diff --git a/src/core/libraries/kernel/threads/exception.cpp b/src/core/libraries/kernel/threads/exception.cpp
-index 73d588f..9f8e6dd 100644
+index 9052131..16c0f4a 100644
 --- a/src/core/libraries/kernel/threads/exception.cpp
 +++ b/src/core/libraries/kernel/threads/exception.cpp
 @@ -3,6 +3,7 @@
@@ -2057,7 +2073,7 @@ index 73d588f..9f8e6dd 100644
  }
  
 diff --git a/src/core/libraries/kernel/threads/pthread.cpp b/src/core/libraries/kernel/threads/pthread.cpp
-index fccff17..b9c321c 100644
+index 5ea19e5..e9414d4 100644
 --- a/src/core/libraries/kernel/threads/pthread.cpp
 +++ b/src/core/libraries/kernel/threads/pthread.cpp
 @@ -1,9 +1,11 @@
@@ -2072,12 +2088,15 @@ index fccff17..b9c321c 100644
  #ifdef _WIN32
  #include "common/ntapi.h"
  #else
-@@ -277,7 +279,13 @@ static void* RunThread(void* arg) {
+@@ -291,10 +293,16 @@ static void* RunThread(void* arg) {
      /* Run the current thread's start routine with argument: */
      auto* const stack =
          (void*)(((size_t)curthread->attr.stackaddr_attr + curthread->attr.stacksize_attr) & (~15));
 +#ifdef ARCH_X86_64
-     void* ret = _runOnAnotherStack(curthread->arg, (void*)curthread->start_routine, stack);
+     auto* const stack_base =
+         static_cast<char*>(curthread->attr.stackaddr_attr) + curthread->attr.stacksize_attr;
+     void* ret = _runOnAnotherStack(curthread->arg, (void*)curthread->start_routine, stack,
+                                    curthread->attr.stackaddr_attr, stack_base);
 +#else
 +    void* ret = Core::Cpu::RunThreadEntry(curthread->start_routine, curthread->arg, stack);
 +    LOG_INFO(Kernel_Pthread, "Thread {} start routine {} returned {}", curthread->GetName(),
@@ -2086,94 +2105,155 @@ index fccff17..b9c321c 100644
  
      /* Remove thread from tracking */
      DebugState.RemoveCurrentThreadFromGuestList();
-diff --git a/src/core/linker.cpp b/src/core/linker.cpp
-index f84f8c7..8f5320f 100644
---- a/src/core/linker.cpp
-+++ b/src/core/linker.cpp
+diff --git a/src/core/kernel/dynlib_hle.cpp b/src/core/kernel/dynlib_hle.cpp
+index 8209843..f17b6bf 100644
+--- a/src/core/kernel/dynlib_hle.cpp
++++ b/src/core/kernel/dynlib_hle.cpp
 @@ -13,6 +13,7 @@
- #include "common/thread.h"
+ #include "common/logging/log.h"
  #include "core/aerolib/aerolib.h"
  #include "core/aerolib/stubs.h"
 +#include "core/cpu/cpu.h"
  #include "core/devtools/widget/module_list.h"
- #include "core/emulator_settings.h"
- #include "core/file_sys/backends/host_fs.h"
-@@ -60,7 +61,18 @@ static PS4_SYSV_ABI void* RunMainEntry [[noreturn]](EntryParams* params) {
-                  : "rax", "rsi", "rdi");
-     UNREACHABLE();
- #else
--    UNREACHABLE_MSG("RunMainEntry unimplemented for current architecture.");
-+    const auto* thread = Libraries::Kernel::g_curthread;
-+    const VAddr stack_top =
-+        reinterpret_cast<VAddr>(thread->attr.stackaddr_attr) + thread->attr.stacksize_attr;
-+    VAddr rsp = (stack_top & ~VAddr(15)) - 8;
-+    const auto* raw = reinterpret_cast<const u64*>(params);
-+    rsp -= 8;
-+    *reinterpret_cast<u64*>(rsp) = raw[1];
-+    rsp -= 8;
-+    *reinterpret_cast<u64*>(rsp) = raw[0];
-+    const u64 exit_func =
-+        Cpu::MakeGuestCallable(reinterpret_cast<const void*>(&ProgramExitFunc), "ProgramExitFunc");
-+    Cpu::RunMainEntry(params->entry_addr, rsp, reinterpret_cast<VAddr>(params), exit_func);
- #endif
- }
- 
-@@ -164,9 +176,9 @@ void Linker::Execute(const std::vector<std::string>& args) {
- 
-             if (malloc_init && sceLibcInternalMemoryMutexEnable) {
-                 // Call _malloc_init
--                s32 ret = malloc_init();
-+                s32 ret = Cpu::Call(malloc_init);
-                 ASSERT_MSG(ret == 0, "malloc_init failed");
--                sceLibcInternalMemoryMutexEnable();
-+                Cpu::Call(sceLibcInternalMemoryMutexEnable);
-             }
+ #include "core/kernel/dynlib.h"
+ #include "core/kernel/kernel.h"
+@@ -116,7 +117,11 @@ LibraryInfo* DynlibsInfo::CreateHleModule(const Libraries::HleModuleDefinition&
+                     static_cast<u8>((STB_GLOBAL << 4) | HleElfSymbolType(export_record.type)),
+                 .st_other = STV_DEFAULT,
+                 .st_shndx = SHN_ABS,
+-                .st_value = export_record.address,
++                .st_value = export_record.type == Libraries::HleExportType::Function
++                                ? Cpu::MakeGuestCallable(
++                                      reinterpret_cast<const void*>(export_record.address),
++                                      export_record.nid)
++                                : export_record.address,
+                 .st_size = 0,
+             });
          }
+diff --git a/src/core/kernel/exec.cpp b/src/core/kernel/exec.cpp
+index 5476742..47c19b8 100644
+--- a/src/core/kernel/exec.cpp
++++ b/src/core/kernel/exec.cpp
+@@ -8,6 +8,7 @@
  
-@@ -419,6 +431,10 @@ bool Linker::Resolve(const std::string& name, Loader::SymbolType sym_type, Modul
-     const auto* record = m_hle_symbols.FindSymbol(sr);
-     if (record) {
-         *return_info = *record;
-+        if (sym_type == Loader::SymbolType::Function) {
-+            return_info->virtual_address = Cpu::MakeGuestCallable(
-+                reinterpret_cast<const void*>(record->virtual_address), record->symbol.name.c_str());
-+        }
-         Core::Devtools::Widget::ModuleList::AddModule(sr.library);
-         return true;
-     }
-diff --git a/src/core/module.cpp b/src/core/module.cpp
-index 4db4d1d..2062abc 100644
---- a/src/core/module.cpp
-+++ b/src/core/module.cpp
+ #include "common/alignment.h"
+ #include "common/arch.h"
++#include "core/cpu/cpu.h"
+ #include "core/kernel/dynlib.h"
+ #include "core/kernel/exec.h"
+ #include "core/kernel/kernel.h"
+@@ -101,7 +102,11 @@ constexpr u64 AuxVectorGuardSize = 0x1058;
+                  : "memory", "cc", "rbx", "rbp", "rdx", "rcx", "r8", "r9", "r10", "r11", "r12",
+                    "r13", "r14", "r15");
+ #else
+-    UNREACHABLE_MSG("RunMainEntry is only implemented for x86-64.");
++    const VAddr entry_rsp = ((stack_base - 8) & ~VAddr{15}) | 8;
++    const VAddr guest_exit_proc =
++        exit_proc ? Cpu::MakeGuestCallable(reinterpret_cast<const void*>(exit_proc), "exit_proc")
++                  : 0;
++    Cpu::RunMainEntry(entry_addr, entry_rsp, stack_base, guest_exit_proc);
+ #endif
+     __builtin_unreachable();
+ }
+diff --git a/src/core/libraries/kernel/process.cpp b/src/core/libraries/kernel/process.cpp
+index ce61860..2269546 100644
+--- a/src/core/libraries/kernel/process.cpp
++++ b/src/core/libraries/kernel/process.cpp
 @@ -10,6 +10,7 @@
- #include "common/sha1.h"
- #include "common/string_util.h"
- #include "core/aerolib/aerolib.h"
+ #include "common/assert.h"
+ #include "common/elf_info.h"
+ #include "common/logging/log.h"
 +#include "core/cpu/cpu.h"
  #include "core/cpu_patches.h"
- #include "core/libraries/error_codes.h"
- #include "core/loader/dwarf.h"
-@@ -127,7 +128,7 @@ Module::~Module() = default;
- s32 Module::Start(u64 args, const void* argp, void* param) {
-     LOG_INFO(Core_Linker, "Module started : {}", name);
-     const VAddr addr = dynamic_info.init_virtual_addr + GetBaseAddress();
--    return reinterpret_cast<EntryFunc>(addr)(args, argp, param);
-+    return Core::Cpu::Call(reinterpret_cast<EntryFunc>(addr), args, argp, param);
- }
+ #include "core/emulator_settings.h"
+ #include "core/kernel/dynlib.h"
+@@ -198,7 +199,8 @@ static s32 LoadStartModuleImpl(const char* module_filename, u64 args, const void
+         }
+         if (init_addr != 0) {
+             void* module_start_param = dl.Dlsym(handle, "BaOKcng8g88", true);
+-            start_result = reinterpret_cast<InitProc>(init_addr)(args, argp, module_start_param);
++            start_result = Core::Cpu::Call(reinterpret_cast<InitProc>(init_addr), args, argp,
++                                           module_start_param);
+             ran_init = true;
+         }
+     }
+@@ -214,7 +216,7 @@ static s32 LoadStartModuleImpl(const char* module_filename, u64 args, const void
+             if (Core::SysDynlibGetObjMember(process, handle, 2, &fini_addr) ==
+                     Core::KernelError::Ok &&
+                 fini_addr != 0) {
+-                reinterpret_cast<InitProc>(fini_addr)(0, nullptr, nullptr);
++                Core::Cpu::Call(reinterpret_cast<InitProc>(fini_addr), u64{0}, nullptr, nullptr);
+             }
+             return (flags & 0x10000) ? ORBIS_KERNEL_ERROR_ESTART : ORBIS_KERNEL_ERROR_EINVAL;
+         }
+@@ -313,7 +315,7 @@ s32 PS4_SYSV_ABI sceKernelStopUnloadModule(s32 handle, u64 args, const void* arg
+             void* module_stop_param = dl.Dlsym(handle, "KpDMrPHvt3Q", true);
+             using FiniProc = PS4_SYSV_ABI s32 (*)(u64, const void*, void*);
+             const s32 stop_result =
+-                reinterpret_cast<FiniProc>(fini_addr)(args, argp, module_stop_param);
++                Core::Cpu::Call(reinterpret_cast<FiniProc>(fini_addr), args, argp, module_stop_param);
+             if (pRes) {
+                 *pRes = stop_result;
+             }
+@@ -534,14 +536,14 @@ static VAddr OrbisRtldEntry(Core::Proc& process, VAddr stack_base) {
+             dl.Dlsym(libc_internal->id, "sceLibcInternalMemoryMutexEnable"));
+         ASSERT_MSG(malloc_init && mutex_enable,
+                    "Unable to resolve libSceLibcInternal heap initialization functions");
+-        ASSERT_MSG(malloc_init() == 0, "libSceLibcInternal _malloc_init failed");
++        ASSERT_MSG(Core::Cpu::Call(malloc_init) == 0, "libSceLibcInternal _malloc_init failed");
+     }
  
- void Module::LoadModuleToMemory(u32& max_tls_index, bool is_dynamic) {
-@@ -245,6 +246,9 @@ void Module::LoadModuleToMemory(u32& max_tls_index, bool is_dynamic) {
-             LOG_INFO(Core_Linker, "segment_mode ..........: {}", segment_mode);
+     Libraries::Kernel::InitializePrimaryThread(process.main_thread, process.initial_stack_start,
+                                                process.initial_stack_size);
+     Libraries::Kernel::InitializePrimaryThreadTls();
+     if (mutex_enable) {
+-        mutex_enable();
++        Core::Cpu::Call(mutex_enable);
+     }
  
-             add_segment(i);
+     using InitProc = PS4_SYSV_ABI s32 (*)(u64, const void*, void*);
+@@ -555,7 +557,7 @@ static VAddr OrbisRtldEntry(Core::Proc& process, VAddr stack_base) {
+             object->hle_dt_init(0, nullptr, module_start);
+         } else if (const VAddr init_addr = object->init_proc_addr; init_addr != 0) {
+             void* module_start = dl.Dlsym(object->id, "module_start");
+-            reinterpret_cast<InitProc>(init_addr)(0, nullptr, module_start);
++            Core::Cpu::Call(reinterpret_cast<InitProc>(init_addr), u64{0}, nullptr, module_start);
+         }
+         object->started = true;
+     }
+@@ -574,7 +576,7 @@ static VAddr OrbisRtldEntry(Core::Proc& process, VAddr stack_base) {
+     ASSERT_MSG(dlsym_result == ORBIS_OK && preload_module,
+                "Unable to resolve sceSysmodulePreloadModuleForLibkernel: {:#x}", dlsym_result);
+     using PreloadProc = PS4_SYSV_ABI s32 (*)();
+-    const s32 preload_result = reinterpret_cast<PreloadProc>(preload_module)();
++    const s32 preload_result = Core::Cpu::Call(reinterpret_cast<PreloadProc>(preload_module));
+     ASSERT_MSG(preload_result == ORBIS_OK, "sceSysmodulePreloadModuleForLibkernel failed: {:#x}",
+                preload_result);
+ 
+diff --git a/src/core/kernel/self.cpp b/src/core/kernel/self.cpp
+index dfddf4d..7c8d125 100644
+--- a/src/core/kernel/self.cpp
++++ b/src/core/kernel/self.cpp
+@@ -8,6 +8,7 @@
+ #include "common/alignment.h"
+ #include "common/arch.h"
+ #include "common/logging/log.h"
++#include "core/cpu/cpu.h"
+ #include "core/emulator_settings.h"
+ #include "core/kernel/dynlib.h"
+ #include "core/kernel/exec.h"
+@@ -536,6 +537,9 @@ static KernelError LoadSelfImage(Image& obj, SelfImageKind kind, bool wire = fal
+                 obj.relro_addr = segment_addr;
+                 obj.relro_size = segment_memory_size;
+             }
 +            if ((elf_pheader[i].p_flags & PF_EXEC) && !(elf_pheader[i].p_flags & PF_WRITE)) {
-+                Core::Cpu::OnProtect(segment_addr, segment_memory_size, true, false, true);
++                Cpu::OnProtect(segment_addr, segment_memory_size, true, false, true);
 +            }
  #ifdef ARCH_X86_64
              if (elf_pheader[i].p_flags & PF_EXEC) {
-                 PrePatchInstructions(segment_addr, segment_file_size);
+                 SelfPatches::TrackExecutableSegment(segment_addr, segment_file_size,
 diff --git a/src/core/signals.cpp b/src/core/signals.cpp
-index d79829e..aa484c8 100644
+index 52dfd64..d9a5bcd 100644
 --- a/src/core/signals.cpp
 +++ b/src/core/signals.cpp
 @@ -6,6 +6,7 @@
@@ -2264,10 +2344,10 @@ index d79829e..aa484c8 100644
          }
  
 diff --git a/src/core/thread.cpp b/src/core/thread.cpp
-index 40708d0..a080b8f 100644
+index 0089e22..0606752 100644
 --- a/src/core/thread.cpp
 +++ b/src/core/thread.cpp
-@@ -3,6 +3,7 @@
+@@ -5,6 +5,7 @@
  
  #include "common/alignment.h"
  #include "common/arch.h"
@@ -2275,7 +2355,7 @@ index 40708d0..a080b8f 100644
  #include "core/libraries/kernel/threads/pthread.h"
  #include "thread.h"
  #ifdef _WIN64
-@@ -61,6 +62,7 @@ void NativeThread::Exit() {
+@@ -125,6 +126,7 @@ void NativeThread::Exit() {
          free(sig_stack_ptr);
          sig_stack_ptr = nullptr;
      }
@@ -2284,7 +2364,7 @@ index 40708d0..a080b8f 100644
  #endif
  }
 diff --git a/src/core/tls.cpp b/src/core/tls.cpp
-index 3960cd9..8f7132b 100644
+index 513f7fc..c49e5c0 100644
 --- a/src/core/tls.cpp
 +++ b/src/core/tls.cpp
 @@ -4,6 +4,7 @@
@@ -2295,7 +2375,7 @@ index 3960cd9..8f7132b 100644
  #include "core/libraries/kernel/threads/pthread.h"
  #include "core/tls.h"
  
-@@ -204,6 +205,7 @@ pthread_key_t GetTcbKey() {
+@@ -207,6 +208,7 @@ pthread_key_t GetTcbKey() {
  
  void SetTcbBase(void* image_address) {
      ASSERT(pthread_setspecific(GetTcbKey(), image_address) == 0);
@@ -2304,10 +2384,10 @@ index 3960cd9..8f7132b 100644
  
  Tcb* GetTcbBase() {
 diff --git a/src/shader_recompiler/info.h b/src/shader_recompiler/info.h
-index 586f14f..9765762 100644
+index b3baa50..a323e21 100644
 --- a/src/shader_recompiler/info.h
 +++ b/src/shader_recompiler/info.h
-@@ -6,6 +6,7 @@
+@@ -7,6 +7,7 @@
  #include <span>
  #include <vector>
  #include <boost/container/static_vector.hpp>
@@ -2315,7 +2395,7 @@ index 586f14f..9765762 100644
  #include "common/assert.h"
  #include "common/types.h"
  #include "shader_recompiler/backend/bindings.h"
-@@ -191,7 +192,11 @@ struct Info : InfoPersistent {
+@@ -197,7 +198,11 @@ struct Info : InfoPersistent {
          ASSERT(user_data.size() <= NUM_USER_DATA_REGS);
          std::memcpy(flattened_ud_buf.data(), user_data.data(), user_data.size_bytes());
          if (srt_info.walker_func) {
