@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+spec=$(dirname "$0")/../specfiles/libsignal-jni/libsignal-jni.spec
+want=$(rpmspec -q --qf '%{version}\n' --srpm "$spec")
+jar=$(compgen -G '/usr/share/java/signal-cli/lib/libsignal-client-*.jar') || { echo "skip signal-cli not installed"; exit 0; }
+have=$(basename "$jar" .jar); have=${have#libsignal-client-}
+[[ $have == "$want" ]] && { echo "ok   libsignal-jni $want"; exit 0; }
+echo "FAIL libsignal-jni $want, signal-cli bundles $have"; exit 1

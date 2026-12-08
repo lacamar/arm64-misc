@@ -1,6 +1,7 @@
 Name:           libsignal-jni
-Version:        0.109.1
-Release:        2%{?dist}
+Epoch:          1
+Version:        0.108.8
+Release:        1%{?dist}
 Summary:        libsignal JNI native library for signal-cli
 
 License:        AGPL-3.0-only
@@ -42,6 +43,11 @@ install -Dm755 target/release/libsignal_jni.so %{buildroot}%{_libdir}/libsignal_
 %define debug_package %{nil}
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 1:0.108.8-1
+- Pin to libsignal-client 0.108.8 of signal-cli 0.14.11
+- Add Epoch for downgrade
+- Add tools/test-libsignal-jni-lock
+
 * Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 0.109.1-2
 - Shared cargo-vendor-tarballer.sh gains curl --retry 5, /usr/bin/cargo and a saved vendor-config.toml
 - libsignal-jni vendor-tarballer.sh is now a shim
