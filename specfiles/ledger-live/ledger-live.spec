@@ -4,8 +4,8 @@
 %global pnpm_version 11.23.0
 
 Name:           ledger-live
-Version:        4.30.0
-Release:        4%{?dist}
+Version:        4.32.0
+Release:        1%{?dist}
 Summary:        Ledger Wallet desktop app
 
 License:        MIT
@@ -108,6 +108,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{name}.desktop
 %{_udevrulesdir}/20-hw1.rules
 
 %changelog
+* Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 4.32.0-1
+- Update to 4.32.0
+
 * Thu Dec 03 2026 Lachlan Marie <lchlnm@pm.me> - 4.30.0-4
 - ledger-live: add .update hook that tracks only @ledgerhq/live-desktop@X.Y.Z tags (v4.31.0 was an old
 - add test-update.sh
