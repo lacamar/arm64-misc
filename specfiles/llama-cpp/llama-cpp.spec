@@ -17,7 +17,7 @@ Name:           llama-cpp
 
 License:        MIT AND Apache-2.0 AND LicenseRef-Fedora-Public-Domain
 Version:        b13057
-Release:        %autorelease
+Release:        2%{?dist}
 
 URL:            https://github.com/ggerganov/llama.cpp
 Source0:        %{url}/archive/%{version}.tar.gz#/llama.cpp-%{version}.tar.gz
@@ -169,6 +169,9 @@ rm -f %{buildroot}/usr/lib64/libllama-*-impl.so-*.debug
 %{_libdir}/pkgconfig/llama.pc
 
 %changelog
+* Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - b13057-2
+- Use numeric Release
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - b13057-1
 - Update to b13057
 
