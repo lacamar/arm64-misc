@@ -26,13 +26,13 @@
 
 %global bumpver 38
 %global tag 26.04
-%global commit cdd93aa124872d7e6e13a8bac95522e688d7583d
+%global commit b116e1af4faee2700529609a11d309fd7ba9e8ec
 %global shortcommit %{sub %{commit} 1 8}
-%global smithay_commit 908eee4889596c92edcba1a0d1b6d1f505fd4b66
+%global smithay_commit 2bfaac35071c939d093102ccb4edec072c55fe5b
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        57%{?dist}
+Release:        1%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -187,6 +187,10 @@ install -Dm644 -t %{buildroot}%{zsh_completions_dir} ./_niri
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.b116e1af-1
+- Update to commit b116e1af4faee2700529609a11d309fd7ba9e8ec
+- Update smithay to 2bfaac35071c939d093102ccb4edec072c55fe5b
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.cdd93aa1-57
 - Update smithay to 908eee4889596c92edcba1a0d1b6d1f505fd4b66
 
