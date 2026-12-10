@@ -1,0 +1,16 @@
+frame-callback-rate-unfocused 30
+frame-callback-rate-layers 60
+
+layer-rule {
+    match layer="top"
+    match layer="overlay"
+    background-effect {
+        blur false
+    }
+}
+
+layout {
+    shadow {
+        off
+    }
+}

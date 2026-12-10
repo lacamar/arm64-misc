@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -44,6 +44,7 @@ URL:            https://github.com/niri-wm/niri
 VCS:            git+%{url}#%{commit}:
 Source:         %{url}/archive/%{commit}/niri-%{shortcommit}.tar.gz
 Source1:        https://github.com/Smithay/smithay/archive/%{smithay_commit}/smithay-%{sub %{smithay_commit} 1 8}.tar.gz
+Source2:        niri-battery.kdl
 Patch:          niri-local-tweaks.patch
 # https://github.com/niri-wm/niri/pull/4485
 Patch:          niri-pr4485.patch
@@ -161,6 +162,7 @@ install -Dm644 -t %{buildroot}%{_datadir}/wayland-sessions ./resources/niri.desk
 install -Dm644 -t %{buildroot}%{_datadir}/xdg-desktop-portal ./resources/niri-portals.conf
 install -Dm644 -t %{buildroot}%{_userunitdir} ./resources/niri.service
 install -Dm644 -t %{buildroot}%{_userunitdir} ./resources/niri-shutdown.target
+install -Dm644 %{SOURCE2} %{buildroot}%{_datadir}/niri/battery.kdl
 
 install -Dm644 -t %{buildroot}%{bash_completions_dir} ./niri
 install -Dm644 -t %{buildroot}%{fish_completions_dir} ./niri.fish
@@ -169,6 +171,8 @@ install -Dm644 -t %{buildroot}%{zsh_completions_dir} ./_niri
 %if %{with check}
 %check
 %cargo_test -- --workspace --exclude niri-visual-tests
+printf 'include "%%s"\n' %{SOURCE2} > battery-check.kdl
+target/rpm/niri validate -c battery-check.kdl
 %endif
 
 %files
@@ -183,11 +187,17 @@ install -Dm644 -t %{buildroot}%{zsh_completions_dir} ./_niri
 %{_datadir}/xdg-desktop-portal/niri-portals.conf
 %{_userunitdir}/niri.service
 %{_userunitdir}/niri-shutdown.target
+%dir %{_datadir}/niri
+%{_datadir}/niri/battery.kdl
 %{bash_completions_dir}/niri
 %{fish_completions_dir}/niri.fish
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.7aa0d0ea-3
+- Ship battery profile at /usr/share/niri/battery.kdl
+- Validate battery profile in %%check
+
 * Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.7aa0d0ea-2
 - Add frame-callback-rate-layers option
 
