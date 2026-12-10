@@ -1,0 +1,115 @@
+diff --git a/smithay/src/backend/renderer/vulkan/mod.rs b/smithay/src/backend/renderer/vulkan/mod.rs
+index 17c3dd6..1a92fda 100644
+--- a/smithay/src/backend/renderer/vulkan/mod.rs
++++ b/smithay/src/backend/renderer/vulkan/mod.rs
+@@ -114,6 +114,9 @@ const COLOR_LAYERS: vk::ImageSubresourceLayers = vk::ImageSubresourceLayers {
+ };
+ const CHUNK: u64 = 1 << 20;
+ const MAX_PENDING: usize = 16;
++const MAX_FREE_CHUNKS: usize = 8;
++const MAX_FREE_LARGE_PER_SIZE: usize = 2;
++const MAX_FREE_LARGE_BYTES: u64 = 32 << 20;
+ 
+ pub(super) fn bytes_pp(f: Fourcc) -> Result<usize, VulkanError> {
+     get_bpp(f).map(|b| b / 8).ok_or(VulkanError::Format(f))
+@@ -1022,9 +1025,10 @@ impl VulkanRenderer {
+             .last()
+             .is_some_and(|c| used.next_multiple_of(align) + len <= c.size);
+         if !fits {
+-            let c = match (len <= CHUNK).then(|| self.free_chunks.pop()).flatten() {
+-                Some(c) => c,
+-                None => HostBuf::new(&self.dev, len.max(CHUNK))?,
++            let size = len.next_multiple_of(CHUNK);
++            let c = match self.free_chunks.iter().rposition(|c| c.size == size) {
++                Some(i) => self.free_chunks.remove(i),
++                None => HostBuf::new(&self.dev, size)?,
+             };
+             self.rec.chunks.push(c);
+             self.rec.used = 0;
+@@ -1332,8 +1336,22 @@ impl VulkanRenderer {
+         self.free_cbs.extend(p.cbs);
+         self.free_fences.push(p.fence);
+         self.free_sems.extend(p.sems);
+-        self.free_chunks.extend(p.chunks.into_iter().filter(|c| c.size == CHUNK));
+-        self.free_chunks.truncate(8);
++        self.free_chunks.extend(p.chunks);
++        let mut kept: Vec<HostBuf> = Vec::with_capacity(self.free_chunks.len());
++        let mut large_bytes = 0;
++        for c in self.free_chunks.drain(..).rev() {
++            let same = kept.iter().filter(|k| k.size == c.size).count();
++            if c.size == CHUNK {
++                if same < MAX_FREE_CHUNKS {
++                    kept.push(c);
++                }
++            } else if same < MAX_FREE_LARGE_PER_SIZE && large_bytes + c.size <= MAX_FREE_LARGE_BYTES {
++                large_bytes += c.size;
++                kept.push(c);
++            }
++        }
++        kept.reverse();
++        self.free_chunks = kept;
+     }
+ 
+     fn recycle(&mut self) -> Result<(), VulkanError> {
+@@ -1644,6 +1662,61 @@ mod tests {
+         assert_eq!(r.map_texture(&m).unwrap(), [255, 0, 0, 255]);
+     }
+ 
++    fn upload_staging(r: &mut VulkanRenderer, height: i32) -> vk::Buffer {
++        let data = vec![0u8; 1024 * height as usize * 4];
++        let _tex = r
++            .import_memory(&data, Fourcc::Xrgb8888, (1024, height).into(), false)
++            .unwrap();
++        let staging = r.rec.chunks.last().unwrap();
++        assert!(staging.size > CHUNK);
++        staging.buf
++    }
++
++    fn retire_all(r: &mut VulkanRenderer) {
++        r.submit().unwrap().wait().unwrap();
++        r.wait_serial(u64::MAX).unwrap();
++        assert!(r.pending.is_empty());
++    }
++
++    fn pooled_large(r: &VulkanRenderer) -> Vec<vk::Buffer> {
++        r.free_chunks.iter().filter(|c| c.size > CHUNK).map(|c| c.buf).collect()
++    }
++
++    #[test]
++    fn large_upload_reuses_pooled_staging_buffer() {
++        let Ok(node) = DrmNode::from_path("/dev/dri/renderD128") else {
++            return;
++        };
++        let mut r = VulkanRenderer::new(&node).unwrap();
++        let first = upload_staging(&mut r, 512);
++        retire_all(&mut r);
++        assert_eq!(pooled_large(&r), [first]);
++        assert_eq!(upload_staging(&mut r, 512), first);
++        assert!(pooled_large(&r).is_empty());
++    }
++
++    #[test]
++    fn staging_pool_keeps_each_size_and_caps_per_size() {
++        let Ok(node) = DrmNode::from_path("/dev/dri/renderD128") else {
++            return;
++        };
++        let mut r = VulkanRenderer::new(&node).unwrap();
++        let small = upload_staging(&mut r, 512);
++        let big = upload_staging(&mut r, 1024);
++        retire_all(&mut r);
++        assert_eq!(pooled_large(&r).len(), 2);
++        assert_eq!(upload_staging(&mut r, 1024), big);
++        assert_eq!(upload_staging(&mut r, 512), small);
++        retire_all(&mut r);
++        for _ in 0..3 {
++            upload_staging(&mut r, 512);
++        }
++        retire_all(&mut r);
++        let sizes: Vec<_> = r.free_chunks.iter().filter(|c| c.size > CHUNK).map(|c| c.size).collect();
++        assert_eq!(sizes.iter().filter(|&&s| s == 2 * CHUNK).count(), MAX_FREE_LARGE_PER_SIZE);
++        assert_eq!(sizes.iter().filter(|&&s| s == 4 * CHUNK).count(), 1);
++    }
++
+     #[cfg(feature = "backend_gbm")]
+     #[test]
+     fn dmabuf_roundtrip() {
