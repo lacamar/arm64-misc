@@ -1,0 +1,364 @@
+diff --git a/src/niri.rs b/src/niri.rs
+index 5d25949..9bc4429 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -83,7 +83,7 @@ use smithay::wayland::background_effect::BackgroundEffectState;
+ use smithay::wayland::commit_timing::{CommitTimerBarrierStateUserData, CommitTimingManagerState};
+ use smithay::wayland::compositor::{
+     get_parent, with_states, with_surface_tree_downward, CompositorClientState,
+-    CompositorHandler, CompositorState, HookId, SurfaceData, TraversalAction,
++    CompositorHandler, CompositorState, HookId, SurfaceAttributes, SurfaceData, TraversalAction,
+ };
+ use smithay::wayland::content_type::{ContentTypeState, ContentTypeSurfaceCachedState};
+ use smithay::wayland::cursor_shape::CursorShapeManagerState;
+@@ -6059,6 +6059,19 @@ impl Niri {
+     }
+ 
+     pub fn send_frame_callbacks(&mut self, output: &Output, monitors_active: bool) {
++        self.send_frame_callbacks_inner(output, monitors_active, false);
++    }
++
++    pub fn send_throttled_frame_callbacks(&mut self, output: &Output, monitors_active: bool) {
++        self.send_frame_callbacks_inner(output, monitors_active, true);
++    }
++
++    fn send_frame_callbacks_inner(
++        &mut self,
++        output: &Output,
++        monitors_active: bool,
++        throttled_only: bool,
++    ) {
+         let _span = tracy_client::span!("Niri::send_frame_callbacks");
+ 
+         let state = self.output_state.get(output).unwrap();
+@@ -6132,31 +6145,46 @@ impl Niri {
+         let layer_rate = config.frame_callback_rate_layers;
+         drop(config);
+         let mut wake_in: Option<Duration> = None;
++        let layout_focus = self.layout.focus().map(|mapped| mapped.id());
+ 
+         for mapped in self.layout.windows_for_output_mut(output) {
+-            if !mapped.is_focused() {
++            let throttled = rate > 0
++                && !mapped.is_window_cast_target()
++                && !mapped.is_focused()
++                && Some(mapped.id()) != layout_focus;
++            if throttled {
+                 let wait =
+                     frame_callback_wait(mapped.last_frame_callback, frame_callback_time, rate);
+                 if let Some(remaining) = wait {
+                     wake_in = Some(wake_in.map_or(remaining, |w| w.min(remaining)));
+                     continue;
+                 }
+-                mapped.last_frame_callback = Some(frame_callback_time);
++            } else if throttled_only {
++                continue;
+             }
+ 
+             if mapped.is_window_cast_target() {
+                 ignore_primary_output.set(true);
+             } else if !monitors_active {
+-                // Don't normally send frame callbacks to windows when monitors are powered off.
+                 continue;
+             }
+ 
+-            mapped.send_frame(output, frame_callback_time, None, should_send);
++            let sent = Cell::new(false);
++            mapped.send_frame(output, frame_callback_time, None, |surface, states| {
++                let target = should_send(surface, states);
++                if target.is_some() && has_pending_frame_callbacks(states) {
++                    sent.set(true);
++                }
++                target
++            });
++            if throttled && sent.get() {
++                mapped.last_frame_callback = Some(frame_callback_time);
++            }
+ 
+             ignore_primary_output.set(false);
+         }
+ 
+-        if monitors_active {
++        if monitors_active && (!throttled_only || layer_rate > 0) {
+             for surface in layer_map_for_output(output).layers() {
+                 let mapped = self.mapped_layer_surfaces.get_mut(surface);
+                 let last = mapped.as_ref().and_then(|m| m.last_frame_callback);
+@@ -6184,7 +6212,9 @@ impl Niri {
+                             os.frame_callback_timer_pending = false;
+                             let monitors_active =
+                                 state.niri.monitors_active && state.backend.is_active();
+-                            state.niri.send_frame_callbacks(&output, monitors_active);
++                            state
++                                .niri
++                                .send_throttled_frame_callbacks(&output, monitors_active);
+                         }
+                         TimeoutAction::Drop
+                     })
+@@ -6192,8 +6222,7 @@ impl Niri {
+             }
+         }
+ 
+-        // Everything else is never force-redrawn.
+-        if !monitors_active {
++        if !monitors_active || throttled_only {
+             return;
+         }
+ 
+@@ -8401,6 +8430,15 @@ fn next_capped_redraw_time(
+     (next > now).then_some(next)
+ }
+ 
++fn has_pending_frame_callbacks(states: &SurfaceData) -> bool {
++    !states
++        .cached_state
++        .get::<SurfaceAttributes>()
++        .current()
++        .frame_callbacks
++        .is_empty()
++}
++
+ fn signal_fifo_barrier(surface: &WlSurface, states: &SurfaceData, tx: &Sender<Client>) {
+     let barrier = states
+         .cached_state
+diff --git a/src/tests/frame_callback_rate.rs b/src/tests/frame_callback_rate.rs
+new file mode 100644
+index 0000000..4c1c780
+--- /dev/null
++++ b/src/tests/frame_callback_rate.rs
+@@ -0,0 +1,224 @@
++use std::collections::HashMap;
++use std::sync::Arc;
++
++use niri_config::Config;
++use smithay::backend::renderer::element::{
++    default_primary_scanout_output_compare, Id, RenderElementPresentationState,
++    RenderElementState, RenderElementStates,
++};
++use smithay::desktop::utils::update_surface_primary_scanout_output;
++use smithay::reexports::wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
++use smithay::reexports::wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
++    Anchor, KeyboardInteractivity,
++};
++use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface as ServerSurface;
++use smithay::reexports::wayland_server::Resource as _;
++use smithay::wayland::compositor::{with_states, SurfaceAttributes};
++use wayland_client::protocol::wl_surface::WlSurface;
++use wayland_client::Proxy as _;
++
++use super::*;
++use crate::tests::client::{ClientId, LayerConfigureProps, SyncData};
++use crate::utils::get_monotonic_time;
++use crate::window::Mapped;
++
++fn fixture() -> Fixture {
++    let mut f = Fixture::with_config(Config {
++        frame_callback_rate_unfocused: 1,
++        ..Default::default()
++    });
++    f.add_output(1, (1920, 1080));
++    f.niri().monitors_active = false;
++    f
++}
++
++fn open_window(f: &mut Fixture, id: ClientId) -> WlSurface {
++    let window = f.client(id).create_window();
++    let surface = window.surface.clone();
++    window.commit();
++    f.roundtrip(id);
++
++    let window = f.client(id).window(&surface);
++    window.attach_new_buffer();
++    window.ack_last_and_commit();
++    f.double_roundtrip(id);
++    surface
++}
++
++fn server_surface(f: &mut Fixture, surface: &WlSurface) -> ServerSurface {
++    let protocol_id = surface.id().protocol_id();
++    f.niri()
++        .root_surface
++        .keys()
++        .find(|s| s.id().protocol_id() == protocol_id)
++        .unwrap()
++        .clone()
++}
++
++fn show_on_output(f: &mut Fixture, surface: &ServerSurface) {
++    let output = f.niri_output(1);
++    let render_states = RenderElementStates {
++        states: HashMap::from([(
++            Id::from_wayland_resource(surface),
++            RenderElementState {
++                visible_area: 1,
++                presentation_state: RenderElementPresentationState::Rendering { reason: None },
++                needs_capture: false,
++            },
++        )]),
++    };
++    with_states(surface, |states| {
++        update_surface_primary_scanout_output(
++            surface,
++            &output,
++            states,
++            None,
++            &render_states,
++            default_primary_scanout_output_compare,
++        )
++    });
++}
++
++fn request_frame(f: &mut Fixture, id: ClientId, surface: &WlSurface) {
++    let qh = f.client(id).qh.clone();
++    surface.frame(&qh, Arc::new(SyncData::default()));
++    surface.commit();
++    f.double_roundtrip(id);
++}
++
++fn has_pending_frame(surface: &ServerSurface) -> bool {
++    with_states(surface, |states| {
++        !states
++            .cached_state
++            .get::<SurfaceAttributes>()
++            .current()
++            .frame_callbacks
++            .is_empty()
++    })
++}
++
++fn mapped<'a>(f: &'a mut Fixture, surface: &ServerSurface) -> &'a mut Mapped {
++    let output = f.niri_output(1);
++    f.niri()
++        .layout
++        .windows_for_output_mut(&output)
++        .find(|mapped| mapped.toplevel().wl_surface() == surface)
++        .unwrap()
++}
++
++fn send(f: &mut Fixture) {
++    let output = f.niri_output(1);
++    f.niri().send_frame_callbacks(&output, true);
++}
++
++#[test]
++fn unfocused_cast_target_is_not_throttled() {
++    let mut f = fixture();
++    let id = f.add_client();
++    let first = open_window(&mut f, id);
++    open_window(&mut f, id);
++
++    let server = server_surface(&mut f, &first);
++    request_frame(&mut f, id, &first);
++    assert!(has_pending_frame(&server));
++    let last = Some(get_monotonic_time());
++    let window = mapped(&mut f, &server);
++    assert!(!window.is_focused());
++    window.last_frame_callback = last;
++    window.set_is_window_cast_target(true);
++    f.niri().output_state.values_mut().next().unwrap().frame_callback_timer_pending = false;
++
++    send(&mut f);
++
++    assert!(!has_pending_frame(&server));
++    assert_eq!(mapped(&mut f, &server).last_frame_callback, last);
++    assert!(!f.niri().output_state.values().next().unwrap().frame_callback_timer_pending);
++}
++
++#[test]
++fn unfocused_window_is_stamped_only_when_callback_sent() {
++    let mut f = fixture();
++    let id = f.add_client();
++    let first = open_window(&mut f, id);
++    open_window(&mut f, id);
++
++    let server = server_surface(&mut f, &first);
++    show_on_output(&mut f, &server);
++    assert!(!has_pending_frame(&server));
++    mapped(&mut f, &server).last_frame_callback = None;
++
++    send(&mut f);
++    assert_eq!(mapped(&mut f, &server).last_frame_callback, None);
++
++    request_frame(&mut f, id, &first);
++    assert!(has_pending_frame(&server));
++    f.niri().output_state.values_mut().next().unwrap().frame_callback_sequence += 1;
++    send(&mut f);
++    assert!(!has_pending_frame(&server));
++    assert!(mapped(&mut f, &server).last_frame_callback.is_some());
++}
++
++#[test]
++fn wake_timer_sends_only_to_throttled_windows() {
++    let mut f = fixture();
++    let id = f.add_client();
++    let first = open_window(&mut f, id);
++    let second = open_window(&mut f, id);
++
++    let unfocused = server_surface(&mut f, &first);
++    let focused = server_surface(&mut f, &second);
++    show_on_output(&mut f, &unfocused);
++    show_on_output(&mut f, &focused);
++    assert!(mapped(&mut f, &focused).is_focused());
++
++    request_frame(&mut f, id, &first);
++    request_frame(&mut f, id, &second);
++    mapped(&mut f, &unfocused).last_frame_callback = None;
++    assert!(has_pending_frame(&unfocused));
++    assert!(has_pending_frame(&focused));
++    f.niri().output_state.values_mut().next().unwrap().frame_callback_sequence += 1;
++
++    let output = f.niri_output(1);
++    f.niri().send_throttled_frame_callbacks(&output, true);
++
++    assert!(!has_pending_frame(&unfocused));
++    assert!(has_pending_frame(&focused));
++}
++
++#[test]
++fn layout_focus_is_not_throttled_under_layer_focus() {
++    let mut f = fixture();
++    let id = f.add_client();
++    let window = open_window(&mut f, id);
++
++    let layer = f.client(id).create_layer(None, Layer::Top, "");
++    let layer_surface = layer.surface.clone();
++    layer.set_configure_props(LayerConfigureProps {
++        anchor: Some(Anchor::Left | Anchor::Right | Anchor::Top),
++        size: Some((0, 50)),
++        kb_interactivity: Some(KeyboardInteractivity::Exclusive),
++        ..Default::default()
++    });
++    layer.commit();
++    f.roundtrip(id);
++    let layer = f.client(id).layer(&layer_surface);
++    layer.attach_new_buffer();
++    layer.set_size(100, 50);
++    layer.ack_last_and_commit();
++    f.double_roundtrip(id);
++
++    let server = server_surface(&mut f, &window);
++    show_on_output(&mut f, &server);
++    request_frame(&mut f, id, &window);
++    assert!(has_pending_frame(&server));
++    let last = Some(get_monotonic_time());
++    let mapped_window = mapped(&mut f, &server);
++    assert!(!mapped_window.is_focused());
++    mapped_window.last_frame_callback = last;
++    f.niri().output_state.values_mut().next().unwrap().frame_callback_sequence += 1;
++
++    send(&mut f);
++
++    assert!(!has_pending_frame(&server));
++    assert_eq!(mapped(&mut f, &server).last_frame_callback, last);
++}
+diff --git a/src/tests/mod.rs b/src/tests/mod.rs
+index e371b12..c5e3942 100644
+--- a/src/tests/mod.rs
++++ b/src/tests/mod.rs
+@@ -9,6 +9,7 @@ mod animations;
+ mod binds;
+ mod fifo;
+ mod floating;
++mod frame_callback_rate;
+ mod fullscreen;
+ mod layer_shell;
+ mod pointer_warping;

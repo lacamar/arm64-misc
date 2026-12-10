@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -88,6 +88,7 @@ Patch:          niri-power-include.patch
 Patch:          niri-hdr-on-demand.patch
 Patch:          niri-vulkan-staging-pool.patch
 Patch:          niri-max-fps.patch
+Patch:          niri-frame-callback-rate-fixes.patch
 
 BuildRequires:  cargo-rpm-macros >= 26
 BuildRequires:  pkgconfig(udev)
@@ -198,6 +199,12 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.7aa0d0ea-8
+- Skip unfocused throttle for cast targets
+- Stamp last callback only when sent
+- Wake timer sends to throttled surfaces only
+- Keep layout focus unthrottled under layer focus
+
 * Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.7aa0d0ea-7
 - Add per-output max-fps presentation cap
 
