@@ -1,8 +1,8 @@
 %global udevdir %(pkg-config --variable=udevdir udev)
 
 Name:           libinput
-Version:        1.32.0
-Release:        9%{?dist}
+Version:        1.32.901
+Release:        1%{?dist}
 Summary:        Input device library
 
 # SPDX
@@ -103,6 +103,10 @@ rm %{buildroot}{%{_libexecdir}/libinput/libinput-test,%{_mandir}/man1/libinput-t
 
 
 %changelog
+* Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 1.32.901-1
+- Update to 1.32.901
+- Rebase tap pressure patch
+
 * Thu Nov 19 2026 Lachlan Marie <lchlnm@pm.me> - 1.32.0-9
 - Apple MTP tap pressure threshold 6
 

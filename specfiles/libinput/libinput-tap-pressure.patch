@@ -1,5 +1,5 @@
 diff --git doc/user/device-quirks.rst doc/user/device-quirks.rst
-index b026ad3..e1b1eea 100644
+index 0f5e6ae..d80dc6b 100644
 --- doc/user/device-quirks.rst
 +++ doc/user/device-quirks.rst
 @@ -186,6 +186,8 @@ AttrPressureRange=N:M, AttrPalmPressureThreshold=O, AttrThumbPressureThreshold=P
@@ -12,10 +12,10 @@ index b026ad3..e1b1eea 100644
      Indicates the reliability of the lid switch. This is a string enum.
      Very few devices need this, if in doubt do not set. See :ref:`switches_lid`
 diff --git quirks/50-system-apple.quirks quirks/50-system-apple.quirks
-index 5142c59..a244119 100644
+index a664883..30db5d7 100644
 --- quirks/50-system-apple.quirks
 +++ quirks/50-system-apple.quirks
-@@ -141,6 +141,7 @@ AttrTouchSizeRange=150:130
+@@ -143,6 +143,7 @@ AttrTouchSizeRange=150:130
  AttrPalmSizeThreshold=1600
  AttrPalmPressureThreshold=0
  AttrForceClickPressureThreshold=270
@@ -24,11 +24,11 @@ index 5142c59..a244119 100644
  [Apple Laptop Keyboard (MTP)]
  MatchUdevType=keyboard
 diff --git src/evdev-mt-touchpad-tap.c src/evdev-mt-touchpad-tap.c
-index 565f291..20348ad 100644
+index bf33f2f..23608d5 100644
 --- src/evdev-mt-touchpad-tap.c
 +++ src/evdev-mt-touchpad-tap.c
-@@ -1216,6 +1216,21 @@ tp_tap_enabled(struct tp_dispatch *tp)
- 	return tp->tap.enabled && !tp->tap.suspended;
+@@ -1237,6 +1237,21 @@ tp_tap_begin_touch(struct tp_dispatch *tp, struct tp_touch *t, usec_t time)
+ 	tp_tap_handle_event(tp, t, TAP_EVENT_TOUCH, time);
  }
  
 +static void
@@ -49,7 +49,7 @@ index 565f291..20348ad 100644
  int
  tp_tap_handle_state(struct tp_dispatch *tp, usec_t time)
  {
-@@ -1256,6 +1271,10 @@ tp_tap_handle_state(struct tp_dispatch *tp, usec_t time)
+@@ -1296,6 +1311,10 @@ tp_tap_handle_state(struct tp_dispatch *tp, usec_t time)
  		if (t->state == TOUCH_HOVERING)
  			continue;
  
@@ -60,8 +60,8 @@ index 565f291..20348ad 100644
  		if (t->palm.state != PALM_NONE) {
  			assert(!t->tap.is_palm);
  			t->tap.is_palm = true;
-@@ -1280,6 +1299,11 @@ tp_tap_handle_state(struct tp_dispatch *tp, usec_t time)
- 			tp_tap_handle_event(tp, t, TAP_EVENT_TOUCH, time);
+@@ -1316,6 +1335,11 @@ tp_tap_handle_state(struct tp_dispatch *tp, usec_t time)
+ 			tp_tap_begin_touch(tp, t, time);
  		} else if (t->state == TOUCH_END) {
  			if (t->was_down) {
 +				/* too light to be a tap: cancel it like motion */
@@ -72,7 +72,7 @@ index 565f291..20348ad 100644
  				assert(tp->tap.nfingers_down >= 1);
  				tp->tap.nfingers_down--;
  				tp_tap_handle_event(tp, t, TAP_EVENT_RELEASE, time);
-@@ -1289,16 +1313,7 @@ tp_tap_handle_state(struct tp_dispatch *tp, usec_t time)
+@@ -1325,16 +1349,7 @@ tp_tap_handle_state(struct tp_dispatch *tp, usec_t time)
  			tp_tap_handle_event(tp, t, TAP_EVENT_THUMB, time);
  		} else if (tp->tap.state != TAP_STATE_IDLE &&
  			   tp_tap_exceeds_motion_threshold(tp, t)) {
@@ -90,7 +90,7 @@ index 565f291..20348ad 100644
  		}
  	}
  
-@@ -1591,6 +1606,12 @@ tp_init_tap(struct tp_dispatch *tp)
+@@ -1701,6 +1716,12 @@ tp_init_tap(struct tp_dispatch *tp)
  
  	struct evdev_device *device = tp->device;
  
@@ -104,10 +104,10 @@ index 565f291..20348ad 100644
  	const struct input_absinfo *absy = device->abs.absinfo_y;
  	assert(absx && absy);
 diff --git src/evdev-mt-touchpad.h src/evdev-mt-touchpad.h
-index fdd9795..7810cd5 100644
+index e19ecbe..56e232c 100644
 --- src/evdev-mt-touchpad.h
 +++ src/evdev-mt-touchpad.h
-@@ -262,6 +262,7 @@ struct tp_touch {
+@@ -271,6 +271,7 @@ struct tp_touch {
  		struct device_coords initial;
  		bool is_thumb;
  		bool is_palm;
@@ -115,7 +115,7 @@ index fdd9795..7810cd5 100644
  	} tap;
  
  	struct {
-@@ -467,6 +468,7 @@ struct tp_dispatch {
+@@ -477,6 +478,7 @@ struct tp_dispatch {
  	struct {
  		struct libinput_device_config_tap config;
  		bool enabled;
@@ -124,7 +124,7 @@ index fdd9795..7810cd5 100644
  		struct libinput_timer timer;
  		enum tp_tap_state state;
 diff --git src/quirks.c src/quirks.c
-index 4f9f90f..d23056d 100644
+index 8b43a61..9928275 100644
 --- src/quirks.c
 +++ src/quirks.c
 @@ -319,6 +319,8 @@ quirk_get_name(enum quirk q)
@@ -136,7 +136,7 @@ index 4f9f90f..d23056d 100644
  	case QUIRK_ATTR_RESOLUTION_HINT:
  		return "AttrResolutionHint";
  	case QUIRK_ATTR_TRACKPOINT_MULTIPLIER:
-@@ -864,6 +866,13 @@ parse_attr(struct quirks_context *ctx,
+@@ -866,6 +868,13 @@ parse_attr(struct quirks_context *ctx,
  		p->type = PT_UINT;
  		p->value.u = v;
  		rc = true;
@@ -151,7 +151,7 @@ index 4f9f90f..d23056d 100644
  		p->id = QUIRK_ATTR_RESOLUTION_HINT;
  		if (!parse_dimension_property(value, &dim.x, &dim.y))
 diff --git src/quirks.h src/quirks.h
-index fb2dd90..3ebce8c 100644
+index 787fd87..0154c8d 100644
 --- src/quirks.h
 +++ src/quirks.h
 @@ -101,6 +101,7 @@ enum quirk {
