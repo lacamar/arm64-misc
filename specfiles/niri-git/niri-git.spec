@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        9%{?dist}
+Release:        10%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -90,6 +90,7 @@ Patch:          niri-vulkan-staging-pool.patch
 Patch:          niri-max-fps.patch
 Patch:          niri-frame-callback-rate-fixes.patch
 Patch:          niri-vulkan-damage-render-area.patch
+Patch:          niri-edr-on-demand.patch
 
 BuildRequires:  cargo-rpm-macros >= 26
 BuildRequires:  pkgconfig(udev)
@@ -200,6 +201,9 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.7aa0d0ea-10
+- Send EDR factor only while HDR content is visible
+
 * Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.7aa0d0ea-9
 - Limit Vulkan render area to damage bbox
 - Scissor draws to their damage bbox

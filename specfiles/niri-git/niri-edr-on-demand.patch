@@ -1,0 +1,184 @@
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index 1f68060..0735b7e 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -392,6 +392,7 @@ struct Surface {
+     pending_gamma_change: Option<Option<Vec<u16>>>,
+     hdr: Option<color::Hdr>,
+     hdr_active: bool,
++    hdr_boost: bool,
+     hdr_hold: color::HdrHold,
+     hdr_wake_armed: bool,
+     hdr_render: Option<HdrRender>,
+@@ -738,8 +739,9 @@ impl Tty {
+                                 == self.primary_render_node;
+                             let format = surface.compositor.format();
+                             let hdr = wanted_hdr(&config, &surface.name, single_gpu, format);
+-                            surface.hdr = set_connector_properties(&mut props, max_bpc, hdr);
++                            surface.hdr = set_connector_properties(&mut props, max_bpc, hdr, false);
+                             surface.hdr_active = surface.hdr.is_some();
++                            surface.hdr_boost = false;
+                             if surface.hdr.is_some() {
+                                 let _ = surface.compositor.reset_state();
+                             }
+@@ -1389,7 +1391,7 @@ impl Tty {
+ 
+         let mut orientation = None;
+         if let Ok(mut props) = ConnectorProperties::try_new(&device.drm, connector.handle()) {
+-            hdr = set_connector_properties(&mut props, config.max_bpc, hdr);
++            hdr = set_connector_properties(&mut props, config.max_bpc, hdr, false);
+ 
+             match props.get_panel_orientation() {
+                 Ok(x) => orientation = Some(x),
+@@ -1583,7 +1585,7 @@ impl Tty {
+             .is_none()
+         {
+             if let Ok(mut props) = ConnectorProperties::try_new(&device.drm, connector.handle()) {
+-                set_connector_properties(&mut props, config.max_bpc, None);
++                set_connector_properties(&mut props, config.max_bpc, None, false);
+             }
+             hdr = None;
+         }
+@@ -1638,6 +1640,7 @@ impl Tty {
+             pending_gamma_change: None,
+             hdr,
+             hdr_active: hdr.is_some(),
++            hdr_boost: false,
+             hdr_hold: color::HdrHold::default(),
+             hdr_wake_armed: false,
+             hdr_render: None,
+@@ -1989,9 +1992,11 @@ impl Tty {
+             }
+         };
+ 
++        let visible = surface.hdr.is_some_and(|hdr| hdr.on_demand || hdr.edr)
++            && niri.output_has_hdr_surface(output);
++        let wants_boost = visible && surface.hdr.is_some_and(|hdr| hdr.edr);
+         let wants_hdr = match surface.hdr {
+             Some(hdr) if hdr.on_demand => {
+-                let visible = niri.output_has_hdr_surface(output);
+                 let remaining = surface
+                     .hdr_hold
+                     .remaining(niri.clock.now_unadjusted(), visible);
+@@ -2016,12 +2021,14 @@ impl Tty {
+             Some(_) => true,
+             None => false,
+         };
+-        if wants_hdr != surface.hdr_active {
++        if wants_hdr != surface.hdr_active || (wants_hdr && wants_boost != surface.hdr_boost) {
+             if let Ok(mut props) = ConnectorProperties::try_new(&device.drm, surface.connector) {
+                 let config = self.config.borrow();
+                 let max_bpc = config.outputs.find(&surface.name).and_then(|o| o.max_bpc);
+                 let hdr = surface.hdr.filter(|_| wants_hdr);
+-                surface.hdr_active = set_connector_properties(&mut props, max_bpc, hdr).is_some();
++                surface.hdr_active =
++                    set_connector_properties(&mut props, max_bpc, hdr, wants_boost).is_some();
++                surface.hdr_boost = wants_boost && surface.hdr_active;
+                 if wants_hdr && !surface.hdr_active {
+                     surface.hdr = None;
+                 }
+@@ -2175,7 +2182,7 @@ impl Tty {
+                     if let Ok(mut props) =
+                         ConnectorProperties::try_new(&device.drm, surface.connector)
+                     {
+-                        set_connector_properties(&mut props, None, None);
++                        set_connector_properties(&mut props, None, None, false);
+                     }
+                 }
+             }
+@@ -2631,8 +2638,9 @@ impl Tty {
+                         == self.primary_render_node;
+                     let format = surface.compositor.format();
+                     let hdr = wanted_hdr(&self.config.borrow(), &surface.name, single_gpu, format);
+-                    surface.hdr = set_connector_properties(&mut props, config.max_bpc, hdr);
++                    surface.hdr = set_connector_properties(&mut props, config.max_bpc, hdr, false);
+                     surface.hdr_active = surface.hdr.is_some();
++                    surface.hdr_boost = false;
+                     if surface.hdr.is_some() {
+                         let _ = surface.compositor.reset_state();
+                     }
+@@ -3628,7 +3636,7 @@ impl<'a> ConnectorProperties<'a> {
+         Ok(max_bpc)
+     }
+ 
+-    fn enable_hdr(&mut self, hdr: color::Hdr) -> anyhow::Result<()> {
++    fn enable_hdr(&mut self, hdr: color::Hdr, hdr_visible: bool) -> anyhow::Result<()> {
+         use drm_ffi::drm_sys::{hdr_metadata_infoframe, hdr_output_metadata};
+ 
+         let (info, _) = self.find(c"Colorspace")?;
+@@ -3650,13 +3658,14 @@ impl<'a> ConnectorProperties<'a> {
+ 
+         let primaries = if hdr.edr { color::DISPLAY_P3 } else { color::BT2020 };
+         let p = primaries.map(|v| (v * 50000.).round() as u16);
++        let (max_cll, max_fall) = color::light_levels(hdr, hdr_visible);
+         let mut infoframe = hdr_metadata_infoframe {
+             // Traditional gamma, HDR range (extended sRGB, max_cll / max_fall headroom) or ST 2084
+             eotf: if hdr.edr { 1 } else { 2 },
+             max_display_mastering_luminance: hdr.max_luminance.0 as u16,
+             min_display_mastering_luminance: 50,
+-            max_cll: hdr.max_luminance.0 as u16,
+-            max_fall: hdr.sdr_luminance.0 as u16,
++            max_cll,
++            max_fall,
+             ..Default::default()
+         };
+         for i in 0..3 {
+@@ -3730,6 +3739,7 @@ fn set_connector_properties(
+     props: &mut ConnectorProperties,
+     max_bpc: Option<MaxBpc>,
+     hdr: Option<color::Hdr>,
++    hdr_visible: bool,
+ ) -> Option<color::Hdr> {
+     if let Some(max_bpc) = max_bpc {
+         if let Err(err) = props.set_max_bpc(max_bpc) {
+@@ -3741,7 +3751,7 @@ fn set_connector_properties(
+     }
+ 
+     if let Some(hdr) = hdr {
+-        match props.enable_hdr(hdr).and_then(|()| props.commit()) {
++        match props.enable_hdr(hdr, hdr_visible).and_then(|()| props.commit()) {
+             Ok(()) => return Some(hdr),
+             Err(err) => warn!("failed to enable HDR: {err:?}"),
+         }
+diff --git a/src/render_helpers/color.rs b/src/render_helpers/color.rs
+index 601599a..96edc14 100644
+--- a/src/render_helpers/color.rs
++++ b/src/render_helpers/color.rs
+@@ -88,6 +88,16 @@ impl ColorDesc {
+     }
+ }
+ 
++pub fn light_levels(hdr: Hdr, hdr_visible: bool) -> (u16, u16) {
++    let max_fall = hdr.sdr_luminance.0 as u16;
++    let max_cll = if hdr.edr && !hdr_visible {
++        max_fall
++    } else {
++        hdr.max_luminance.0 as u16
++    };
++    (max_cll, max_fall)
++}
++
+ #[derive(Debug, Default)]
+ pub struct HdrHold {
+     last_seen: Option<Duration>,
+@@ -212,6 +222,20 @@ pub fn hdr_output_uniforms(hdr: Hdr) -> Vec<Uniform<'static>> {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn edr_factor_only_with_visible_hdr() {
++        let hdr = |edr| Hdr {
++            sdr_luminance: niri_config::FloatOrInt(203.),
++            max_luminance: niri_config::FloatOrInt(1000.),
++            edr,
++            on_demand: false,
++        };
++        assert_eq!(light_levels(hdr(true), false), (203, 203));
++        assert_eq!(light_levels(hdr(true), true), (1000, 203));
++        assert_eq!(light_levels(hdr(false), false), (1000, 203));
++        assert_eq!(light_levels(hdr(false), true), (1000, 203));
++    }
++
+     #[test]
+     fn srgb_to_p3() {
+         let m = rgb_to_xyz(&DISPLAY_P3).inverse() * rgb_to_xyz(&SRGB);
