@@ -1,0 +1,108 @@
+From 445b941f30934ac136fcf745a640f7248472ce79 Mon Sep 17 00:00:00 2001
+From: Lachlan Marie <lchlnm@pm.me>
+Date: Thu, 10 Dec 2026 23:28:31 +0100
+Subject: [PATCH] daemon: report a key with no enrolled fingerprint; stop
+ leaking BLE helpers
+
+- Map 0xF3 to DENY:NO_FP_ENROLLED
+- Show the reason in the PAM prompt
+- Kill the BLE helper with its session
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ crates/immurok-common/src/protocol.rs | 1 +
+ crates/immurok-daemon/src/ble.rs      | 6 +++++-
+ crates/immurok-daemon/src/socket.rs   | 7 ++++++-
+ pam/pam_immurok.c                     | 2 ++
+ 4 files changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/crates/immurok-common/src/protocol.rs b/crates/immurok-common/src/protocol.rs
+index 659841f..752eed8 100644
+--- a/crates/immurok-common/src/protocol.rs
++++ b/crates/immurok-common/src/protocol.rs
+@@ -69,6 +69,7 @@ pub const RSP_PAIR_NEEDS_RESET: u8 = 0xF1;
+ // slot while this host holds a perfectly valid key for its own slot, so this
+ // status must never be read as a command-specific failure.
+ pub const RSP_ERR_NOT_PAIRED: u8 = 0xF2;
++pub const RSP_ERR_NO_FP_ENROLLED: u8 = 0xF3;
+ 
+ // Firmware 1.3.1+ refuses long-write commands (KEY_WRITE / KEY_COMMIT /
+ // KEY_DELETE / KEY_GENERATE / OTA) when battery < 5% — half-erased EEPROM
+diff --git a/crates/immurok-daemon/src/ble.rs b/crates/immurok-daemon/src/ble.rs
+index c270e54..28dd6f2 100644
+--- a/crates/immurok-daemon/src/ble.rs
++++ b/crates/immurok-daemon/src/ble.rs
+@@ -765,7 +765,8 @@ async fn connect_and_serve(
+     }
+     cmd.stdin(std::process::Stdio::piped())
+         .stdout(std::process::Stdio::piped())
+-        .stderr(std::process::Stdio::inherit());
++        .stderr(std::process::Stdio::inherit())
++        .kill_on_drop(true);
+ 
+     let mut child = cmd.spawn()
+         .map_err(|e| format!("Failed to spawn BLE helper: {}", e))?;
+@@ -1324,6 +1325,8 @@ async fn handle_fp_match_signed(
+     }
+ }
+ 
++pub const NO_FP_ENROLLED: &str = "NO_FP_ENROLLED";
++
+ fn held_fp_match(status: &[u8]) -> Option<&[u8]> {
+     status
+         .get(10..21)
+@@ -2115,6 +2118,7 @@ async fn do_auth_request(
+ 
+     let status = rsp[0];
+     if status == RSP_OK { return Ok(true); } // cooldown
++    if status == RSP_ERR_NO_FP_ENROLLED { return Err(NO_FP_ENROLLED.into()); }
+     if status != RSP_WAIT_FP { return Err(format!("AUTH_REQUEST failed: 0x{:02x}", status)); }
+ 
+     // Wait for [00] (success) or [07] (not match) via auth_pending
+diff --git a/crates/immurok-daemon/src/socket.rs b/crates/immurok-daemon/src/socket.rs
+index e21af8b..10daf10 100644
+--- a/crates/immurok-daemon/src/socket.rs
++++ b/crates/immurok-daemon/src/socket.rs
+@@ -766,6 +766,10 @@ async fn handle_auth(
+                     info!("AUTH denied (FP mismatch or timeout): {}", user);
+                     AuthResult::Denied
+                 }
++                Err(e) if e == crate::ble::NO_FP_ENROLLED => {
++                    warn!("AUTH denied: no fingerprint enrolled on the key");
++                    AuthResult::NoFingerprint
++                }
+                 Err(e) => {
+                     warn!("AUTH error: {}", e);
+                     AuthResult::Denied
+@@ -820,13 +824,14 @@ async fn handle_auth(
+         AuthResult::Approved => Response::Ok("AUTHENTICATED".into()),
+         AuthResult::Denied => Response::Deny("FP_DENIED".into()),
+         AuthResult::Timeout => Response::Deny("TIMEOUT".into()),
++        AuthResult::NoFingerprint => Response::Deny("NO_FP_ENROLLED".into()),
+     }
+ }
+ 
+ enum AuthResult {
+     Approved,
+     Denied,
+-    // Reserved for a future explicit timeout path; currently folded into Denied.
++    NoFingerprint,
+     #[allow(dead_code)]
+     Timeout,
+ }
+diff --git a/pam/pam_immurok.c b/pam/pam_immurok.c
+index 641a0da..ff30ad1 100644
+--- a/pam/pam_immurok.c
++++ b/pam/pam_immurok.c
+@@ -318,6 +318,8 @@ static int authenticate_via_socket(pam_handle_t *pamh, const char *user,
+             if (verdict == IMMUROK_REPLY_OK) {
+                 pam_syslog(pamh, LOG_INFO, "Approved for user %s", user);
+                 result = PAM_SUCCESS;
++            } else if (strncmp(reply.buf, "DENY:NO_FP_ENROLLED", 19) == 0) {
++                pam_error(pamh, "No fingerprint enrolled on the immurok key");
+             }
+             spinner_result(tty, result == PAM_SUCCESS);
+             break;
+-- 
+2.56.1
+

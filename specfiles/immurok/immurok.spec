@@ -2,7 +2,7 @@
 
 Name:           immurok
 Version:        0.9.4
-Release:        8%{?dist}
+Release:        9%{?dist}
 Summary:        Wireless fingerprint key companion for Linux
 
 License:        Apache-2.0
@@ -12,6 +12,7 @@ Patch0:         0001-pam-show-the-touch-prompt-through-the-PAM-conversati.patch
 Patch1:         0002-daemon-leave-the-polkit-1-prompt-to-the-polkit-agent.patch
 Patch2:         0003-pam-skip-the-fingerprint-once-a-password-was-typed.patch
 Patch3:         0004-daemon-hold-AUTH-while-the-key-reconnects.patch
+Patch4:         0005-daemon-report-a-key-with-no-enrolled-fingerprint-sto.patch
 
 BuildRequires:  anda-srpm-macros
 BuildRequires:  cargo-rpm-macros
@@ -111,6 +112,10 @@ fi
 %{_datadir}/polkit-1/actions/com.immurok.pam-helper.policy
 
 %changelog
+* Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.4-9
+- Report a key with no enrolled fingerprint
+- Stop leaking BLE helper processes
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.4-8
 - Hold AUTH while the key reconnects
 - Accept the wake touch held by the key
