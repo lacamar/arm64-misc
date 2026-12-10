@@ -1,0 +1,272 @@
+diff --git a/niri-config/src/lib.rs b/niri-config/src/lib.rs
+index aed60ef..1af1a1b 100644
+--- a/niri-config/src/lib.rs
++++ b/niri-config/src/lib.rs
+@@ -750,6 +750,13 @@ mod tests {
+         assert_eq!(config.input.keyboard.repeat_rate, 25);
+     }
+ 
++    #[test]
++    fn parse_hdr_on_demand() {
++        let hdr = |text: &str| Config::parse_mem(text).unwrap().outputs.0[0].hdr.unwrap();
++        assert!(!hdr(r#"output "eDP-1" { hdr; }"#).on_demand);
++        assert!(hdr(r#"output "eDP-1" { hdr on-demand=true; }"#).on_demand);
++    }
++
+     #[track_caller]
+     fn do_parse(text: &str) -> Config {
+         Config::parse_mem(text)
+diff --git a/niri-config/src/output.rs b/niri-config/src/output.rs
+index 3dcf124..06bab56 100644
+--- a/niri-config/src/output.rs
++++ b/niri-config/src/output.rs
+@@ -158,6 +158,8 @@ pub struct Hdr {
+     /// Extended-range FP16 output instead of PQ; the backend sets this per connector.
+     #[knuffel(property, default)]
+     pub edr: bool,
++    #[knuffel(property, default)]
++    pub on_demand: bool,
+ }
+ 
+ impl FromIterator<Output> for Outputs {
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index b39b6f5..fcf97ab 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -391,6 +391,9 @@ struct Surface {
+     /// Gamma change to apply upon session resume.
+     pending_gamma_change: Option<Option<Vec<u16>>>,
+     hdr: Option<color::Hdr>,
++    hdr_active: bool,
++    hdr_hold: color::HdrHold,
++    hdr_wake_armed: bool,
+     hdr_render: Option<HdrRender>,
+     /// Tracy frame that goes from vblank to vblank.
+     vblank_frame: Option<tracy_client::Frame>,
+@@ -736,6 +739,7 @@ impl Tty {
+                             let format = surface.compositor.format();
+                             let hdr = wanted_hdr(&config, &surface.name, single_gpu, format);
+                             surface.hdr = set_connector_properties(&mut props, max_bpc, hdr);
++                            surface.hdr_active = surface.hdr.is_some();
+                             if surface.hdr.is_some() {
+                                 let _ = surface.compositor.reset_state();
+                             }
+@@ -1633,6 +1637,9 @@ impl Tty {
+             gamma_props,
+             pending_gamma_change: None,
+             hdr,
++            hdr_active: hdr.is_some(),
++            hdr_hold: color::HdrHold::default(),
++            hdr_wake_armed: false,
+             hdr_render: None,
+             vblank_frame: None,
+             vblank_frame_name,
+@@ -1976,6 +1983,47 @@ impl Tty {
+             }
+         };
+ 
++        let wants_hdr = match surface.hdr {
++            Some(hdr) if hdr.on_demand => {
++                let visible = niri.output_has_hdr_surface(output);
++                let remaining = surface
++                    .hdr_hold
++                    .remaining(niri.clock.now_unadjusted(), visible);
++                if visible {
++                    surface.hdr_wake_armed = false;
++                } else if let Some(remaining) = remaining.filter(|_| !surface.hdr_wake_armed) {
++                    surface.hdr_wake_armed = true;
++                    let output = output.clone();
++                    let timer = Timer::from_duration(remaining);
++                    let res = niri.event_loop.insert_source(timer, move |_, _, state| {
++                        if state.niri.output_state.contains_key(&output) {
++                            state.niri.queue_redraw(&output);
++                        }
++                        TimeoutAction::Drop
++                    });
++                    if let Err(err) = res {
++                        warn!("error arming HDR hold timer: {err}");
++                    }
++                }
++                remaining.is_some()
++            }
++            Some(_) => true,
++            None => false,
++        };
++        if wants_hdr != surface.hdr_active {
++            if let Ok(mut props) = ConnectorProperties::try_new(&device.drm, surface.connector) {
++                let config = self.config.borrow();
++                let max_bpc = config.outputs.find(&surface.name).and_then(|o| o.max_bpc);
++                let hdr = surface.hdr.filter(|_| wants_hdr);
++                surface.hdr_active = set_connector_properties(&mut props, max_bpc, hdr).is_some();
++                if wants_hdr && !surface.hdr_active {
++                    surface.hdr = None;
++                }
++                let _ = surface.compositor.reset_state();
++            }
++        }
++        let render_hdr = surface.hdr.filter(|_| surface.hdr_active);
++
+         // Render the elements.
+         let ctx = RenderCtx {
+             renderer: &mut renderer,
+@@ -1986,7 +2034,7 @@ impl Tty {
+             color::set_output_hdr(output, surface.hdr);
+             niri.color_management_state.descriptions_changed();
+         }
+-        color::set_target(niri.output_wide_gamut(output), surface.hdr);
++        color::set_target(niri.output_wide_gamut(output), render_hdr);
+         let mut elements = niri.render_to_vec(ctx, output, true);
+ 
+         // Visualize the damage, if enabled.
+@@ -2034,7 +2082,7 @@ impl Tty {
+             .debug
+             .wait_for_frame_completion_before_queueing;
+         let drm_compositor = &mut surface.compositor;
+-        let res = match surface.hdr {
++        let res = match render_hdr {
+             Some(hdr) => HdrRender::render(
+                 &mut surface.hdr_render,
+                 &mut renderer,
+@@ -2056,7 +2104,7 @@ impl Tty {
+                 .map_err(|err| err.to_string()),
+         };
+         color::set_target(false, None);
+-        if surface.hdr.is_none() {
++        if render_hdr.is_none() {
+             surface.hdr_render = None;
+         }
+         match res {
+@@ -2578,6 +2626,7 @@ impl Tty {
+                     let format = surface.compositor.format();
+                     let hdr = wanted_hdr(&self.config.borrow(), &surface.name, single_gpu, format);
+                     surface.hdr = set_connector_properties(&mut props, config.max_bpc, hdr);
++                    surface.hdr_active = surface.hdr.is_some();
+                     if surface.hdr.is_some() {
+                         let _ = surface.compositor.reset_state();
+                     }
+diff --git a/src/niri.rs b/src/niri.rs
+index 0f6f93c..5d25949 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -5628,6 +5628,21 @@ impl Niri {
+         }
+     }
+ 
++    pub fn output_has_hdr_surface(&self, output: &Output) -> bool {
++        let mut found = false;
++        let mut check = |surface: &WlSurface, states: &SurfaceData| {
++            found |= surface_primary_scanout_output(surface, states).as_ref() == Some(output)
++                && color_management::surface_color_desc(states).is_hdr();
++        };
++        for mapped in self.layout.windows_for_output(output) {
++            mapped.window.with_surfaces(&mut check);
++        }
++        for layer in layer_map_for_output(output).layers() {
++            layer.with_surfaces(&mut check);
++        }
++        found
++    }
++
+     pub fn refresh_on_demand_vrr(&mut self, backend: &mut Backend, output: &Output) {
+         let _span = tracy_client::span!("Niri::refresh_on_demand_vrr");
+ 
+diff --git a/src/render_helpers/color.rs b/src/render_helpers/color.rs
+index fab2007..601599a 100644
+--- a/src/render_helpers/color.rs
++++ b/src/render_helpers/color.rs
+@@ -1,4 +1,5 @@
+ use std::cell::Cell;
++use std::time::Duration;
+ 
+ use glam::{Mat3, Vec3};
+ use smithay::backend::renderer::gles::Uniform;
+@@ -13,6 +14,7 @@ pub const BT2020: [f32; 8] = [0.708, 0.292, 0.170, 0.797, 0.131, 0.046, 0.3127,
+ pub const ADOBE_RGB: [f32; 8] = [0.64, 0.33, 0.21, 0.71, 0.15, 0.06, 0.3127, 0.3290];
+ 
+ const REF_NITS: f32 = 203.;
++pub const HDR_HOLD: Duration = Duration::from_secs(2);
+ 
+ pub use niri_config::output::Hdr;
+ 
+@@ -75,6 +77,10 @@ impl ColorDesc {
+         }
+     }
+ 
++    pub fn is_hdr(&self) -> bool {
++        matches!(self.tf, Tf::Pq | Tf::Hlg) || self.max_lum > self.ref_lum
++    }
++
+     fn peak(&self) -> f32 {
+         // ponytail: unknown HDR peak assumed 1000 nits, no dynamic peak detection.
+         let max = self.target_max.unwrap_or(self.max_lum.min(1000.));
+@@ -82,6 +88,21 @@ impl ColorDesc {
+     }
+ }
+ 
++#[derive(Debug, Default)]
++pub struct HdrHold {
++    last_seen: Option<Duration>,
++}
++
++impl HdrHold {
++    pub fn remaining(&mut self, now: Duration, hdr_visible: bool) -> Option<Duration> {
++        if hdr_visible {
++            self.last_seen = Some(now);
++        }
++        let elapsed = now.saturating_sub(self.last_seen?);
++        HDR_HOLD.checked_sub(elapsed).filter(|x| !x.is_zero())
++    }
++}
++
+ // Rendering happens one output at a time; screenshots and screencasts stay sRGB.
+ thread_local! {
+     static TARGET: Cell<ColorDesc> = const { Cell::new(ColorDesc::SRGB) };
+@@ -209,6 +230,7 @@ mod tests {
+             sdr_luminance: niri_config::FloatOrInt(203.),
+             max_luminance: niri_config::FloatOrInt(500.),
+             edr: false,
++            on_demand: false,
+         };
+         let target = ColorDesc::render_target(false, Some(hdr));
+         assert!(conversion(&ColorDesc::SRGB, &target).is_none());
+@@ -217,4 +239,40 @@ mod tests {
+         assert!((white - Vec3::ONE).abs().max_element() < 1e-4);
+         assert!((pq_oetf(10000.) - 1.).abs() < 1e-4);
+     }
++
++    #[test]
++    fn hdr_descriptions() {
++        let pq = ColorDesc {
++            tf: Tf::Pq,
++            ..ColorDesc::SRGB
++        };
++        let hlg = ColorDesc {
++            tf: Tf::Hlg,
++            ..ColorDesc::SRGB
++        };
++        let bright = ColorDesc {
++            max_lum: 1000.,
++            ref_lum: 203.,
++            ..ColorDesc::SRGB
++        };
++        assert!(pq.is_hdr());
++        assert!(hlg.is_hdr());
++        assert!(bright.is_hdr());
++        assert!(!ColorDesc::SRGB.is_hdr());
++        assert!(!ColorDesc::output(true, None).is_hdr());
++    }
++
++    #[test]
++    fn hdr_hold() {
++        let mut hold = HdrHold::default();
++        let ms = Duration::from_millis;
++        assert_eq!(hold.remaining(ms(1000), false), None);
++        assert_eq!(hold.remaining(ms(1000), true), Some(HDR_HOLD));
++        assert_eq!(hold.remaining(ms(2500), false), Some(ms(500)));
++        assert_eq!(hold.remaining(ms(3000), false), None);
++        assert_eq!(hold.remaining(ms(4000), true), Some(HDR_HOLD));
++        assert_eq!(hold.remaining(ms(5900), true), Some(HDR_HOLD));
++        assert_eq!(hold.remaining(ms(7800), false), Some(ms(100)));
++        assert_eq!(hold.remaining(ms(7900), false), None);
++    }
+ }
