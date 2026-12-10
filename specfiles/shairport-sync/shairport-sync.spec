@@ -1,6 +1,6 @@
 Name:           shairport-sync
-Version:        5.6.3
-Release:        2%{?dist}
+Version:        5.8.1
+Release:        1%{?dist}
 Summary:        AirTunes emulator. Multi-Room with Audio Synchronisation
 # MIT licensed except for tinysvcmdns under BSD,
 # FFTConvolver/ under GPLv3+ and audio_sndio.c
@@ -122,6 +122,9 @@ install -m0644 -D %{SOURCE1} %{buildroot}%{_userunitdir}/%{name}.service
 %{_sysusersdir}/shairport-sync.conf
 
 %changelog
+* Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 5.8.1-1
+- Update to 5.8.1
+
 * Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 5.6.3-2
 - Add user unit
 
