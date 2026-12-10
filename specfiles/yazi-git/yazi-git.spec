@@ -58,7 +58,7 @@ install -Dm644 assets/yazi.desktop \
 
 
 %changelog
-* Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^18.git.67ab249-1
+* Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^18.git.67ab249-1
 - Update to commit 67ab249341d511583c8eab8727825f3fb6688c1b
 
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^18.git.6851a82-3
