@@ -1,0 +1,354 @@
+diff --git a/niri-config/src/lib.rs b/niri-config/src/lib.rs
+index 4171e83..aed60ef 100644
+--- a/niri-config/src/lib.rs
++++ b/niri-config/src/lib.rs
+@@ -20,6 +20,7 @@ use std::fs::{self, File};
+ use std::io::Write as _;
+ use std::path::{Path, PathBuf};
+ use std::rc::Rc;
++use std::sync::atomic::{AtomicU8, Ordering};
+ 
+ use knuffel::errors::DecodeError;
+ use knuffel::Decode as _;
+@@ -115,7 +116,37 @@ pub enum ConfigPath {
+     },
+ }
+ 
+-// Newtypes for putting information into the knuffel context.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum PowerState {
++    Ac,
++    Battery,
++    Any,
++}
++
++static POWER_STATE: AtomicU8 = AtomicU8::new(PowerState::Ac as u8);
++
++impl PowerState {
++    pub fn current() -> Self {
++        match POWER_STATE.load(Ordering::Relaxed) {
++            1 => Self::Battery,
++            2 => Self::Any,
++            _ => Self::Ac,
++        }
++    }
++
++    pub fn set_current(self) -> bool {
++        POWER_STATE.swap(self as u8, Ordering::Relaxed) != self as u8
++    }
++
++    fn includes(self, on_battery: Option<bool>) -> bool {
++        match (self, on_battery) {
++            (Self::Any, _) | (_, None) => true,
++            (Self::Battery, Some(on_battery)) => on_battery,
++            (Self::Ac, Some(on_battery)) => !on_battery,
++        }
++    }
++}
++
+ struct BasePath(PathBuf);
+ struct RootBase(PathBuf);
+ struct Recursion(u8);
+@@ -154,6 +185,7 @@ where
+         let includes = ctx.get::<Rc<RefCell<Includes>>>().unwrap().clone();
+         let include_errors = ctx.get::<Rc<RefCell<IncludeErrors>>>().unwrap().clone();
+         let recursion = ctx.get::<Recursion>().unwrap().0;
++        let power_state = *ctx.get::<PowerState>().unwrap();
+         let saw_mru_binds = ctx.get::<SawMruBinds>().unwrap().0.clone();
+ 
+         let mut seen = HashSet::new();
+@@ -331,11 +363,15 @@ where
+ 
+                     // Parse the optional property
+                     let mut optional = false;
++                    let mut on_battery = None;
+                     for (name, val) in &node.properties {
+                         match &***name {
+                             "optional" => {
+                                 optional = knuffel::traits::DecodeScalar::decode(val, ctx)?;
+                             }
++                            "on-battery" => {
++                                on_battery = Some(knuffel::traits::DecodeScalar::decode(val, ctx)?);
++                            }
+                             name_str => {
+                                 ctx.emit_error(DecodeError::unexpected(
+                                     name,
+@@ -403,6 +439,10 @@ where
+                     // Store even if the include fails to read or parse, so it gets watched.
+                     includes.borrow_mut().0.push(path.to_path_buf());
+ 
++                    if !power_state.includes(on_battery) {
++                        continue;
++                    }
++
+                     match fs::read_to_string(&path) {
+                         Ok(text) => {
+                             // Try to get filename relative to the root base config folder for
+@@ -424,6 +464,7 @@ where
+                                 ctx.set(include_errors.clone());
+                                 ctx.set(IncludeStack(include_stack));
+                                 ctx.set(SawMruBinds(saw_mru_binds.clone()));
++                                ctx.set(power_state);
+                                 ctx.set(config.clone());
+                             });
+ 
+@@ -502,6 +543,14 @@ impl Config {
+     }
+ 
+     pub fn parse(path: &Path, text: &str) -> ConfigParseResult<Self, ConfigIncludeError> {
++        Self::parse_with_power(path, text, PowerState::current())
++    }
++
++    pub fn parse_with_power(
++        path: &Path,
++        text: &str,
++        power_state: PowerState,
++    ) -> ConfigParseResult<Self, ConfigIncludeError> {
+         let base = path.parent().map(Path::to_path_buf).unwrap_or_default();
+         let filename = path
+             .file_name()
+@@ -524,6 +573,7 @@ impl Config {
+                 ctx.set(include_errors.clone());
+                 ctx.set(IncludeStack(include_stack));
+                 ctx.set(SawMruBinds(Rc::new(Cell::new(false))));
++                ctx.set(power_state);
+                 ctx.set(config.clone());
+             },
+         );
+@@ -651,6 +701,48 @@ mod tests {
+         let _ = Config::load_default();
+     }
+ 
++    fn parse_power_includes(power_state: PowerState) -> ConfigParseResult<Config, ()> {
++        let dir =
++            std::env::temp_dir().join(format!("niri-power-{}-{power_state:?}", std::process::id()));
++        fs::create_dir_all(&dir).unwrap();
++        fs::write(dir.join("battery.kdl"), "prefer-no-csd").unwrap();
++        fs::write(dir.join("ac.kdl"), "screenshot-path null").unwrap();
++        let config = r#"
++            include "battery.kdl" on-battery=true
++            include "ac.kdl" on-battery=false
++            include "missing.kdl" optional=true on-battery=true
++            "#;
++        let res = Config::parse_with_power(&dir.join("config.kdl"), config, power_state);
++        let names: Vec<_> = res
++            .includes
++            .iter()
++            .map(|p| p.file_name().unwrap())
++            .collect();
++        assert_eq!(names, ["battery.kdl", "ac.kdl", "missing.kdl"]);
++        res.map_config_res(|res| res.map_err(|err| panic!("{:?}", miette::Report::new(err))))
++    }
++
++    #[test]
++    fn power_includes_on_battery() {
++        let config = parse_power_includes(PowerState::Battery).config.unwrap();
++        assert!(config.prefer_no_csd);
++        assert!(config.screenshot_path.0.is_some());
++    }
++
++    #[test]
++    fn power_includes_on_ac() {
++        let config = parse_power_includes(PowerState::Ac).config.unwrap();
++        assert!(!config.prefer_no_csd);
++        assert!(config.screenshot_path.0.is_none());
++    }
++
++    #[test]
++    fn power_includes_any() {
++        let config = parse_power_includes(PowerState::Any).config.unwrap();
++        assert!(config.prefer_no_csd);
++        assert!(config.screenshot_path.0.is_none());
++    }
++
+     #[test]
+     fn default_repeat_params() {
+         let config = Config::parse_mem("").unwrap();
+diff --git a/src/dbus/freedesktop_upower.rs b/src/dbus/freedesktop_upower.rs
+new file mode 100644
+index 0000000..d64628b
+--- /dev/null
++++ b/src/dbus/freedesktop_upower.rs
+@@ -0,0 +1,81 @@
++use futures_util::StreamExt;
++use niri_config::PowerState;
++use zbus::fdo;
++use zbus::names::InterfaceName;
++
++const UPOWER: &str = "org.freedesktop.UPower";
++const UPOWER_PATH: &str = "/org/freedesktop/UPower";
++
++fn power_state(on_battery: bool) -> PowerState {
++    if on_battery {
++        PowerState::Battery
++    } else {
++        PowerState::Ac
++    }
++}
++
++pub fn read_power_state() -> anyhow::Result<PowerState> {
++    let conn = zbus::blocking::Connection::system()?;
++    let proxy = zbus::blocking::fdo::PropertiesProxy::new(&conn, UPOWER, UPOWER_PATH)?;
++    let value = proxy.get(InterfaceName::from_static_str(UPOWER)?, "OnBattery")?;
++    Ok(power_state(bool::try_from(value)?))
++}
++
++pub fn start(
++    to_niri: calloop::channel::Sender<PowerState>,
++) -> anyhow::Result<zbus::blocking::Connection> {
++    let conn = zbus::blocking::Connection::system()?;
++
++    let async_conn = conn.inner().clone();
++    let future = async move {
++        let proxy = match fdo::PropertiesProxy::new(&async_conn, UPOWER, UPOWER_PATH).await {
++            Ok(x) => x,
++            Err(err) => {
++                warn!("error creating UPower PropertiesProxy: {err:?}");
++                return;
++            }
++        };
++
++        let mut props_changed = match proxy.receive_properties_changed().await {
++            Ok(x) => x,
++            Err(err) => {
++                warn!("error subscribing to UPower PropertiesChanged: {err:?}");
++                return;
++            }
++        };
++
++        let interface = InterfaceName::from_static_str_unchecked(UPOWER);
++        match proxy.get(interface, "OnBattery").await {
++            Ok(value) => {
++                if let Ok(on_battery) = bool::try_from(value) {
++                    let _ = to_niri.send(power_state(on_battery));
++                }
++            }
++            Err(err) => debug!("error reading UPower OnBattery: {err:?}"),
++        }
++
++        while let Some(signal) = props_changed.next().await {
++            let Ok(args) = signal.args() else {
++                continue;
++            };
++            let Some(value) = args.changed_properties().get("OnBattery") else {
++                continue;
++            };
++            let Ok(on_battery) = bool::try_from(value) else {
++                continue;
++            };
++            if let Err(err) = to_niri.send(power_state(on_battery)) {
++                warn!("error sending message to niri: {err:?}");
++                return;
++            }
++        }
++    };
++
++    let task = conn
++        .inner()
++        .executor()
++        .spawn(future, "monitor UPower OnBattery");
++    task.detach();
++
++    Ok(conn)
++}
+diff --git a/src/dbus/mod.rs b/src/dbus/mod.rs
+index e41b834..056c4d2 100644
+--- a/src/dbus/mod.rs
++++ b/src/dbus/mod.rs
+@@ -12,6 +12,7 @@ pub mod freedesktop_a11y;
+ pub mod freedesktop_locale1;
+ pub mod freedesktop_login1;
+ pub mod freedesktop_screensaver;
++pub mod freedesktop_upower;
+ pub mod gnome_shell;
+ pub mod gnome_shell_introspect;
+ pub mod gnome_shell_screenshot;
+@@ -45,6 +46,7 @@ pub struct DBusServers {
+     pub conn_screen_cast: Option<Connection>,
+     pub conn_login1: Option<Connection>,
+     pub conn_locale1: Option<Connection>,
++    pub conn_upower: Option<Connection>,
+     pub conn_a11y_manager: Option<Connection>,
+ }
+ 
+@@ -216,6 +218,23 @@ impl DBusServers {
+             }
+         }
+ 
++        let (to_niri, from_upower) = calloop::channel::channel();
++        niri.event_loop
++            .insert_source(from_upower, move |event, _, state| {
++                if let calloop::channel::Event::Msg(power_state) = event {
++                    state.on_power_state_changed(power_state);
++                }
++            })
++            .unwrap();
++        match freedesktop_upower::start(to_niri) {
++            Ok(conn) => {
++                dbus.conn_upower = Some(conn);
++            }
++            Err(err) => {
++                warn!("error starting UPower watcher: {err:?}");
++            }
++        }
++
+         niri.dbus = Some(dbus);
+     }
+ }
+diff --git a/src/main.rs b/src/main.rs
+index dc74852..4f4ea6d 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -26,7 +26,7 @@ use niri::utils::spawning::{
+     REMOVE_ENV_RUST_BACKTRACE, REMOVE_ENV_RUST_LIB_BACKTRACE,
+ };
+ use niri::utils::{cause_panic, version, watcher, xwayland, IS_SYSTEMD_SERVICE};
+-use niri_config::{Config, ConfigPath};
++use niri_config::{Config, ConfigPath, PowerState};
+ use niri_ipc::socket::SOCKET_PATH_ENV;
+ use sd_notify::NotifyState;
+ use smithay::reexports::wayland_server::Display;
+@@ -114,6 +114,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
+             Sub::Validate { config } => {
+                 tracy_client::Client::start();
+ 
++                PowerState::Any.set_current();
+                 config_path(config).load().config?;
+                 info!("config is valid");
+                 return Ok(());
+@@ -173,6 +174,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
+     // Load the config.
+     let config_path = config_path(cli.config);
+     env::remove_var("NIRI_CONFIG");
++    #[cfg(feature = "dbus")]
++    match dbus::freedesktop_upower::read_power_state() {
++        Ok(power_state) => {
++            power_state.set_current();
++        }
++        Err(err) => debug!("error reading UPower OnBattery: {err:?}"),
++    }
+     let (config_created_at, config_load_result) = config_path.load_or_create();
+     let config_errored = config_load_result.config.is_err();
+     let mut config = config_load_result.config.unwrap_or_else(|err| {
+diff --git a/src/niri.rs b/src/niri.rs
+index 04296bf..0f6f93c 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -2648,6 +2648,17 @@ impl State {
+         }
+     }
+ 
++    #[cfg(feature = "dbus")]
++    pub fn on_power_state_changed(&mut self, power_state: niri_config::PowerState) {
++        if !power_state.set_current() {
++            return;
++        }
++        debug!("power state changed to {power_state:?}");
++        if let Some(watcher) = &self.niri.config_file_watcher {
++            watcher.load_config(None);
++        }
++    }
++
+     #[cfg(feature = "dbus")]
+     pub fn on_login1_msg(&mut self, msg: Login1ToNiri) {
+         match msg {
