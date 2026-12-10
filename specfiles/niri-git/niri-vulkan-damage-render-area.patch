@@ -1,0 +1,199 @@
+diff --git a/smithay/src/backend/renderer/vulkan/mod.rs b/smithay/src/backend/renderer/vulkan/mod.rs
+index 1a92fda..84a5634 100644
+--- a/smithay/src/backend/renderer/vulkan/mod.rs
++++ b/smithay/src/backend/renderer/vulkan/mod.rs
+@@ -122,10 +122,49 @@ pub(super) fn bytes_pp(f: Fourcc) -> Result<usize, VulkanError> {
+     get_bpp(f).map(|b| b / 8).ok_or(VulkanError::Format(f))
+ }
+ 
+-fn rect2d(extent: vk::Extent2D) -> vk::Rect2D {
++fn draw_bounds(matrix: Mat3, instances: &[[f32; 4]], viewport: vk::Extent2D, clip: vk::Extent2D) -> Option<vk::Rect2D> {
++    let to_px = |x: f32, y: f32| {
++        let p = matrix * glam::Vec3::new(x, y, 1.0);
++        (
++            (p.x + 1.0) * 0.5 * viewport.width as f32,
++            (p.y + 1.0) * 0.5 * viewport.height as f32,
++        )
++    };
++    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
++    for &[x, y, w, h] in instances {
++        for (px, py) in [to_px(x, y), to_px(x + w, y + h)] {
++            x0 = x0.min(px);
++            y0 = y0.min(py);
++            x1 = x1.max(px);
++            y1 = y1.max(py);
++        }
++    }
++    let (cw, ch) = (clip.width as f32, clip.height as f32);
++    let (x0, x1) = (x0.floor().clamp(0.0, cw) as u32, x1.ceil().clamp(0.0, cw) as u32);
++    let (y0, y1) = (y0.floor().clamp(0.0, ch) as u32, y1.ceil().clamp(0.0, ch) as u32);
++    (x1 > x0 && y1 > y0).then(|| vk::Rect2D {
++        offset: vk::Offset2D {
++            x: x0 as i32,
++            y: y0 as i32,
++        },
++        extent: vk::Extent2D {
++            width: x1 - x0,
++            height: y1 - y0,
++        },
++    })
++}
++
++fn union_rect(a: vk::Rect2D, b: vk::Rect2D) -> vk::Rect2D {
++    let x0 = a.offset.x.min(b.offset.x);
++    let y0 = a.offset.y.min(b.offset.y);
++    let x1 = (a.offset.x + a.extent.width as i32).max(b.offset.x + b.extent.width as i32);
++    let y1 = (a.offset.y + a.extent.height as i32).max(b.offset.y + b.extent.height as i32);
+     vk::Rect2D {
+-        offset: vk::Offset2D::default(),
+-        extent,
++        offset: vk::Offset2D { x: x0, y: y0 },
++        extent: vk::Extent2D {
++            width: (x1 - x0) as u32,
++            height: (y1 - y0) as u32,
++        },
+     }
+ }
+ 
+@@ -737,7 +776,7 @@ struct Recording {
+     serial: u64,
+     pre: vk::CommandBuffer,
+     main: vk::CommandBuffer,
+-    rendering: Option<vk::Image>,
++    rendering: Option<(vk::Image, vk::Rect2D)>,
+     textures: Vec<Held>,
+     programs: Vec<Arc<ProgramInner>>,
+     bufs: Vec<Arc<HostBuf>>,
+@@ -1115,10 +1154,17 @@ impl VulkanRenderer {
+         Ok(cb)
+     }
+ 
+-    fn begin_rendering(&mut self, target: &Arc<TexInner>) -> Result<vk::CommandBuffer, VulkanError> {
+-        if self.rec.rendering == Some(target.image) {
+-            return Ok(self.rec.main);
+-        }
++    fn begin_rendering(&mut self, target: &Arc<TexInner>, area: vk::Rect2D) -> Result<vk::CommandBuffer, VulkanError> {
++        let area = match self.rec.rendering {
++            Some((image, current)) if image == target.image => {
++                let merged = union_rect(current, area);
++                if merged == current {
++                    return Ok(self.rec.main);
++                }
++                merged
++            }
++            _ => area,
++        };
+         if target.att_view == vk::ImageView::null() {
+             return Err(VulkanError::Unsupported("texture is not renderable"));
+         }
+@@ -1130,11 +1176,11 @@ impl VulkanRenderer {
+             .load_op(vk::AttachmentLoadOp::LOAD)
+             .store_op(vk::AttachmentStoreOp::STORE)];
+         let ri = vk::RenderingInfo::default()
+-            .render_area(rect2d(target.extent()))
++            .render_area(area)
+             .layer_count(1)
+             .color_attachments(&att);
+         unsafe { self.dev.raw.cmd_begin_rendering(cb, &ri) };
+-        self.rec.rendering = Some(target.image);
++        self.rec.rendering = Some((target.image, area));
+         Ok(cb)
+     }
+ 
+@@ -1151,9 +1197,14 @@ impl VulkanRenderer {
+         uniforms: &[&[Uniform<'_>]],
+         textures: &[(&str, &Arc<TexInner>, usize)],
+     ) -> Result<(), VulkanError> {
+-        if instances.is_empty() {
++        let ext = target.extent();
++        let clip = vk::Extent2D {
++            width: viewport.width.min(ext.width),
++            height: viewport.height.min(ext.height),
++        };
++        let Some(scissor) = draw_bounds(matrix, instances, viewport, clip) else {
+             return Ok(());
+-        }
++        };
+         let mut images = Vec::new();
+         for (name, &binding) in &prog.refl.samplers {
+             let (tex, sampler) = textures
+@@ -1194,7 +1245,7 @@ impl VulkanRenderer {
+         };
+         let (vbuf, voff) = self.alloc(as_bytes(instances))?;
+         let pipeline = prog.pipeline(target.format, blend)?;
+-        let cb = self.begin_rendering(target)?;
++        let cb = self.begin_rendering(target, scissor)?;
+ 
+         let mut writes: Vec<_> = images
+             .iter()
+@@ -1213,11 +1264,6 @@ impl VulkanRenderer {
+                     .buffer_info(info),
+             );
+         }
+-        let ext = target.extent();
+-        let scissor = vk::Extent2D {
+-            width: viewport.width.min(ext.width),
+-            height: viewport.height.min(ext.height),
+-        };
+         let raw = &self.dev.raw;
+         unsafe {
+             raw.cmd_bind_pipeline(cb, vk::PipelineBindPoint::GRAPHICS, pipeline);
+@@ -1238,7 +1284,7 @@ impl VulkanRenderer {
+                     max_depth: 1.,
+                 }],
+             );
+-            raw.cmd_set_scissor(cb, 0, &[rect2d(scissor)]);
++            raw.cmd_set_scissor(cb, 0, &[scissor]);
+             raw.cmd_push_constants(
+                 cb,
+                 prog.layout,
+@@ -1662,6 +1708,49 @@ mod tests {
+         assert_eq!(r.map_texture(&m).unwrap(), [255, 0, 0, 255]);
+     }
+ 
++    fn rect(x: i32, y: i32, width: u32, height: u32) -> vk::Rect2D {
++        vk::Rect2D {
++            offset: vk::Offset2D { x, y },
++            extent: vk::Extent2D { width, height },
++        }
++    }
++
++    const PIXELS_8X8: Mat3 = Mat3::from_cols_array(&[0.25, 0., 0., 0., 0.25, 0., -1., -1., 1.]);
++
++    #[test]
++    fn draw_bounds_is_damage_bbox_clamped_to_clip() {
++        let ext = vk::Extent2D { width: 8, height: 8 };
++        let small = vk::Extent2D { width: 4, height: 8 };
++        let damage = [[2., 3., 4., 1.], [1., 5., 1., 2.]];
++        assert_eq!(draw_bounds(PIXELS_8X8, &damage, ext, ext), Some(rect(1, 3, 5, 4)));
++        assert_eq!(draw_bounds(PIXELS_8X8, &damage, ext, small), Some(rect(1, 3, 3, 4)));
++        assert_eq!(draw_bounds(PIXELS_8X8, &[[5., 0., 2., 2.]], ext, small), None);
++        assert_eq!(draw_bounds(PIXELS_8X8, &[], ext, ext), None);
++        let rotated = Mat3::from_cols_array(&[0., -0.25, 0., 0.25, 0., 0., -1., 1., 1.]);
++        assert_eq!(draw_bounds(rotated, &[[2., 3., 4., 1.]], ext, ext), Some(rect(3, 2, 1, 4)));
++    }
++
++    #[test]
++    fn render_area_is_single_rect_damage_bbox() {
++        let Ok(node) = DrmNode::from_path("/dev/dri/renderD128") else {
++            return;
++        };
++        let mut r = VulkanRenderer::new(&node).unwrap();
++        let fb: VulkanTexture = r.create_buffer(Fourcc::Abgr8888, (8, 8).into()).unwrap();
++        let ext = fb.0.extent();
++        let prog = r.solid_prog.0.clone();
++        let color = [Uniform::new("color", [1f32, 0., 0., 1.])];
++        let fill = |r: &mut VulkanRenderer, damage: [f32; 4]| {
++            r.draw(&fb.0, ext, &prog, PIXELS_8X8, Mat3::IDENTITY, &[damage], false, &[&color], &[])
++                .unwrap();
++            r.rec.rendering.unwrap()
++        };
++        assert_eq!(fill(&mut r, [2., 3., 4., 1.]), (fb.0.image, rect(2, 3, 4, 1)));
++        assert_eq!(fill(&mut r, [3., 3., 1., 1.]), (fb.0.image, rect(2, 3, 4, 1)));
++        assert_eq!(fill(&mut r, [0., 0., 1., 1.]), (fb.0.image, rect(0, 0, 6, 4)));
++        r.submit().unwrap().wait().unwrap();
++    }
++
+     fn upload_staging(r: &mut VulkanRenderer, height: i32) -> vk::Buffer {
+         let data = vec![0u8; 1024 * height as usize * 4];
+         let _tex = r
