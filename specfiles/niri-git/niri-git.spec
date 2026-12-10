@@ -26,9 +26,9 @@
 
 %global bumpver 38
 %global tag 26.04
-%global commit b116e1af4faee2700529609a11d309fd7ba9e8ec
+%global commit 7aa0d0ea570a4d71cc709586a0a709ea9ca97a3a
 %global shortcommit %{sub %{commit} 1 8}
-%global smithay_commit 2bfaac35071c939d093102ccb4edec072c55fe5b
+%global smithay_commit 18f064c34da9d5d4aa32f0ba44408e5934f2475c
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
@@ -187,6 +187,10 @@ install -Dm644 -t %{buildroot}%{zsh_completions_dir} ./_niri
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.7aa0d0ea-1
+- Update to commit 7aa0d0ea570a4d71cc709586a0a709ea9ca97a3a
+- Update smithay to 18f064c34da9d5d4aa32f0ba44408e5934f2475c
+
 * Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.b116e1af-1
 - Update to commit b116e1af4faee2700529609a11d309fd7ba9e8ec
 - Update smithay to 2bfaac35071c939d093102ccb4edec072c55fe5b
