@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+set -u
+PROC_ROOT=${PROC_ROOT:-/proc}
+SYS_ROOT=${SYS_ROOT:-/sys}
+[[ $# == 2 && $2 =~ ^[1-9][0-9]*$ ]] || { echo "usage: $0 LABEL SECONDS" >&2; exit 2; }
+label=$1 duration=$2
+
+battery=
+for supply in "$SYS_ROOT"/class/power_supply/*; do
+  [[ $(cat "$supply/type" 2>/dev/null) == Battery ]] && { battery=$supply; break; }
+done
+
+find_pid() {
+  local dir args
+  for dir in "$PROC_ROOT"/[0-9]*; do
+    [[ $(cat "$dir/comm" 2>/dev/null) == "$1" ]] || continue
+    mapfile -d '' args <"$dir/cmdline" 2>/dev/null
+    [[ ${args[1]:-} == msg ]] && continue
+    echo "${dir##*/}"
+    return
+  done
+}
+
+cpu_ticks() {
+  local stat
+  stat=$(cat "$PROC_ROOT/$1/stat" 2>/dev/null) || return
+  read -ra fields <<<"${stat##*) }"
+  echo $((fields[11] + fields[12]))
+}
+
+gpu_ns() {
+  awk '/^drm-client-id:/ { id = $2 } /^drm-engine-/ { sub(/ns$/, "", $2); t[id, $1] = $2; found = 1 }
+    ENDFILE { id = "" }
+    END { if (!found) exit 1; for (k in t) s += t[k]; print s }' "$PROC_ROOT/$1"/fdinfo/* 2>/dev/null
+}
+
+battery_uw() {
+  local p
+  if [[ -r $battery/power_now ]]; then
+    p=$(<"$battery/power_now")
+  else
+    p=$(( $(<"$battery/current_now") * $(<"$battery/voltage_now") / 1000000 ))
+  fi
+  echo "${p#-}"
+}
+
+declare -A pid ticks0 gpu0
+for name in niri noctalia; do
+  pid[$name]=$(find_pid "$name")
+  [[ -n ${pid[$name]} ]] || continue
+  ticks0[$name]=$(cpu_ticks "${pid[$name]}")
+  gpu0[$name]=$(gpu_ns "${pid[$name]}")
+done
+
+power_sum=0 samples=0
+for ((i = 0; i < duration; i++)); do
+  [[ -n $battery ]] && { power_sum=$((power_sum + $(battery_uw))); samples=$((samples + 1)); }
+  sleep 1
+done
+
+on_battery=0
+[[ -n $battery && $(cat "$battery/status" 2>/dev/null) == Discharging ]] && on_battery=1
+watts=-
+((samples)) && watts=$(awk -v s="$power_sum" -v n="$samples" 'BEGIN { printf "%.2f", s / n / 1e6 }')
+
+clk_tck=$(getconf CLK_TCK)
+cpu=() gpu=()
+for name in niri noctalia; do
+  p=${pid[$name]}
+  if [[ -z $p ]] || ! t=$(cpu_ticks "$p") || [[ -z $t ]]; then
+    cpu+=(-) gpu+=(-)
+    continue
+  fi
+  cpu+=("$(awk -v d=$((t - ticks0[$name])) -v hz="$clk_tck" -v s="$duration" 'BEGIN { printf "%.1f", 100 * d / hz / s }')")
+  if [[ -n ${gpu0[$name]} ]] && g=$(gpu_ns "$p"); then
+    gpu+=($((g - gpu0[$name])))
+  else
+    gpu+=(-)
+  fi
+done
+
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$label" "$on_battery" "$watts" "${cpu[0]}" "${cpu[1]}" "${gpu[0]}" "${gpu[1]}"

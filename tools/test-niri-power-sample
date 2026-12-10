@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -u
+sampler="$(cd "$(dirname "$0")" && pwd)/niri-power-sample"
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+fails=0
+fail() { echo "FAIL $*"; fails=$((fails + 1)); }
+hz=$(getconf CLK_TCK)
+
+stat_line() { echo "$1 ($2) S 1 1 1 0 -1 4194560 0 0 0 0 $3 $4 0 0 20 0 1 0 100 0 0"; }
+
+make_proc() {
+  local root=$1 pid=$2 name=$3 utime=$4 stime=$5
+  mkdir -p "$root/$pid/fdinfo"
+  echo "$name" >"$root/$pid/comm"
+  printf '%s\0--session\0' "$name" >"$root/$pid/cmdline"
+  stat_line "$pid" "$name" "$utime" "$stime" >"$root/$pid/stat"
+  printf 'pos:\t0\ndrm-driver:\tasahi\ndrm-client-id:\t7\n' >"$root/$pid/fdinfo/3"
+}
+
+make_battery() {
+  local bat=$1/class/power_supply/macsmc-battery
+  mkdir -p "$bat"
+  echo Battery >"$bat/type"
+  echo "$2" >"$bat/status"
+}
+
+check() {
+  local name=$1 expected=$2 got=$3
+  [[ $got == "$expected" ]] || fail "$name: expected [$expected] got [$got]"
+}
+
+case_dir=$tmp/power-now
+make_battery "$case_dir/sys" Discharging
+echo -9652000 >"$case_dir/sys/class/power_supply/macsmc-battery/power_now"
+make_proc "$case_dir/proc" 100 niri 50 50
+make_proc "$case_dir/proc" 101 niri 0 0
+printf 'niri\0msg\0event-stream\0' >"$case_dir/proc/101/cmdline"
+make_proc "$case_dir/proc" 200 noctalia 10 10
+printf 'drm-client-id:\t7\ndrm-engine-render:\t1000 ns\n' >>"$case_dir/proc/100/fdinfo/3"
+printf 'drm-driver:\tasahi\ndrm-client-id:\t7\ndrm-engine-render:\t1000 ns\n' >"$case_dir/proc/100/fdinfo/4"
+(
+  sleep 0.5
+  stat_line 100 niri $((50 + hz)) 50 >"$case_dir/proc/100/stat.new" && mv "$case_dir/proc/100/stat.new" "$case_dir/proc/100/stat"
+  stat_line 101 niri 999 999 >"$case_dir/proc/101/stat"
+  printf 'drm-client-id:\t7\ndrm-engine-render:\t5000 ns\n' >"$case_dir/proc/100/fdinfo/4"
+) &
+got=$(PROC_ROOT=$case_dir/proc SYS_ROOT=$case_dir/sys "$sampler" base 2)
+wait
+check "power_now present" $'base\t1\t9.65\t50.0\t0.0\t4000\t-' "$got"
+
+case_dir=$tmp/current-voltage
+make_battery "$case_dir/sys" Charging
+echo 2000000 >"$case_dir/sys/class/power_supply/macsmc-battery/current_now"
+echo 12000000 >"$case_dir/sys/class/power_supply/macsmc-battery/voltage_now"
+make_proc "$case_dir/proc" 100 niri 5 5
+make_proc "$case_dir/proc" 200 noctalia 5 5
+got=$(PROC_ROOT=$case_dir/proc SYS_ROOT=$case_dir/sys "$sampler" ac 1)
+check "current_now x voltage_now" $'ac\t0\t24.00\t0.0\t0.0\t-\t-' "$got"
+
+case_dir=$tmp/absent
+make_battery "$case_dir/sys" Discharging
+echo 5000000 >"$case_dir/sys/class/power_supply/macsmc-battery/power_now"
+make_proc "$case_dir/proc" 200 noctalia 5 5
+got=$(PROC_ROOT=$case_dir/proc SYS_ROOT=$case_dir/sys "$sampler" gone 1)
+check "process absent" $'gone\t1\t5.00\t-\t0.0\t-\t-' "$got"
+
+PROC_ROOT=$tmp/absent/proc SYS_ROOT=$tmp/absent/sys "$sampler" bad 0 2>/dev/null
+check "zero duration exit" 2 $?
+
+[[ $fails == 0 ]] && echo "PASS niri-power-sample"
+exit $fails
