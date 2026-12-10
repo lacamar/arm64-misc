@@ -1,0 +1,210 @@
+diff --git a/niri-config/src/lib.rs b/niri-config/src/lib.rs
+index 1af1a1b..b898890 100644
+--- a/niri-config/src/lib.rs
++++ b/niri-config/src/lib.rs
+@@ -1813,6 +1813,7 @@ mod tests {
+                         focus_at_startup: true,
+                         wide_gamut: false,
+                         hdr: None,
++                        max_fps: 0,
+                         background_color: Some(
+                             Color {
+                                 r: 0.09803922,
+@@ -1858,6 +1859,7 @@ mod tests {
+                         focus_at_startup: false,
+                         wide_gamut: false,
+                         hdr: None,
++                        max_fps: 0,
+                         background_color: None,
+                         backdrop_color: None,
+                         hot_corners: None,
+@@ -1891,6 +1893,7 @@ mod tests {
+                         focus_at_startup: false,
+                         wide_gamut: false,
+                         hdr: None,
++                        max_fps: 0,
+                         background_color: None,
+                         backdrop_color: None,
+                         hot_corners: None,
+diff --git a/niri-config/src/output.rs b/niri-config/src/output.rs
+index 06bab56..4dddacd 100644
+--- a/niri-config/src/output.rs
++++ b/niri-config/src/output.rs
+@@ -75,6 +75,8 @@ pub struct Output {
+     pub wide_gamut: bool,
+     #[knuffel(child)]
+     pub hdr: Option<Hdr>,
++    #[knuffel(child, unwrap(argument), default)]
++    pub max_fps: u16,
+     // Deprecated; use layout.background_color.
+     #[knuffel(child)]
+     pub background_color: Option<Color>,
+@@ -108,6 +110,7 @@ impl Default for Output {
+             focus_at_startup: false,
+             wide_gamut: false,
+             hdr: None,
++            max_fps: 0,
+             name: String::new(),
+             scale: None,
+             transform: Transform::Normal,
+@@ -563,6 +566,21 @@ mod tests {
+ 
+     use super::*;
+ 
++    #[test]
++    fn parse_max_fps() {
++        let config = crate::Config::parse_mem(
++            r#"
++            output "eDP-1" {
++                max-fps 60
++            }
++            output "DP-1" {}
++            "#,
++        )
++        .unwrap();
++        assert_eq!(config.outputs.0[0].max_fps, 60);
++        assert_eq!(config.outputs.0[1].max_fps, 0);
++    }
++
+     #[test]
+     fn parse_mode() {
+         assert_eq!(
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index fcf97ab..1f68060 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -1901,13 +1901,19 @@ impl Tty {
+         output_state.last_drm_sequence = Some(meta.sequence);
+ 
+         output_state.frame_clock.presented(presentation_time);
++        output_state.last_vblank = Some(time);
+ 
+-        if redraw_needed || output_state.unfinished_animations_remain {
++        let redraw = redraw_needed || output_state.unfinished_animations_remain;
++        if redraw {
+             let vblank_frame = tracy_client::Client::running()
+                 .unwrap()
+                 .non_continuous_frame(surface.vblank_frame_name);
+             surface.vblank_frame = Some(vblank_frame);
++        }
+ 
++        if let Some(at) = niri.capped_redraw_time(&output) {
++            niri.queue_capped_redraw_timer(&output, at, redraw);
++        } else if redraw {
+             niri.queue_redraw(&output);
+         } else {
+             let monitors_active = niri.monitors_active && self.is_active();
+diff --git a/src/niri.rs b/src/niri.rs
+index 5d25949..cfc2d2d 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -559,6 +559,7 @@ pub struct OutputState {
+     /// Last sequence received in a vblank event.
+     pub last_drm_sequence: Option<u32>,
+     pub vblank_throttle: VBlankThrottle,
++    pub last_vblank: Option<Duration>,
+     /// Sequence for frame callback throttling.
+     ///
+     /// We want to send frame callbacks for each surface at most once per monitor refresh cycle.
+@@ -3470,6 +3471,7 @@ impl Niri {
+             frame_clock: FrameClock::new(refresh_interval, vrr),
+             last_drm_sequence: None,
+             vblank_throttle: VBlankThrottle::new(self.event_loop.clone(), name.connector.clone()),
++            last_vblank: None,
+             frame_callback_sequence: 0,
+             frame_callback_timer_pending: false,
+             backdrop_buffer: SolidColorBuffer::new(size, backdrop_color),
+@@ -4356,13 +4358,20 @@ impl Niri {
+ 
+     /// Schedules an immediate redraw on all outputs if one is not already scheduled.
+     pub fn queue_redraw_all(&mut self) {
+-        for state in self.output_state.values_mut() {
+-            state.redraw_state = mem::take(&mut state.redraw_state).queue_redraw();
++        let outputs: Vec<_> = self.output_state.keys().cloned().collect();
++        for output in &outputs {
++            self.queue_redraw(output);
+         }
+     }
+ 
+     /// Schedules an immediate redraw if one is not already scheduled.
+     pub fn queue_redraw(&mut self, output: &Output) {
++        if matches!(self.output_state[output].redraw_state, RedrawState::Idle) {
++            if let Some(at) = self.capped_redraw_time(output) {
++                self.queue_capped_redraw_timer(output, at, true);
++                return;
++            }
++        }
+         let state = self.output_state.get_mut(output).unwrap();
+         state.redraw_state = mem::take(&mut state.redraw_state).queue_redraw();
+     }
+@@ -5545,6 +5554,31 @@ impl Niri {
+         });
+     }
+ 
++    pub fn capped_redraw_time(&self, output: &Output) -> Option<Duration> {
++        let name = output.user_data().get::<OutputName>()?;
++        let max_fps = self
++            .config
++            .borrow()
++            .outputs
++            .find(name)
++            .map_or(0, |config| config.max_fps);
++        next_capped_redraw_time(
++            self.output_state.get(output)?.last_vblank,
++            get_monotonic_time(),
++            max_fps,
++        )
++    }
++
++    pub fn queue_capped_redraw_timer(&mut self, output: &Output, at: Duration, queued: bool) {
++        self.output_state.get_mut(output).unwrap().redraw_state = RedrawState::Queued;
++        self.queue_estimated_vblank_timer(output.clone(), at);
++        let state = self.output_state.get_mut(output).unwrap();
++        if let (true, RedrawState::WaitingForEstimatedVBlank(token)) = (queued, &state.redraw_state)
++        {
++            state.redraw_state = RedrawState::WaitingForEstimatedVBlankAndQueued(*token);
++        }
++    }
++
+     fn queue_estimated_vblank_timer(&mut self, output: Output, target_presentation_time: Duration) {
+         let output_state = self.output_state.get_mut(&output).unwrap();
+         match mem::take(&mut output_state.redraw_state) {
+@@ -8355,6 +8389,18 @@ fn frame_callback_wait(last: Option<Duration>, now: Duration, rate: u16) -> Opti
+         .filter(|remaining| !remaining.is_zero())
+ }
+ 
++fn next_capped_redraw_time(
++    last_vblank: Option<Duration>,
++    now: Duration,
++    max_fps: u16,
++) -> Option<Duration> {
++    if max_fps == 0 {
++        return None;
++    }
++    let next = last_vblank? + Duration::from_secs(1) / u32::from(max_fps);
++    (next > now).then_some(next)
++}
++
+ fn signal_fifo_barrier(surface: &WlSurface, states: &SurfaceData, tx: &Sender<Client>) {
+     let barrier = states
+         .cached_state
+@@ -8395,3 +8441,19 @@ mod frame_callback_wait_tests {
+         );
+     }
+ }
++
++#[cfg(test)]
++mod capped_redraw_tests {
++    use super::*;
++
++    #[test]
++    fn next_capped_redraw_time_cases() {
++        let last = Some(Duration::from_millis(1000));
++        let at = |ms| Duration::from_millis(ms);
++        assert_eq!(next_capped_redraw_time(last, at(1005), 0), None);
++        assert_eq!(next_capped_redraw_time(None, at(1005), 50), None);
++        assert_eq!(next_capped_redraw_time(last, at(1005), 50), Some(at(1020)));
++        assert_eq!(next_capped_redraw_time(last, at(1020), 50), None);
++        assert_eq!(next_capped_redraw_time(last, at(1030), 50), None);
++    }
++}

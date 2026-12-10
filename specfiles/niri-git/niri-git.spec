@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -87,6 +87,7 @@ Patch:          niri-frame-callback-rate-layers.patch
 Patch:          niri-power-include.patch
 Patch:          niri-hdr-on-demand.patch
 Patch:          niri-vulkan-staging-pool.patch
+Patch:          niri-max-fps.patch
 
 BuildRequires:  cargo-rpm-macros >= 26
 BuildRequires:  pkgconfig(udev)
@@ -197,6 +198,9 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.7aa0d0ea-7
+- Add per-output max-fps presentation cap
+
 * Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.7aa0d0ea-6
 - Pool Vulkan staging buffers over 1 MiB
 - Keep 2 free buffers per size, 32 MiB cap
