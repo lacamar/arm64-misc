@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -82,6 +82,7 @@ Patch:          niri-scratchpad-tray.patch
 Patch:          niri-scratchpad-backdrop.patch
 Patch:          niri-scratchpad-hide-anim.patch
 Patch:          niri-fifo-orphan-surfaces.patch
+Patch:          niri-frame-callback-rate-layers.patch
 
 BuildRequires:  cargo-rpm-macros >= 26
 BuildRequires:  pkgconfig(udev)
@@ -187,6 +188,9 @@ install -Dm644 -t %{buildroot}%{zsh_completions_dir} ./_niri
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.7aa0d0ea-2
+- Add frame-callback-rate-layers option
+
 * Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.7aa0d0ea-1
 - Update to commit 7aa0d0ea570a4d71cc709586a0a709ea9ca97a3a
 - Update smithay to 18f064c34da9d5d4aa32f0ba44408e5934f2475c

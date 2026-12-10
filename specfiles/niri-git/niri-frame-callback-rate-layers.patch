@@ -1,0 +1,290 @@
+diff --git a/niri-config/src/lib.rs b/niri-config/src/lib.rs
+index 0562dd2..4171e83 100644
+--- a/niri-config/src/lib.rs
++++ b/niri-config/src/lib.rs
+@@ -77,6 +77,7 @@ pub struct Config {
+     pub cursor: Cursor,
+     pub screenshot_path: ScreenshotPath,
+     pub frame_callback_rate_unfocused: u16,
++    pub frame_callback_rate_layers: u16,
+     pub clipboard: Clipboard,
+     pub hotkey_overlay: HotkeyOverlay,
+     pub config_notification: ConfigNotification,
+@@ -254,6 +255,11 @@ where
+                         parse_arg_node("frame-callback-rate-unfocused", node, ctx)?;
+                 }
+ 
++                "frame-callback-rate-layers" => {
++                    config.borrow_mut().frame_callback_rate_layers =
++                        parse_arg_node("frame-callback-rate-layers", node, ctx)?;
++                }
++
+                 "layout" => {
+                     let mut part = LayoutPart::decode_node(node, ctx)?;
+ 
+@@ -1333,6 +1339,7 @@ mod tests {
+             screenshot-path "~/Screenshots/screenshot.png"
+ 
+             frame-callback-rate-unfocused 60
++            frame-callback-rate-layers 60
+ 
+             clipboard {
+                 disable-primary
+@@ -2041,6 +2048,7 @@ mod tests {
+                 ),
+             ),
+             frame_callback_rate_unfocused: 60,
++            frame_callback_rate_layers: 60,
+             clipboard: Clipboard {
+                 disable_primary: true,
+             },
+diff --git a/src/layer/mapped.rs b/src/layer/mapped.rs
+index 125e799..5c06ed1 100644
+--- a/src/layer/mapped.rs
++++ b/src/layer/mapped.rs
+@@ -1,3 +1,5 @@
++use std::time::Duration;
++
+ use crate::render_helpers::surface::SurfaceRenderElement;
+ use niri_config::utils::MergeWith as _;
+ use niri_config::{Config, LayerRule};
+@@ -53,6 +55,8 @@ pub struct MappedLayer {
+ 
+     /// Clock for driving animations.
+     clock: Clock,
++
++    pub last_frame_callback: Option<Duration>,
+ }
+ 
+ niri_render_elements! {
+@@ -90,6 +94,7 @@ impl MappedLayer {
+             shadow: Shadow::new(shadow_config),
+             blur_config: config.blur,
+             clock,
++            last_frame_callback: None,
+         }
+     }
+ 
+diff --git a/src/niri.rs b/src/niri.rs
+index 0bbd5c9..04296bf 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -6094,14 +6094,24 @@ impl Niri {
+ 
+         let frame_callback_time = get_monotonic_time();
+ 
+-        let rate = self.config.borrow().frame_callback_rate_unfocused;
+-        let min_interval = (rate > 0).then(|| Duration::from_secs_f64(0.75 / f64::from(rate)));
++        let signal_fifo_only = |surface: &WlSurface, states: &SurfaceData| {
++            if surface_primary_scanout_output(surface, states).as_ref() == Some(output) {
++                signal_fifo_barrier(surface, states, tx);
++            }
++            None
++        };
++
++        let config = self.config.borrow();
++        let rate = config.frame_callback_rate_unfocused;
++        let layer_rate = config.frame_callback_rate_layers;
++        drop(config);
+         let mut wake_in: Option<Duration> = None;
+ 
+         for mapped in self.layout.windows_for_output_mut(output) {
+-            if let Some(min_interval) = min_interval.filter(|_| !mapped.is_focused()) {
+-                let due = mapped.last_frame_callback.map(|last| last + min_interval);
+-                if let Some(remaining) = due.and_then(|d| d.checked_sub(frame_callback_time)) {
++            if !mapped.is_focused() {
++                let wait =
++                    frame_callback_wait(mapped.last_frame_callback, frame_callback_time, rate);
++                if let Some(remaining) = wait {
+                     wake_in = Some(wake_in.map_or(remaining, |w| w.min(remaining)));
+                     continue;
+                 }
+@@ -6120,6 +6130,23 @@ impl Niri {
+             ignore_primary_output.set(false);
+         }
+ 
++        if monitors_active {
++            for surface in layer_map_for_output(output).layers() {
++                let mapped = self.mapped_layer_surfaces.get_mut(surface);
++                let last = mapped.as_ref().and_then(|m| m.last_frame_callback);
++                let wait = frame_callback_wait(last, frame_callback_time, layer_rate);
++                if let Some(remaining) = wait {
++                    wake_in = Some(wake_in.map_or(remaining, |w| w.min(remaining)));
++                    surface.send_frame(output, frame_callback_time, None, signal_fifo_only);
++                    continue;
++                }
++                if let Some(mapped) = mapped {
++                    mapped.last_frame_callback = Some(frame_callback_time);
++                }
++                surface.send_frame(output, frame_callback_time, None, should_send);
++            }
++        }
++
+         if let Some(wake_in) = wake_in {
+             let state = self.output_state.get_mut(output).unwrap();
+             if !mem::replace(&mut state.frame_callback_timer_pending, true) {
+@@ -6144,10 +6171,6 @@ impl Niri {
+             return;
+         }
+ 
+-        for surface in layer_map_for_output(output).layers() {
+-            surface.send_frame(output, frame_callback_time, None, should_send);
+-        }
+-
+         if let Some(surface) = &self.output_state[output].lock_surface {
+             let surface = surface.wl_surface();
+ 
+@@ -8297,6 +8320,15 @@ niri_render_elements! {
+     }
+ }
+ 
++fn frame_callback_wait(last: Option<Duration>, now: Duration, rate: u16) -> Option<Duration> {
++    if rate == 0 {
++        return None;
++    }
++    let due = last? + Duration::from_secs_f64(0.75 / f64::from(rate));
++    due.checked_sub(now)
++        .filter(|remaining| !remaining.is_zero())
++}
++
+ fn signal_fifo_barrier(surface: &WlSurface, states: &SurfaceData, tx: &Sender<Client>) {
+     let barrier = states
+         .cached_state
+@@ -8311,3 +8343,29 @@ fn signal_fifo_barrier(surface: &WlSurface, states: &SurfaceData, tx: &Sender<Cl
+         }
+     }
+ }
++
++#[cfg(test)]
++mod frame_callback_wait_tests {
++    use super::*;
++
++    #[test]
++    fn frame_callback_wait_due_time() {
++        let last = Duration::from_millis(1000);
++        assert_eq!(
++            frame_callback_wait(Some(last), Duration::from_millis(1005), 60),
++            Some(Duration::from_secs_f64(0.75 / 60.) - Duration::from_millis(5))
++        );
++        assert_eq!(
++            frame_callback_wait(Some(last), Duration::from_millis(1013), 60),
++            None
++        );
++        assert_eq!(
++            frame_callback_wait(None, Duration::from_millis(1005), 60),
++            None
++        );
++        assert_eq!(
++            frame_callback_wait(Some(last), Duration::from_millis(1001), 0),
++            None
++        );
++    }
++}
+diff --git a/src/tests/fifo.rs b/src/tests/fifo.rs
+index 108a647..0451ebf 100644
+--- a/src/tests/fifo.rs
++++ b/src/tests/fifo.rs
+@@ -1,13 +1,25 @@
++use std::collections::HashMap;
++
++use niri_config::Config;
++use smithay::backend::renderer::element::{
++    default_primary_scanout_output_compare, Id, RenderElementPresentationState,
++    RenderElementState, RenderElementStates,
++};
++use smithay::desktop::utils::update_surface_primary_scanout_output;
+ use smithay::input::pointer::{CursorImageAttributes, CursorImageStatus, CursorImageSurfaceData};
+ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface as ServerSurface;
+ use smithay::reexports::wayland_server::Resource as _;
+ use smithay::wayland::compositor::{with_states, SurfaceAttributes};
++use smithay::reexports::wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
++use smithay::reexports::wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::Anchor;
+ use smithay::wayland::fifo::FifoBarrierCachedState;
+ use wayland_client::protocol::wl_surface::WlSurface;
+ use wayland_client::Proxy as _;
+ 
+ use super::*;
+ use crate::niri::DndIcon;
++use crate::tests::client::LayerConfigureProps;
++use crate::utils::get_monotonic_time;
+ 
+ fn server_surface(f: &mut Fixture, surface: &WlSurface) -> ServerSurface {
+     let protocol_id = surface.id().protocol_id();
+@@ -161,3 +173,77 @@ fn dnd_icon_barrier_survives_refresh() {
+     f.double_roundtrip(id);
+     assert!(has_barrier(&surface));
+ }
++
++#[test]
++fn throttled_layer_barrier_is_signaled() {
++    let mut f = Fixture::with_config(Config {
++        frame_callback_rate_layers: 1,
++        ..Default::default()
++    });
++    f.add_output(1, (1920, 1080));
++    let id = f.add_client();
++
++    let layer = f.client(id).create_layer(None, Layer::Top, "");
++    let surface = layer.surface.clone();
++    layer.set_configure_props(LayerConfigureProps {
++        anchor: Some(Anchor::Left | Anchor::Right | Anchor::Top),
++        size: Some((0, 50)),
++        ..Default::default()
++    });
++    layer.commit();
++    f.roundtrip(id);
++
++    let layer = f.client(id).layer(&surface);
++    layer.attach_new_buffer();
++    layer.set_size(100, 100);
++    layer.ack_last_and_commit();
++    f.double_roundtrip(id);
++
++    let client = f.client(id);
++    let qh = client.qh.clone();
++    let fifo = client
++        .state
++        .fifo_manager
++        .as_ref()
++        .unwrap()
++        .get_fifo(&surface, &qh, ());
++    fifo.set_barrier();
++    surface.commit();
++    f.double_roundtrip(id);
++
++    let server = server_surface(&mut f, &surface);
++    let output = f.niri_output(1);
++    let render_states = RenderElementStates {
++        states: HashMap::from([(
++            Id::from_wayland_resource(&server),
++            RenderElementState {
++                visible_area: 1,
++                presentation_state: RenderElementPresentationState::Rendering { reason: None },
++                needs_capture: false,
++            },
++        )]),
++    };
++    with_states(&server, |states| {
++        update_surface_primary_scanout_output(
++            &server,
++            &output,
++            states,
++            None,
++            &render_states,
++            default_primary_scanout_output_compare,
++        )
++    });
++
++    let niri = f.niri();
++    let last = Some(get_monotonic_time());
++    let mapped = niri.mapped_layer_surfaces.values_mut().next().unwrap();
++    mapped.last_frame_callback = last;
++    assert!(has_barrier(&server));
++
++    niri.send_frame_callbacks(&output, true);
++
++    let mapped = niri.mapped_layer_surfaces.values().next().unwrap();
++    assert_eq!(mapped.last_frame_callback, last);
++    assert!(niri.output_state[&output].frame_callback_timer_pending);
++    assert!(!has_barrier(&server));
++}
