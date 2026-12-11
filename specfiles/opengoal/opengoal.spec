@@ -1,6 +1,6 @@
 %global tag 0.3.9
-%global bumpver 4
-%global commit acf0c39262c03b9df5f4e2b7ff377c593cd2ae88
+%global bumpver 5
+%global commit 126b32618d96ac7b7afec5cbf92bc1321d7746d4
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 %global toolchain clang
@@ -72,6 +72,10 @@ echo v%{tag} > %{buildroot}%{_libdir}/%{name}/VERSION
 %{_libdir}/%{name}
 
 %changelog
+* Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 0.3.9^5.git.126b326-1
+- Update to commit 126b32618d96ac7b7afec5cbf92bc1321d7746d4
+- Rebase native-linux-aarch64 patch
+
 * Sat Nov 28 2026 Lachlan Marie <lchlnm@pm.me> - 0.3.9^4.git.acf0c39-1
 - Update to commit acf0c39262c03b9df5f4e2b7ff377c593cd2ae88
 
