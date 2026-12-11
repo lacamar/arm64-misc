@@ -1,10 +1,10 @@
 # copr-exclude-chroots: fedora-43-aarch64
-%global lwa_commit 9d7d92f7263fe9c3fbbe7c751c83a03538297130
+%global lwa_commit 9ce86238e19a07e96f43457872bce76836f046ef
 %global portalconfdir %{_sysconfdir}/xdg/xdg-desktop-portal
 
 Name:           credentialsd
 Version:        0.4.0
-Release:        9%{?dist}
+Release:        10%{?dist}
 Summary:        xdg-desktop-portal backend for WebAuthn credentials
 
 License:        LGPL-3.0-only
@@ -135,6 +135,9 @@ done
 %{_datadir}/credentialsd/
 
 %changelog
+* Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.0-10
+- Update lwa to 9ce86238e19a07e96f43457872bce76836f046ef
+
 * Sat Nov 28 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.0-9
 - Fix helper ignoring request timeout
 
