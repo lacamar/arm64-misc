@@ -9,7 +9,7 @@
 
 Name:           opengoal
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Native PC port of the Jak and Daxter trilogy (GOAL compiler, runtime, decompiler)
 License:        ISC
 URL:            https://github.com/open-goal/jak-project
@@ -72,6 +72,10 @@ echo v%{tag} > %{buildroot}%{_libdir}/%{name}/VERSION
 %{_libdir}/%{name}
 
 %changelog
+* Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 0.3.9^5.git.126b326-2
+- Rebased opengoal 0001-native-linux-aarch64.patch game/CMakeLists.txt hunk to upstream reformat
+- spec updated to 126b326 (bumpver 5)
+
 * Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 0.3.9^5.git.126b326-1
 - Update to commit 126b32618d96ac7b7afec5cbf92bc1321d7746d4
 - Rebase native-linux-aarch64 patch
