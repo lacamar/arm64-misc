@@ -1,5 +1,5 @@
 Name:           shairport-sync
-Version:        5.8.1
+Version:        5.8.2
 Release:        1%{?dist}
 Summary:        AirTunes emulator. Multi-Room with Audio Synchronisation
 # MIT licensed except for tinysvcmdns under BSD,
@@ -122,6 +122,9 @@ install -m0644 -D %{SOURCE1} %{buildroot}%{_userunitdir}/%{name}.service
 %{_sysusersdir}/shairport-sync.conf
 
 %changelog
+* Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 5.8.2-1
+- Update to 5.8.2
+
 * Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 5.8.1-1
 - Update to 5.8.1
 
