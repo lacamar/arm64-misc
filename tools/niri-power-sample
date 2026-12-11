@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
 set -u
-PROC_ROOT=${PROC_ROOT:-/proc}
-SYS_ROOT=${SYS_ROOT:-/sys}
 [[ $# == 2 && $2 =~ ^[1-9][0-9]*$ ]] || { echo "usage: $0 LABEL SECONDS" >&2; exit 2; }
 label=$1 duration=$2
 
 battery=
-for supply in "$SYS_ROOT"/class/power_supply/*; do
+for supply in /sys/class/power_supply/*; do
   [[ $(cat "$supply/type" 2>/dev/null) == Battery ]] && { battery=$supply; break; }
 done
 
 find_pid() {
   local dir args
-  for dir in "$PROC_ROOT"/[0-9]*; do
+  for dir in /proc/[0-9]*; do
     [[ $(cat "$dir/comm" 2>/dev/null) == "$1" ]] || continue
     mapfile -d '' args <"$dir/cmdline" 2>/dev/null
     [[ ${args[1]:-} == msg ]] && continue
@@ -23,7 +21,7 @@ find_pid() {
 
 cpu_ticks() {
   local stat
-  stat=$(cat "$PROC_ROOT/$1/stat" 2>/dev/null) || return
+  stat=$(cat "/proc/$1/stat" 2>/dev/null) || return
   read -ra fields <<<"${stat##*) }"
   echo $((fields[11] + fields[12]))
 }
@@ -31,7 +29,7 @@ cpu_ticks() {
 gpu_ns() {
   awk '/^drm-client-id:/ { id = $2 } /^drm-engine-/ { sub(/ns$/, "", $2); t[id, $1] = $2; found = 1 }
     ENDFILE { id = "" }
-    END { if (!found) exit 1; for (k in t) s += t[k]; print s }' "$PROC_ROOT/$1"/fdinfo/* 2>/dev/null
+    END { if (!found) exit 1; for (k in t) s += t[k]; print s }' "/proc/$1"/fdinfo/* 2>/dev/null
 }
 
 battery_uw() {
