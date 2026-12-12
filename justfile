@@ -6,3 +6,4 @@ lint:
 
 test:
     git ls-files '*.spec' ':!specfiles/wip' | xargs rpmlint -c rpmlint.toml
+    unset $(git rev-parse --local-env-vars); for t in $(ls tools/test-* | grep -vx tools/test-foot-ctl); do "$t" || exit 1; done
