@@ -170,7 +170,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/net.shadps4.shadPS4.d
 %{_datadir}/icons/hicolor/512x512/apps/net.shadps4.shadPS4.png
 
 %changelog
-* Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^23.git.547a7f5-1
+* Sat Dec 12 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^23.git.547a7f5-1
 - Update to commit 547a7f5494832680ed740ac4f77ca16f0c7d0ba7
 
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^23.git.6e1902d-4
