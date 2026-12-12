@@ -4,7 +4,8 @@ version=$(rpmspec -q --srpm --qf "%{version}" "$1")
 pnpm_version=$(awk '$1=="%global" && $2=="pnpm_version" {print $3}' "$1")
 src=$2
 work=${XDG_CACHE_HOME:-$HOME/.cache}/mx-rpm-tarballer/ledger-live
-rm -rf "$work"; mkdir -p "$work"; cd "$work"
+mkdir -p "$work"; cd "$work"
+rm -rf package ledger-live--*
 tar xzf "$src/pnpm-$pnpm_version.tgz"
 tar xzf "$src/ledger-live-$version.tar.gz"
 cd "ledger-live--ledgerhq-live-desktop-$version"
@@ -16,3 +17,4 @@ sed -i "s/^        version: 1.20.0(debug@4.4.3)$/        version: 1.21.1(debug@4
 export npm_config_manage_package_manager_versions=false
 node "$work/package/bin/pnpm.mjs" install --filter="ledger-live-desktop..." --filter="@ledgerhq/ledger-live" --frozen-lockfile --ignore-scripts --store-dir "$work/pnpm-store"
 tar -C "$work" -cf - pnpm-store | zstd -T0 -10 -f -o "$src/ledger-live-$version-pnpm-store.tar.zst"
+rm -rf "$work"

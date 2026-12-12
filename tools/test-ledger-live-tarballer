@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -u
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+export XDG_CACHE_HOME=$tmp/cache
+tree=$tmp/ledger-live--ledgerhq-live-desktop-1
+mkdir -p "$tree" "$tmp/package/bin" "$tmp/stub" "$tmp/out" || exit 1
+echo '{}' > "$tree/package.json"
+touch "$tree/pnpm-workspace.yaml" "$tree/pnpm-lock.yaml" "$tmp/package/bin/pnpm.mjs"
+tar -C "$tmp" -czf "$tmp/out/ledger-live-1.tar.gz" "${tree##*/}" || exit 1
+tar -C "$tmp" -czf "$tmp/out/pnpm-2.tgz" package || exit 1
+printf '%%global pnpm_version 2\nName: ledger-live\nVersion: 1\nRelease: 1\nSummary: s\nLicense: MIT\n%%description\nd\n' > "$tmp/ledger-live.spec"
+cat > "$tmp/stub/node" <<'STUB'
+#!/bin/sh
+[ "$1" = -e ] && exit 0
+[ ! -e stale ] || exit 2
+touch stale
+for store; do :; done
+[ -e "$store/first" ] && touch "$store/second" && exit 0
+mkdir -p "$store" && touch "$store/first"
+exit 1
+STUB
+chmod 755 "$tmp/stub/node"
+run() { PATH=$tmp/stub:$PATH bash "$(dirname "$0")/../specfiles/ledger-live/pnpm-store-tarballer.sh" "$tmp/ledger-live.spec" "$tmp/out"; }
+store=$tmp/out/ledger-live-1-pnpm-store.tar.zst
+run && { echo "FAIL interrupted install reported success"; exit 1; }
+[ ! -e "$store" ] || { echo "FAIL partial store published"; exit 1; }
+run || { echo "FAIL store not resumed"; exit 1; }
+[ "$(tar --zstd -tf "$store" | sort | tr '\n' ' ')" = "pnpm-store/ pnpm-store/first pnpm-store/second " ] || { echo "FAIL store content"; exit 1; }
+[ ! -e "$XDG_CACHE_HOME/mx-rpm-tarballer/ledger-live" ] || { echo "FAIL work directory kept"; exit 1; }
+echo ok
