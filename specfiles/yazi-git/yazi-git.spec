@@ -3,7 +3,7 @@
 %global bumpver 18
 %global _name yazi
 %global tag 26.9.1
-%global commit 9d3e1b480ed8e6ddc82a5f500df0d5a9c940dff6
+%global commit 289b5a17f965be9fbe60727342f14be31816d84d
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name: %{_name}-git
@@ -58,6 +58,9 @@ install -Dm644 assets/yazi.desktop \
 
 
 %changelog
+* Mon Dec 14 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^18.git.289b5a1-1
+- Update to commit 289b5a17f965be9fbe60727342f14be31816d84d
+
 * Sat Dec 12 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^18.git.9d3e1b4-1
 - Update to commit 9d3e1b480ed8e6ddc82a5f500df0d5a9c940dff6
 
