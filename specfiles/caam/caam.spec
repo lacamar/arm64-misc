@@ -2,7 +2,7 @@
 %global goipath github.com/Dicklesworthstone/coding_agent_account_manager
 
 Name:           caam
-Version:        0.1.27
+Version:        0.1.28
 Release:        1%{?dist}
 Summary:        Instant auth switching for AI coding CLIs
 
@@ -42,6 +42,9 @@ install -Dpm0755 %{name} %{buildroot}%{_bindir}/%{name}
 %{fish_completions_dir}/caam.fish
 
 %changelog
+* Mon Dec 14 2026 Lachlan Marie <lchlnm@pm.me> - 0.1.28-1
+- Update to 0.1.28
+
 * Fri Nov 27 2026 Lachlan Marie <lchlnm@pm.me> - 0.1.27-1
 - Update to 0.1.27
 
