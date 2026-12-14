@@ -5,7 +5,7 @@
 %global flutter_version 3.41.9
 
 Name:       localsend
-Version:        1.19.0
+Version:        1.19.1
 Release:        1%{?dist}
 Summary:    An open source cross-platform alternative to AirDrop
 
@@ -117,6 +117,9 @@ install -Dpm0644 app/assets/img/logo-512.png \
 %{_datadir}/icons/hicolor/512x512/apps/localsend.png
 
 %changelog
+* Mon Dec 14 2026 Lachlan Marie <lchlnm@pm.me> - 1.19.1-1
+- Update to 1.19.1
+
 * Wed Nov 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.19.0-1
 - Update to 1.19.0
 
