@@ -5,7 +5,7 @@
 %global appdir %{_libexecdir}/%{name}
 
 Name:           rocketchat-desktop
-Version:        4.19.5
+Version:        4.20.0
 Release:        1%{?dist}
 Summary:        Desktop client for Rocket.Chat
 
@@ -102,6 +102,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{name}.desktop
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Mon Dec 14 2026 Lachlan Marie <lchlnm@pm.me> - 4.20.0-1
+- Update to 4.20.0
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 4.19.5-1
 - Update to 4.19.5
 
