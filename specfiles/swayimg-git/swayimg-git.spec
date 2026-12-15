@@ -7,7 +7,7 @@
 
 Name:           %{_name}-git
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        3%{?dist}
+Release:        4%{?dist}
 Conflicts:      %{_name}
 Provides:       %{_name} = %{version}-%{release}
 Summary:        Lightweight image viewer for Wayland display servers
@@ -25,6 +25,7 @@ Patch1:          0001-imagelist-add-exif-capture-time-sort-order.patch
 Patch3:          0003-render-color-managed-gpu-hdr.patch
 Patch4:          0004-raw-dng-full-size-preview.patch
 Patch5:          0005-gallery-exif-text-fields.patch
+Patch6:          0006-fsmon-reload-on-preview-change.patch
 
 BuildRequires:  desktop-file-utils
 BuildRequires:  gcc-c++
@@ -110,6 +111,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/swayimg.desktop
 
 
 %changelog
+* Tue Dec 15 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^1.git.9d85f3a-4
+- Reload on replaced files
+- Skip reload when raw preview unchanged
+
 * Tue Dec 15 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^1.git.9d85f3a-3
 - Add EXIF meta fields to gallery text
 

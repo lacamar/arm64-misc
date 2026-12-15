@@ -1,0 +1,179 @@
+diff --git a/src/application.cpp b/src/application.cpp
+index 13c32fd..af9ee8d 100644
+--- a/src/application.cpp
++++ b/src/application.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include "buildconf.hpp"
+ #include "defaults.hpp"
++#include "formatfactory.hpp"
+ #include "fsmonitor.hpp"
+ #include "gallery.hpp"
+ #include "imagelist.hpp"
+@@ -547,6 +548,10 @@ void Application::handle_event(const AppEvent::DragAndDrop& event)
+ void Application::handle_event(const AppEvent::FileCreate& event)
+ {
+     ImageList& il = ImageList::self();
++    if (il.find(event.path)) {
++        handle_event(AppEvent::FileModify { event.path });
++        return;
++    }
+     // is_directory() throws on errors (e.g. a symlink loop), so use the
+     // non-throwing version here and in the handlers below: nobody catches
+     // exceptions in the main loop. An error means "not a directory", the
+@@ -568,6 +573,13 @@ void Application::handle_event(const AppEvent::FileModify& event)
+         ImageList& il = ImageList::self();
+         const ImageEntryPtr entry = il.find(event.path);
+         if (entry) {
++            const uint64_t prev = entry->look;
++            const uint64_t now = FormatFactory::self().look(entry);
++            entry->look = now;
++            if (prev && prev == now) {
++                Log::verbose("Preview unchanged in {}", event.path.string());
++                return;
++            }
+             current_mode()->handle_imagelist(AppMode::ImageListEvent::Modify,
+                                              { entry });
+         } else {
+diff --git a/src/formatfactory.cpp b/src/formatfactory.cpp
+index cc4b3ab..48f5fbd 100644
+--- a/src/formatfactory.cpp
++++ b/src/formatfactory.cpp
+@@ -268,6 +268,7 @@ ImagePtr FormatFactory::load(const ImageEntryPtr& entry) const
+             entry->mtime = time(nullptr);
+         }
+         entry->size = data.size;
++        entry->look = look(data);
+         image->entry = entry;
+ 
+         if (!ColorSpace::native) {
+@@ -367,6 +368,27 @@ FormatFactory::metadata(const ImageEntryPtr& entry)
+     return image->meta;
+ }
+ 
++uint64_t FormatFactory::look(const ImageFormat::Data& data) const
++{
++    for (const auto& it : formats) {
++        if (it->enable) {
++            if (const uint64_t value = it->look(data)) {
++                return value;
++            }
++        }
++    }
++    return 0;
++}
++
++uint64_t FormatFactory::look(const ImageEntryPtr& entry) const
++{
++    DataBuffer data;
++    if (entry->is_special() || !data.load(entry)) {
++        return 0;
++    }
++    return look(data);
++}
++
+ Pixmap FormatFactory::preview(const ImageEntryPtr& entry, const size_t sz,
+                               const bool fill) const
+ {
+@@ -382,6 +404,7 @@ Pixmap FormatFactory::preview(const ImageEntryPtr& entry, const size_t sz,
+ 
+         Pixmap pm = it->preview(data, sz, fill);
+         if (pm) {
++            entry->look = look(data);
+             return pm;
+         }
+     }
+diff --git a/src/formatfactory.hpp b/src/formatfactory.hpp
+index b4b4ea9..c13d490 100644
+--- a/src/formatfactory.hpp
++++ b/src/formatfactory.hpp
+@@ -62,6 +62,10 @@ public:
+     [[nodiscard]] static std::map<std::string, std::string>
+     metadata(const ImageEntryPtr& entry);
+ 
++    [[nodiscard]] uint64_t look(const ImageFormat::Data& data) const;
++
++    [[nodiscard]] uint64_t look(const ImageEntryPtr& entry) const;
++
+     /**
+      * Register format.
+      * @param fmt format decoder/encoder
+diff --git a/src/formats/raw.cpp b/src/formats/raw.cpp
+index 12940aa..f6fce00 100644
+--- a/src/formats/raw.cpp
++++ b/src/formats/raw.cpp
+@@ -13,6 +13,7 @@
+ #include <atomic>
+ #include <cstring>
+ #include <memory>
++#include <string_view>
+ 
+ namespace {
+ 
+@@ -138,6 +139,32 @@ public:
+         return thumb;
+     }
+ 
++    [[nodiscard]] uint64_t look(const Data& data) const override
++    {
++        LibRaw decoder(0);
++        if (decoder.open_buffer(data.data, data.size) != LIBRAW_SUCCESS) {
++            return 0;
++        }
++        const libraw_thumbnail_list_t& list = decoder.imgdata.thumbs_list;
++        const libraw_thumbnail_item_t* best = nullptr;
++        for (int i = 0; i < list.thumbcount; ++i) {
++            const auto& it = list.thumblist[i];
++            if (!best ||
++                it.twidth * it.theight > best->twidth * best->theight) {
++                best = &it;
++            }
++        }
++        if (!best || best->toffset < 0 ||
++            static_cast<uint64_t>(best->toffset) + best->tlength > data.size) {
++            return 0;
++        }
++        const std::string_view bytes(
++            reinterpret_cast<const char*>(data.data) + best->toffset,
++            best->tlength);
++        return std::hash<std::string_view> {}(bytes) ^
++            static_cast<uint64_t>(decoder.imgdata.sizes.flip) << 56;
++    }
++
+     void set_config(Config& params) override
+     {
+         ImageFormat::set_config(params);
+diff --git a/src/image.hpp b/src/image.hpp
+index 0c41df0..bba0558 100644
+--- a/src/image.hpp
++++ b/src/image.hpp
+@@ -6,6 +6,8 @@
+ 
+ #include "pixmap.hpp"
+ 
++#include <atomic>
++#include <cstdint>
+ #include <filesystem>
+ #include <limits>
+ #include <map>
+@@ -22,6 +24,7 @@ struct ImageEntry {
+     size_t size = 0;            ///< Size of the image file
+     bool mark = false;          ///< Marked image flag
+     bool removed = false;       ///< State, true if removed from image list
++    std::atomic<uint64_t> look { 0 };
+ 
+     // File name used for image, that is read from stdin through pipe
+     static constexpr const char* SRC_STDIN = "stdin://";
+diff --git a/src/imageformat.hpp b/src/imageformat.hpp
+index bbcc86e..b66eec9 100644
+--- a/src/imageformat.hpp
++++ b/src/imageformat.hpp
+@@ -144,6 +144,8 @@ public:
+     [[nodiscard]] virtual Pixmap preview(const Data& data, const size_t sz,
+                                          const bool fill) const;
+ 
++    [[nodiscard]] virtual uint64_t look(const Data&) const { return 0; }
++
+     /**
+      * Fix orientation by EXIF data.
+      * @param image source image to re-orient
