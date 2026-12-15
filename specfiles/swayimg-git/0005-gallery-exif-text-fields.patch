@@ -1,0 +1,86 @@
+diff --git a/src/formatfactory.cpp b/src/formatfactory.cpp
+index ded68ec..cc4b3ab 100644
+--- a/src/formatfactory.cpp
++++ b/src/formatfactory.cpp
+@@ -354,6 +354,19 @@ ImagePtr FormatFactory::decode(const ImageFormat::Data& data) const
+     return nullptr;
+ }
+ 
++std::map<std::string, std::string>
++FormatFactory::metadata(const ImageEntryPtr& entry)
++{
++    ImagePtr image = std::make_shared<Image>();
++    const std::string path = entry->path.string();
++    DataBuffer data;
++    if (!path.starts_with(ImageEntry::SRC_STDIN) &&
++        !path.starts_with(ImageEntry::SRC_EXEC) && data.load(entry)) {
++        ImageFormat::read_metadata(data, image);
++    }
++    return image->meta;
++}
++
+ Pixmap FormatFactory::preview(const ImageEntryPtr& entry, const size_t sz,
+                               const bool fill) const
+ {
+diff --git a/src/formatfactory.hpp b/src/formatfactory.hpp
+index 8f7fbd0..b4b4ea9 100644
+--- a/src/formatfactory.hpp
++++ b/src/formatfactory.hpp
+@@ -7,6 +7,7 @@
+ #include "imageformat.hpp"
+ 
+ #include <filesystem>
++#include <map>
+ #include <string>
+ #include <unordered_map>
+ #include <vector>
+@@ -58,6 +59,9 @@ public:
+     [[nodiscard]] Pixmap preview(const ImageEntryPtr& entry, const size_t sz,
+                                  const bool fill) const;
+ 
++    [[nodiscard]] static std::map<std::string, std::string>
++    metadata(const ImageEntryPtr& entry);
++
+     /**
+      * Register format.
+      * @param fmt format decoder/encoder
+diff --git a/src/gallery.cpp b/src/gallery.cpp
+index f961413..072c8d2 100644
+--- a/src/gallery.cpp
++++ b/src/gallery.cpp
+@@ -501,6 +501,22 @@ void Gallery::clear_invisible()
+     }
+ }
+ 
++void Gallery::switch_current()
++{
++    AppMode::switch_current();
++
++    const ImageEntryPtr entry = get_current();
++    if (!entry) {
++        return;
++    }
++    Text& text = Text::self();
++    for (const auto& [key, value] : FormatFactory::metadata(entry)) {
++        text.set_field(std::string(Text::FIELD_META) + "." + key, value);
++    }
++    text.update();
++    Application::redraw();
++}
++
+ const Pixmap* Gallery::get_thumbnail(const ImageEntryPtr& entry)
+ {
+     const auto it = thumbs.find(entry);
+diff --git a/src/gallery.hpp b/src/gallery.hpp
+index 1843ec4..8978483 100644
+--- a/src/gallery.hpp
++++ b/src/gallery.hpp
+@@ -165,6 +165,8 @@ private:
+      */
+     void draw(const Layout::Thumbnail& tlay, Pixmap& wnd);
+ 
++    void switch_current() override;
++
+     /**
+      * Refresh view: clear and load thumbnails.
+      */
