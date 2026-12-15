@@ -1,0 +1,242 @@
+diff --git a/src/font.cpp b/src/font.cpp
+index 332091e..8324114 100644
+--- a/src/font.cpp
++++ b/src/font.cpp
+@@ -199,48 +199,47 @@ private:
+     FT_Library lib { nullptr }; ///< Font lib instance
+ };
+ 
+-/**
+- * Rasterize the glyph from the loaded slot.
+- * @param glyph loaded glyph slot
+- * @return rasterized pixmap
+- */
+-Pixmap rasterize_glyph(FT_GlyphSlot glyph)
++Font::Glyph rasterize_glyph(FT_GlyphSlot glyph)
+ {
+-    Pixmap pm;
++    Font::Glyph result;
+ 
+     const FT_Bitmap& bitmap = glyph->bitmap;
+-
+-    // color glyphs are stored as BGRA (blue, green, red, alpha) bitmaps,
+-    // which matches the native argb_t layout, everything else is a mask
+     const bool color = bitmap.pixel_mode == FT_PIXEL_MODE_BGRA;
+-
+-    // calculate pixmap size in pixels
+-    const size_t width = glyph->advance.x / POINT_FACTOR;
+-    const size_t base_h = glyph->face->size->metrics.height / POINT_FACTOR;
+-    const size_t height = base_h + base_h / 3; // dirty hack
+-
+-    // calculate intersection glyph bitmap with destination pixmap
+-    const Rectangle rc_glyph(glyph->bitmap_left,
+-                             static_cast<ssize_t>(base_h) - glyph->bitmap_top,
+-                             bitmap.width, bitmap.rows);
++    const size_t bpp = color ? sizeof(argb_t) : 1;
++
++    const ssize_t advance = glyph->advance.x / POINT_FACTOR;
++    const ssize_t base_h = glyph->face->size->metrics.height / POINT_FACTOR;
++    const size_t height = base_h + base_h / 3;
++    const ssize_t left = std::min<ssize_t>(0, glyph->bitmap_left);
++    const ssize_t right = std::max<ssize_t>(
++        advance, glyph->bitmap_left + static_cast<ssize_t>(bitmap.width));
++    const size_t width = right - left;
++
++    result.left = left;
++    result.advance = advance;
++
++    const Rectangle rc_glyph(glyph->bitmap_left - left,
++                             base_h - glyph->bitmap_top, bitmap.width,
++                             bitmap.rows);
+     const Rectangle rc_pm = rc_glyph.intersect({ 0, 0, width, height });
+     if (!rc_pm) {
+-        // space
+-        pm.create(Pixmap::GS, width, height);
+-        return pm;
++        result.pm.create(Pixmap::GS, width, height);
++        return result;
+     }
+ 
+-    pm.create(color ? Pixmap::ARGB : Pixmap::GS, width, height);
++    result.pm.create(color ? Pixmap::ARGB : Pixmap::GS, width, height);
+ 
+-    // copy bitmap to the target pixmap
+-    const size_t copy_width = rc_pm.width * (color ? sizeof(argb_t) : 1);
++    const size_t src_x = rc_pm.x - rc_glyph.x;
++    const size_t src_y = rc_pm.y - rc_glyph.y;
+     for (size_t y = 0; y < rc_pm.height; ++y) {
+-        const uint8_t* src = &bitmap.buffer[y * bitmap.pitch];
+-        uint8_t* dst = static_cast<uint8_t*>(pm.ptr(rc_pm.x, rc_pm.y + y));
+-        std::memcpy(dst, src, copy_width);
++        const uint8_t* src =
++            &bitmap.buffer[(src_y + y) * bitmap.pitch + src_x * bpp];
++        uint8_t* dst =
++            static_cast<uint8_t*>(result.pm.ptr(rc_pm.x, rc_pm.y + y));
++        std::memcpy(dst, src, rc_pm.width * bpp);
+     }
+ 
+-    return pm;
++    return result;
+ }
+ 
+ } // anonymous namespace
+@@ -344,7 +343,7 @@ void Font::set_scale(const double scale)
+     set_size(size);
+ }
+ 
+-const Pixmap* Font::get_glyph(const wchar_t ch)
++const Font::Glyph* Font::get_glyph(const wchar_t ch)
+ {
+     if (!ft_face) {
+         return nullptr; // font not yet loaded
+@@ -383,9 +382,9 @@ void FontSet::set_scale(const double scale)
+     }
+ }
+ 
+-const Pixmap* FontSet::get_glyph(const wchar_t ch)
++const Font::Glyph* FontSet::get_glyph(const wchar_t ch)
+ {
+-    const Pixmap* glyph;
++    const Glyph* glyph;
+ 
+     // load the default font if it is not already loaded
+     if (!ft_face) {
+diff --git a/src/font.hpp b/src/font.hpp
+index ef2480a..1993c92 100644
+--- a/src/font.hpp
++++ b/src/font.hpp
+@@ -72,12 +72,13 @@ public:
+      */
+     virtual void set_scale(const double scale);
+ 
+-    /**
+-     * Get glyph pixmap for the character.
+-     * @param ch character to render
+-     * @return glyph pixmap, nullptr if not found
+-     */
+-    virtual const Pixmap* get_glyph(const wchar_t ch);
++    struct Glyph {
++        Pixmap pm;
++        ssize_t left = 0;
++        size_t advance = 0;
++    };
++
++    virtual const Glyph* get_glyph(const wchar_t ch);
+ 
+     /**
+      * Check if font is loaded.
+@@ -97,7 +98,7 @@ protected:
+     size_t size;                 ///< Font size in pixels
+     double scale { 1.0 };        ///< Font scale
+ 
+-    std::unordered_map<wchar_t, Pixmap> glyphs; ///< Rendered glyph images
++    std::unordered_map<wchar_t, Glyph> glyphs;
+ };
+ 
+ /** Set of fonts. */
+@@ -115,12 +116,7 @@ public:
+      */
+     void set_scale(const double scale) override;
+ 
+-    /**
+-     * Get glyph pixmap for the character.
+-     * @param ch character to render
+-     * @return glyph pixmap, nullptr if not found
+-     */
+-    const Pixmap* get_glyph(const wchar_t ch) override;
++    const Glyph* get_glyph(const wchar_t ch) override;
+ 
+ private:
+     using FontPtr = std::unique_ptr<Font>;
+diff --git a/src/formats/ttf.cpp b/src/formats/ttf.cpp
+index 3a62465..6443735 100644
+--- a/src/formats/ttf.cpp
++++ b/src/formats/ttf.cpp
+@@ -51,25 +51,25 @@ public:
+             size_t height = 0;
+             size_t x = 0;
+             for (const wchar_t ch : text) {
+-                const Pixmap* glyph = font.get_glyph(ch);
++                const Font::Glyph* glyph = font.get_glyph(ch);
+                 if (!glyph) {
+                     continue;
+                 }
+                 const Point pos {
+-                    .x = static_cast<ssize_t>(x),
++                    .x = static_cast<ssize_t>(x) + glyph->left,
+                     .y = static_cast<ssize_t>(y),
+                 };
+-                if (glyph->format() == Pixmap::GS) {
+-                    pm.mask(*glyph, pos, color);
++                if (glyph->pm.format() == Pixmap::GS) {
++                    pm.mask(glyph->pm, pos, color);
+                 } else {
+-                    pm.blend(*glyph, pos);
++                    pm.blend(glyph->pm, pos);
+                 }
+ 
+                 if (height == 0) {
+-                    height = glyph->height();
++                    height = glyph->pm.height();
+                 }
+ 
+-                x += glyph->width();
++                x += glyph->advance;
+                 if (x > pm.width()) {
+                     break;
+                 }
+diff --git a/src/text.cpp b/src/text.cpp
+index f561525..5581757 100644
+--- a/src/text.cpp
++++ b/src/text.cpp
+@@ -374,9 +374,9 @@ size_t Text::TextLine::width() const
+ {
+     size_t width = 0;
+     for (const wchar_t ch : text) {
+-        const Pixmap* glyph = fonts.get_glyph(ch);
++        const Font::Glyph* glyph = fonts.get_glyph(ch);
+         if (glyph) {
+-            width += glyph->width();
++            width += glyph->advance;
+         }
+     }
+     if (width) {
+@@ -388,9 +388,9 @@ size_t Text::TextLine::width() const
+ size_t Text::TextLine::height() const
+ {
+     for (const wchar_t ch : text) {
+-        const Pixmap* glyph = fonts.get_glyph(ch);
++        const Font::Glyph* glyph = fonts.get_glyph(ch);
+         if (glyph) {
+-            const size_t height = glyph->height();
++            const size_t height = glyph->pm.height();
+             if (height) {
+                 return height;
+             }
+@@ -419,18 +419,19 @@ void Text::TextLine::draw(Pixmap& target, const Point& pos, const argb_t color,
+ 
+     // draw glyphs
+     for (const wchar_t ch : text) {
+-        const Pixmap* glyph = fonts.get_glyph(ch);
++        const Font::Glyph* glyph = fonts.get_glyph(ch);
+         if (glyph) {
+-            if (glyph->format() == Pixmap::ARGB) {
+-                target.blend(*glyph, pt);
++            const Point gp = pt + Point { .x = glyph->left, .y = 0 };
++            if (glyph->pm.format() == Pixmap::ARGB) {
++                target.blend(glyph->pm, gp);
+             } else {
+                 if (shoff) {
+-                    const Point sp = pt + Point { .x = shoff, .y = shoff };
+-                    target.mask(*glyph, sp, shadow);
++                    const Point sp = gp + Point { .x = shoff, .y = shoff };
++                    target.mask(glyph->pm, sp, shadow);
+                 }
+-                target.mask(*glyph, pt, color);
++                target.mask(glyph->pm, gp, color);
+             }
+-            pt.x += glyph->width();
++            pt.x += glyph->advance;
+             if (pt.x > max_x) {
+                 break;
+             }
