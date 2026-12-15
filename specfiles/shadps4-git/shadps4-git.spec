@@ -2,7 +2,7 @@
 %global _name shadps4
 %global tag 0.21.0
 # Upstream shadps4-emu/shadPS4 commit the aarch64 patch series is based on
-%global commit 547a7f5494832680ed740ac4f77ca16f0c7d0ba7
+%global commit e2481d4d6d130297877919270f458fbc2b470e99
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 # Prebuilt FFmpeg release matching externals/ffmpeg-core
 %global ffmpeg_sha 94dde08
@@ -170,8 +170,8 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/net.shadps4.shadPS4.d
 %{_datadir}/icons/hicolor/512x512/apps/net.shadps4.shadPS4.png
 
 %changelog
-* Mon Dec 14 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^23.git.547a7f5-1
-- Update to commit 547a7f5494832680ed740ac4f77ca16f0c7d0ba7
+* Tue Dec 15 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^23.git.e2481d4-1
+- Update to commit e2481d4d6d130297877919270f458fbc2b470e99
 
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.21.0^23.git.6e1902d-4
 - Rebased 0001-native-aarch64-box64.patch onto shadPS4 6e1902d (kernel exec loader rewrite): HLE expor
