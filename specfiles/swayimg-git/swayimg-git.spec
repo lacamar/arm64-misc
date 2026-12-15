@@ -2,7 +2,7 @@
 %global tag 5.7
 %global bumpver 1
 
-%global commit 8ebd1a244c5175868561f0c7a887252b1da000d6
+%global commit 9d85f3aa78c99d2dd3edd3619e07eef1345c48a8
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           %{_name}-git
@@ -108,6 +108,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/swayimg.desktop
 
 
 %changelog
+* Tue Dec 15 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^1.git.9d85f3a-1
+- Update to commit 9d85f3aa78c99d2dd3edd3619e07eef1345c48a8
+
 * Mon Nov 23 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^1.git.8ebd1a2-1
 - Update to commit 8ebd1a244c5175868561f0c7a887252b1da000d6
 
