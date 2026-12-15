@@ -7,7 +7,7 @@
 
 Name:           %{_name}-git
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        5%{?dist}
+Release:        6%{?dist}
 Conflicts:      %{_name}
 Provides:       %{_name} = %{version}-%{release}
 Summary:        Lightweight image viewer for Wayland display servers
@@ -27,6 +27,7 @@ Patch4:          0004-raw-dng-full-size-preview.patch
 Patch5:          0005-gallery-exif-text-fields.patch
 Patch6:          0006-fsmon-reload-on-preview-change.patch
 Patch7:          0007-font-glyph-overhang.patch
+Patch8:          0008-text-rounded-background.patch
 
 BuildRequires:  desktop-file-utils
 BuildRequires:  gcc-c++
@@ -112,6 +113,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/swayimg.desktop
 
 
 %changelog
+* Tue Dec 15 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^1.git.9d85f3a-6
+- Rounded text background plates
+
 * Tue Dec 15 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^1.git.9d85f3a-5
 - Fix clipped glyph overhangs (j, J, f, accents)
 
