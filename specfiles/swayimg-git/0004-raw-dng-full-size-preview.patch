@@ -1,0 +1,129 @@
+diff --git a/CONFIG.md b/CONFIG.md
+index 4607fec..045ef85 100644
+--- a/CONFIG.md
++++ b/CONFIG.md
+@@ -329,6 +329,7 @@ Supported parameters:
+ * `raw`:
+   * `enable`: Enable decoder
+   * `camera_wb`: Fix colors using white balance from camera
++  * `preview`: Show the embedded full-size preview of DNG files (edited rendering) instead of the raw data
+ * `ttf`:
+   * `enable`: Enable decoder
+   * `text`: Text to render
+diff --git a/src/formats/raw.cpp b/src/formats/raw.cpp
+index b345d2a..12940aa 100644
+--- a/src/formats/raw.cpp
++++ b/src/formats/raw.cpp
+@@ -10,6 +10,7 @@
+ #include <libraw.h>
+ #pragma GCC diagnostic pop
+ 
++#include <atomic>
+ #include <cstring>
+ #include <memory>
+ 
+@@ -24,7 +25,13 @@ public:
+ 
+     [[nodiscard]] ImagePtr decode(const Data& data) const override
+     {
+-        // open decoder
++        if (preview_mode) {
++            ImagePtr image = decode_preview(data);
++            if (image) {
++                return image;
++            }
++        }
++
+         LibRaw decoder(0);
+ 
+         if (!FormatFactory::self().fix_orientation) {
+@@ -135,17 +142,71 @@ public:
+     {
+         ImageFormat::set_config(params);
+         params.get("camera_wb", camera_wb);
++        bool preview = preview_mode;
++        params.get("preview", preview);
++        preview_mode = preview;
+     }
+ 
+     // ignore, done by decoder
+     void fix_orientation(ImagePtr&, const int) const override {}
+ 
+ private:
++    [[nodiscard]] static ImagePtr decode_preview(const Data& data)
++    {
++        LibRaw decoder(0);
++        if (decoder.open_buffer(data.data, data.size) != LIBRAW_SUCCESS ||
++            !decoder.imgdata.idata.dng_version) {
++            return nullptr;
++        }
++
++        const libraw_thumbnail_list_t& list = decoder.imgdata.thumbs_list;
++        int best = -1;
++        size_t best_side = 0;
++        for (int i = 0; i < list.thumbcount; ++i) {
++            const auto& it = list.thumblist[i];
++            const size_t side = std::max(it.twidth, it.theight);
++            if (side > best_side) {
++                best = i;
++                best_side = side;
++            }
++        }
++        const size_t raw_side = std::max(decoder.imgdata.sizes.width,
++                                         decoder.imgdata.sizes.height);
++        if (best < 0 || best_side * 2 < raw_side ||
++            decoder.unpack_thumb_ex(best) != LIBRAW_SUCCESS) {
++            return nullptr;
++        }
++
++        RawImage thumb(decoder.dcraw_make_mem_thumb(), &libraw_dcraw_clear_mem);
++        if (!thumb || thumb->type != LIBRAW_IMAGE_JPEG) {
++            return nullptr;
++        }
++
++        const Data thumb_data { .data = thumb->data, .size = thumb->data_size };
++        ImagePtr image = FormatFactory::self().decode(thumb_data);
++        if (!image) {
++            return nullptr;
++        }
++
++        if (FormatFactory::self().fix_orientation &&
++            !image->meta.contains("Exif.Image.Orientation")) {
++            const int flip = decoder.imgdata.sizes.flip;
++            const int exif = flip == 5 ? 8 : flip;
++            for (auto& frame : image->frames) {
++                ImageFormat::fix_orientation(frame.pm, exif);
++            }
++        }
++        image->format = "DNG preview";
++
++        return image;
++    }
++
+     using RawImage = std::unique_ptr<libraw_processed_image_t,
+                                      decltype(&libraw_dcraw_clear_mem)>;
+ 
+ private:
+     bool camera_wb = true; ///< Fix colors using white balance from camera
++    std::atomic<bool> preview_mode = false;
+ };
+ 
+ // register format in factory
+diff --git a/src/viewer.cpp b/src/viewer.cpp
+index b4fc781..1c98e44 100644
+--- a/src/viewer.cpp
++++ b/src/viewer.cpp
+@@ -114,6 +114,13 @@ bool Viewer::reload()
+     bool reloaded = false;
+     const ImageEntryPtr entry = image ? image->entry : nullptr;
+ 
++    preloader_stop();
++    {
++        const std::scoped_lock lock(image_pool.mutex);
++        image_pool.history.trim(0);
++        image_pool.preload.trim(0);
++    }
++
+     if (entry && !entry->removed) {
+         reloaded = set_current(entry);
+     }
