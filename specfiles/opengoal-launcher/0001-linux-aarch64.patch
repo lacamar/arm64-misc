@@ -1,8 +1,8 @@
 diff --git a/src-tauri/src/commands/binaries.rs b/src-tauri/src/commands/binaries.rs
-index 39f0230..0e9f461 100644
+index 3b4f32e..ed6aee6 100644
 --- a/src-tauri/src/commands/binaries.rs
 +++ b/src-tauri/src/commands/binaries.rs
-@@ -558,6 +558,8 @@ pub async fn launch_game(
+@@ -594,6 +594,8 @@ pub async fn launch_game(
      .stderr(log_file_err)
      .current_dir(exec_info.executable_dir);
  
@@ -12,7 +12,7 @@ index 39f0230..0e9f461 100644
    {
      const CREATE_NO_WINDOW: u32 = 0x08000000;
 diff --git a/src-tauri/src/commands/config.rs b/src-tauri/src/commands/config.rs
-index fd82ec2..0255280 100644
+index 4addd72..2eaf3e7 100644
 --- a/src-tauri/src/commands/config.rs
 +++ b/src-tauri/src/commands/config.rs
 @@ -75,6 +75,9 @@ pub async fn set_install_directory(
@@ -26,10 +26,10 @@ index fd82ec2..0255280 100644
  }
  
 diff --git a/src-tauri/src/config.rs b/src-tauri/src/config.rs
-index 5a87121..7c453d4 100644
+index 3fb8d22..0204b66 100644
 --- a/src-tauri/src/config.rs
 +++ b/src-tauri/src/config.rs
-@@ -597,6 +597,35 @@ impl LauncherConfig {
+@@ -607,6 +607,35 @@ impl LauncherConfig {
        .is_some_and(|config| config.has_installed_mod(source, mod_name))
    }
  
@@ -66,10 +66,10 @@ index 5a87121..7c453d4 100644
      let install_dir = self.install_dir()?;
      let version = self.active_version()?;
 diff --git a/src-tauri/src/main.rs b/src-tauri/src/main.rs
-index da7db9e..46f608d 100644
+index 09a52d4..f21bb8a 100644
 --- a/src-tauri/src/main.rs
 +++ b/src-tauri/src/main.rs
-@@ -73,8 +73,18 @@ static TAURI_APP: OnceCell<tauri::AppHandle> = OnceCell::const_new();
+@@ -61,8 +61,18 @@ static TAURI_APP: OnceLock<tauri::AppHandle> = OnceLock::new();
  fn main() {
    #[cfg(target_os = "linux")]
    unsafe {
@@ -86,10 +86,10 @@ index da7db9e..46f608d 100644
 +    {
 +      std::env::set_var("SDL_VIDEO_DRIVER", "wayland");
 +    }
+     // prevent a blank WebView on certain Linux graphics configurations.
+     std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
    }
-   // In the event that some catastrophic happens, atleast log it out
-   // the panic_hook will log to a file on the desktop
-@@ -132,13 +142,17 @@ fn main() {
+@@ -122,13 +132,17 @@ fn main() {
        //
        // This allows us to avoid hacky globals, and pass around information (in this case, the config)
        // to the relevant places
@@ -109,10 +109,10 @@ index da7db9e..46f608d 100644
          if let Err(err) = config.ensure_active_binaries_exist() {
            warn!("Failed to ensure active binaries exist: {err}");
 diff --git a/src/components/header/Header.svelte b/src/components/header/Header.svelte
-index e37b985..73546f4 100644
+index ece0d07..93e3b4a 100644
 --- a/src/components/header/Header.svelte
 +++ b/src/components/header/Header.svelte
-@@ -69,6 +69,7 @@
+@@ -61,6 +61,7 @@
      const latestVersion = latestToolingVersion?.version;
  
      if (!latestVersion) return;
@@ -121,7 +121,7 @@ index e37b985..73546f4 100644
  
      // Check that we havn't already downloaded it
 diff --git a/src/lib/utils/github.ts b/src/lib/utils/github.ts
-index 7a734f6..e57234d 100644
+index 33837b9..9a49fdd 100644
 --- a/src/lib/utils/github.ts
 +++ b/src/lib/utils/github.ts
 @@ -31,6 +31,8 @@ function getDownloadLinkForCurrentPlatform(githubRelease: GitHubRelease) {
@@ -134,10 +134,10 @@ index 7a734f6..e57234d 100644
      matchingAsset = githubRelease.assets.find(
        (asset) =>
 diff --git a/src/routes/settings/Versions.svelte b/src/routes/settings/Versions.svelte
-index 0ffd254..ce90d58 100644
+index 6aa24b6..54b0be1 100644
 --- a/src/routes/settings/Versions.svelte
 +++ b/src/routes/settings/Versions.svelte
-@@ -82,7 +82,9 @@
+@@ -81,7 +81,9 @@
      }
  
      // filter incompatible releases

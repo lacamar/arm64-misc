@@ -1,6 +1,6 @@
-%global tag 2.11.2
-%global bumpver 4
-%global commit c48106de9cf0b2eb59b33fbb4b39c7805cfdd536
+%global tag 2.12.1
+%global bumpver 1
+%global commit 966f42561324f25e0513677ab8e5b2c9fe52c674
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 %global debug_package %{nil}
@@ -10,7 +10,7 @@
 
 Name:           opengoal-launcher
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        3%{?dist}
+Release:        1%{?dist}
 Summary:        Launcher for OpenGOAL (Jak and Daxter trilogy PC port)
 License:        ISC
 URL:            https://github.com/open-goal/launcher
@@ -109,6 +109,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 %{_datadir}/icons/hicolor/*/apps/*.png
 
 %changelog
+* Wed Dec 16 2026 Lachlan Marie <lchlnm@pm.me> - 2.12.1^1.git.966f425-1
+- Update to 2.12.1
+- Rebase aarch64 patch
+
 * Thu Dec 03 2026 Lachlan Marie <lchlnm@pm.me> - 2.11.2^4.git.c48106d-3
 - Update to commit c48106de9cf0b2eb59b33fbb4b39c7805cfdd536
 
