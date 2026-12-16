@@ -1,5 +1,5 @@
 diff --git a/niri-config/src/lib.rs b/niri-config/src/lib.rs
-index a066bba..01f700e 100644
+index ac4a577..b6463d6 100644
 --- a/niri-config/src/lib.rs
 +++ b/niri-config/src/lib.rs
 @@ -1705,6 +1705,8 @@ mod tests {
@@ -69,7 +69,7 @@ index 93f44a6..e492fcd 100644
      fn from_iter<T: IntoIterator<Item = Output>>(iter: T) -> Self {
          Self(Vec::from_iter(iter))
 diff --git a/src/backend/tty.rs b/src/backend/tty.rs
-index e768d9b..6aa3b5b 100644
+index fd43a81..156702c 100644
 --- a/src/backend/tty.rs
 +++ b/src/backend/tty.rs
 @@ -20,16 +20,21 @@ use niri_ipc::{HSyncPolarity, VSyncPolarity};
@@ -203,7 +203,7 @@ index e768d9b..6aa3b5b 100644
              vblank_frame: None,
              vblank_frame_name,
              time_since_presentation_plot_name,
-@@ -1966,6 +2008,11 @@ impl Tty {
+@@ -1930,6 +1972,11 @@ impl Tty {
              target: RenderTarget::Output,
              xray: None,
          };
@@ -215,7 +215,7 @@ index e768d9b..6aa3b5b 100644
          let mut elements = niri.render_to_vec(ctx, output, true);
  
          // Visualize the damage, if enabled.
-@@ -2007,32 +2054,46 @@ impl Tty {
+@@ -1971,32 +2018,46 @@ impl Tty {
          };
  
          // Hand them over to the DRM.
@@ -284,7 +284,7 @@ index e768d9b..6aa3b5b 100644
                      let data = (presentation_feedbacks, target_presentation_time);
  
                      match drm_compositor.queue_frame(data) {
-@@ -2070,6 +2131,14 @@ impl Tty {
+@@ -2045,6 +2106,14 @@ impl Tty {
              Err(err) => {
                  // Can fail if we switched to a different TTY.
                  warn!("error rendering frame: {err}");
@@ -299,7 +299,7 @@ index e768d9b..6aa3b5b 100644
              }
          }
  
-@@ -2521,7 +2590,14 @@ impl Tty {
+@@ -2494,7 +2563,14 @@ impl Tty {
  
                  if let Ok(mut props) = ConnectorProperties::try_new(&device.drm, surface.connector)
                  {
@@ -315,7 +315,7 @@ index e768d9b..6aa3b5b 100644
                  } else {
                      warn!("failed to get connector properties");
                  }
-@@ -3470,6 +3546,7 @@ impl<'a> ConnectorProperties<'a> {
+@@ -3397,6 +3473,7 @@ impl<'a> ConnectorProperties<'a> {
              properties,
              has_change: false,
              requests: AtomicModeReq::new(),
@@ -323,7 +323,7 @@ index e768d9b..6aa3b5b 100644
          })
      }
  
-@@ -3559,38 +3636,143 @@ impl<'a> ConnectorProperties<'a> {
+@@ -3486,38 +3563,143 @@ impl<'a> ConnectorProperties<'a> {
          Ok(max_bpc)
      }
  
@@ -477,7 +477,7 @@ index e768d9b..6aa3b5b 100644
  
  fn is_vrr_capable(device: &DrmDevice, connector: connector::Handle) -> Option<bool> {
 diff --git a/src/handlers/mod.rs b/src/handlers/mod.rs
-index b20d632..b4bc4df 100644
+index c508cb2..7a003ad 100644
 --- a/src/handlers/mod.rs
 +++ b/src/handlers/mod.rs
 @@ -79,6 +79,7 @@ use crate::input::click_grab::ClickGrab;
@@ -496,7 +496,7 @@ index b20d632..b4bc4df 100644
  use crate::utils::{
      get_surface_size, get_surface_toplevel_coords, output_size, send_scale_transform,
  };
-@@ -806,6 +808,30 @@ impl DrmLeaseHandler for State {
+@@ -815,6 +817,30 @@ impl DrmLeaseHandler for State {
      }
  }
  
@@ -549,7 +549,7 @@ index 176b001..125e799 100644
          Shadow = ShadowRenderElement,
          BackgroundEffect = BackgroundEffectElement,
 diff --git a/src/layout/mod.rs b/src/layout/mod.rs
-index f79a623..286eba6 100644
+index 3f2c937..738cb75 100644
 --- a/src/layout/mod.rs
 +++ b/src/layout/mod.rs
 @@ -36,6 +36,7 @@ use std::mem;
@@ -578,7 +578,7 @@ index f79a623..286eba6 100644
          BackgroundEffect = BackgroundEffectElement,
      }
 diff --git a/src/niri.rs b/src/niri.rs
-index db05b2d..c67361e 100644
+index 530364f..3f3db42 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
 @@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
@@ -597,7 +597,7 @@ index db05b2d..c67361e 100644
  use smithay::backend::renderer::element::utils::{
      select_dmabuf_feedback, CropRenderElement, Relocate, RelocateRenderElement,
      RescaleRenderElement,
-@@ -170,6 +170,7 @@ use crate::layout::{
+@@ -171,6 +171,7 @@ use crate::layout::{
      HitType, Layout, LayoutElement as _, LayoutElementRenderElement, MonitorRenderElement,
  };
  use crate::niri_render_elements;
@@ -605,7 +605,7 @@ index db05b2d..c67361e 100644
  use crate::protocols::ext_workspace::{self, ExtWorkspaceManagerState};
  use crate::protocols::foreign_toplevel::{self, ForeignToplevelManagerState};
  use crate::protocols::gamma_control::GammaControlManagerState;
-@@ -361,6 +362,7 @@ pub struct Niri {
+@@ -367,6 +368,7 @@ pub struct Niri {
      pub presentation_state: PresentationState,
      pub security_context_state: SecurityContextState,
      pub gamma_control_manager_state: GammaControlManagerState,
@@ -613,7 +613,7 @@ index db05b2d..c67361e 100644
      pub activation_state: XdgActivationState,
      pub mutter_x11_interop_state: MutterX11InteropManagerState,
      pub session_management_state: SessionManagementState,
-@@ -948,6 +950,7 @@ impl State {
+@@ -874,6 +876,7 @@ impl State {
  
          {
              let _span = tracy_client::span!("flush_clients");
@@ -621,7 +621,7 @@ index db05b2d..c67361e 100644
              self.niri.display_handle.flush_clients().unwrap();
          }
  
-@@ -1011,6 +1014,7 @@ impl State {
+@@ -937,6 +940,7 @@ impl State {
          self.ipc_refresh_casts();
  
          self.niri.refresh_window_rules();
@@ -629,7 +629,7 @@ index db05b2d..c67361e 100644
          self.refresh_ipc_outputs();
          self.ipc_refresh_layout();
          self.ipc_refresh_keyboard_layout_index();
-@@ -2062,6 +2066,7 @@ impl State {
+@@ -2006,6 +2010,7 @@ impl State {
  
          if output_config_changed {
              self.reload_output_config();
@@ -637,7 +637,7 @@ index db05b2d..c67361e 100644
          }
  
          if window_rules_changed {
-@@ -2835,6 +2840,8 @@ impl Niri {
+@@ -2793,6 +2798,8 @@ impl Niri {
              GammaControlManagerState::new::<State, _>(&display_handle, move |client| {
                  is_tty && !client.get_data::<ClientState>().unwrap().restricted
              });
@@ -646,7 +646,7 @@ index db05b2d..c67361e 100644
          let activation_state = XdgActivationState::new::<State>(&display_handle);
          event_loop
              .insert_source(
-@@ -3078,6 +3085,7 @@ impl Niri {
+@@ -3062,6 +3069,7 @@ impl Niri {
              presentation_state,
              security_context_state,
              gamma_control_manager_state,
@@ -654,7 +654,7 @@ index db05b2d..c67361e 100644
              activation_state,
              mutter_x11_interop_state,
              session_management_state,
-@@ -3341,6 +3349,12 @@ impl Niri {
+@@ -3323,6 +3331,12 @@ impl Niri {
          }
      }
  
@@ -667,7 +667,7 @@ index db05b2d..c67361e 100644
      pub fn add_output(&mut self, output: Output, refresh_interval: Option<Duration>, vrr: bool) {
          let global = output.create_global::<State>(&self.display_handle);
  
-@@ -7823,7 +7837,7 @@ fn scale_relocate_crop<E: Element>(
+@@ -8190,7 +8204,7 @@ fn scale_relocate_crop<E: Element>(
  
  niri_render_elements! {
      PointerRenderElements<R> => {
@@ -676,7 +676,7 @@ index db05b2d..c67361e 100644
          NamedPointer = MemoryRenderBufferRenderElement<R>,
      }
  }
-@@ -7854,7 +7868,7 @@ niri_render_elements! {
+@@ -8221,7 +8235,7 @@ niri_render_elements! {
              SolidColorRenderElement
          >>>,
          Pointer = PointerRenderElements<R>,
@@ -2335,20 +2335,20 @@ index 629a65c..946ee3a 100644
                          Err(err) => {
                              warn!("failed to import surface: {}", err);
 diff --git a/src/window/mapped.rs b/src/window/mapped.rs
-index c0ffdb9..6c6b69b 100644
+index 41ec5a0..08dc567 100644
 --- a/src/window/mapped.rs
 +++ b/src/window/mapped.rs
-@@ -1,8 +1,8 @@
- use std::cell::{Cell, Ref, RefCell};
- use std::time::Duration;
+@@ -3,8 +3,8 @@ use std::time::Duration;
  
+ use calloop::timer::Timer;
+ use calloop::{LoopHandle, RegistrationToken};
 +use crate::render_helpers::surface::SurfaceRenderElement;
  use niri_config::{Color, Config, CornerRadius, GradientInterpolation, WindowRule};
 -use smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement;
  use smithay::backend::renderer::element::Kind;
  use smithay::backend::renderer::gles::GlesRenderer;
  use smithay::desktop::space::SpaceElement as _;
-@@ -677,7 +677,7 @@ impl LayoutElement for Mapped {
+@@ -770,7 +770,7 @@ impl LayoutElement for Mapped {
          } else {
              let buf_pos = location - self.window.geometry().loc.to_f64();
              let surface = self.toplevel().wl_surface();

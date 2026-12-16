@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index c625f59..e3b5266 100644
+index acb0db2..7dca1dc 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -210,6 +210,15 @@ version = "1.0.1"
@@ -18,7 +18,7 @@ index c625f59..e3b5266 100644
  [[package]]
  name = "async-broadcast"
  version = "0.7.2"
-@@ -3083,6 +3092,12 @@ version = "1.0.1"
+@@ -3084,6 +3093,12 @@ version = "1.0.1"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "e1cf6437eb19a8f4a6cc0f7dca544973b0b78843adbfeb3683d1a94a0024a294"
  
@@ -31,7 +31,7 @@ index c625f59..e3b5266 100644
  [[package]]
  name = "sd-notify"
  version = "0.5.0"
-@@ -3261,6 +3276,7 @@ version = "0.7.0"
+@@ -3263,6 +3278,7 @@ source = "git+https://github.com/Smithay/smithay.git?rev=2bfaac35071c939d093102c
  dependencies = [
   "aliasable",
   "appendlist",
@@ -39,7 +39,7 @@ index c625f59..e3b5266 100644
   "bitflags",
   "calloop",
   "cc",
-@@ -3286,6 +3302,7 @@ dependencies = [
+@@ -3288,6 +3304,7 @@ dependencies = [
   "rand 0.10.2",
   "reis",
   "rustix 1.1.4",
@@ -48,10 +48,10 @@ index c625f59..e3b5266 100644
   "smallvec",
   "tempfile",
 diff --git a/Cargo.toml b/Cargo.toml
-index 90c21d3..8a9f522 100644
+index 5a4c37d..7b29edf 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -119,6 +119,7 @@ features = [
+@@ -120,6 +120,7 @@ features = [
      "desktop",
      "renderer_gl",
      "renderer_pixman",
@@ -100,10 +100,10 @@ index d63e5cc..81806b0 100644
 +    Vulkan,
 +}
 diff --git a/niri-config/src/lib.rs b/niri-config/src/lib.rs
-index 6d4e987..12bc8d7 100644
+index b6463d6..e9906ea 100644
 --- a/niri-config/src/lib.rs
 +++ b/niri-config/src/lib.rs
-@@ -2919,6 +2919,7 @@ mod tests {
+@@ -2924,6 +2924,7 @@ mod tests {
                  render_drm_device: Some(
                      "/dev/dri/renderD129",
                  ),
@@ -4639,7 +4639,7 @@ index dbc3722..1baa972 100644
          tile_size: Size<f64, Logical>,
          tile_pos: Point<f64, Logical>,
 diff --git a/src/layout/mod.rs b/src/layout/mod.rs
-index 9c982cc..24c6587 100644
+index 738cb75..7b19d73 100644
 --- a/src/layout/mod.rs
 +++ b/src/layout/mod.rs
 @@ -45,7 +45,7 @@ use niri_config::{
@@ -4669,7 +4669,7 @@ index 9c982cc..24c6587 100644
          _geometry: Rectangle<f64, Logical>,
          _scale: f64,
          _clip_to_geometry: bool,
-@@ -5065,7 +5065,7 @@ impl<W: LayoutElement> Layout<W> {
+@@ -5072,7 +5072,7 @@ impl<W: LayoutElement> Layout<W> {
  
      pub fn store_unmap_snapshot(
          &mut self,
@@ -4678,7 +4678,7 @@ index 9c982cc..24c6587 100644
          xray: Option<&mut Xray>,
          xray_has_blocked_out_layers: bool,
          window: &W::Id,
-@@ -5160,7 +5160,7 @@ impl<W: LayoutElement> Layout<W> {
+@@ -5167,7 +5167,7 @@ impl<W: LayoutElement> Layout<W> {
  
      pub fn start_close_animation_for_window(
          &mut self,
@@ -4824,7 +4824,7 @@ index dcd2fc9..fbfbe50 100644
          tile_size: Size<f64, Logical>,
          tile_pos: Point<f64, Logical>,
 diff --git a/src/niri.rs b/src/niri.rs
-index 2e5f8f7..b5f186a 100644
+index c71ee2e..141ef78 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
 @@ -35,7 +35,7 @@ use smithay::backend::renderer::element::{
@@ -4836,7 +4836,7 @@ index 2e5f8f7..b5f186a 100644
  use smithay::backend::renderer::Color32F;
  use smithay::desktop::utils::{
      bbox_from_surface_tree, output_update, send_dmabuf_feedback_surface_tree,
-@@ -5144,7 +5144,7 @@ impl Niri {
+@@ -5190,7 +5190,7 @@ impl Niri {
          push(backdrop);
      }
  
@@ -4845,7 +4845,7 @@ index 2e5f8f7..b5f186a 100644
          let _span = tracy_client::span!("Niri::fill_xray_elements");
  
          // Make sure the xrayed elements themselves cannot use xray by mistake.
-@@ -6318,7 +6318,7 @@ impl Niri {
+@@ -6391,7 +6391,7 @@ impl Niri {
  
      pub fn render_for_screencopy_with_damage(
          &mut self,
@@ -4854,7 +4854,7 @@ index 2e5f8f7..b5f186a 100644
          output: &Output,
      ) {
          let _span = tracy_client::span!("Niri::render_for_screencopy_with_damage");
-@@ -6390,7 +6390,7 @@ impl Niri {
+@@ -6463,7 +6463,7 @@ impl Niri {
  
      pub fn render_for_screencopy_without_damage(
          &mut self,
@@ -4863,7 +4863,7 @@ index 2e5f8f7..b5f186a 100644
          manager: &ZwlrScreencopyManagerV1,
          screencopy: Screencopy,
      ) -> anyhow::Result<()> {
-@@ -6441,12 +6441,12 @@ impl Niri {
+@@ -6514,12 +6514,12 @@ impl Niri {
      /// Returns `true` if it succeeded and `false` otherwise.
      fn capture_image_copy_frame(
          &self,
@@ -4878,7 +4878,7 @@ index 2e5f8f7..b5f186a 100644
          states: RenderElementStates,
          target_presentation_time: Duration,
      ) -> bool {
-@@ -6481,7 +6481,7 @@ impl Niri {
+@@ -6554,7 +6554,7 @@ impl Niri {
  
      pub fn render_for_image_copy_capture(
          &mut self,
@@ -4887,7 +4887,7 @@ index 2e5f8f7..b5f186a 100644
          output: &Output,
          target_presentation_time: Duration,
      ) {
-@@ -6573,7 +6573,7 @@ impl Niri {
+@@ -6646,7 +6646,7 @@ impl Niri {
  
      pub fn render_windows_for_image_copy_capture(
          &mut self,
@@ -4896,7 +4896,7 @@ index 2e5f8f7..b5f186a 100644
          output: &Output,
          target_presentation_time: Duration,
      ) {
-@@ -6672,7 +6672,7 @@ impl Niri {
+@@ -6745,7 +6745,7 @@ impl Niri {
  
      pub fn render_for_image_copy_cursor_capture(
          &mut self,
@@ -4905,7 +4905,7 @@ index 2e5f8f7..b5f186a 100644
          output: &Output,
          target_presentation_time: Duration,
      ) {
-@@ -6773,10 +6773,10 @@ impl Niri {
+@@ -6846,10 +6846,10 @@ impl Niri {
  
      pub fn render_cursor_for_capture(
          &self,
@@ -4918,7 +4918,7 @@ index 2e5f8f7..b5f186a 100644
          CursorCaptureGeometry,
      ) {
          let output_scale = output.current_scale();
-@@ -6982,7 +6982,7 @@ impl Niri {
+@@ -7064,7 +7064,7 @@ impl Niri {
  
      pub fn capture_screenshots<'a>(
          &'a self,
@@ -4927,7 +4927,7 @@ index 2e5f8f7..b5f186a 100644
      ) -> impl Iterator<Item = (Output, [OutputScreenshot; 3])> + 'a {
          self.global_space.outputs().cloned().filter_map(|output| {
              let size = output.current_mode().unwrap().size;
-@@ -7063,7 +7063,7 @@ impl Niri {
+@@ -7145,7 +7145,7 @@ impl Niri {
  
      pub fn screenshot(
          &mut self,
@@ -4936,7 +4936,7 @@ index 2e5f8f7..b5f186a 100644
          output: &Output,
          write_to_disk: bool,
          include_pointer: bool,
-@@ -7100,7 +7100,7 @@ impl Niri {
+@@ -7182,7 +7182,7 @@ impl Niri {
  
      pub fn screenshot_window(
          &self,
@@ -4945,7 +4945,7 @@ index 2e5f8f7..b5f186a 100644
          output: &Output,
          mapped: &Mapped,
          write_to_disk: bool,
-@@ -7123,7 +7123,7 @@ impl Niri {
+@@ -7205,7 +7205,7 @@ impl Niri {
                  mapped.rules().opacity.unwrap_or(1.).clamp(0., 1.)
              };
  
@@ -4954,7 +4954,7 @@ index 2e5f8f7..b5f186a 100644
  
          // Add pointer if requested and it's over this window.
          if show_pointer {
-@@ -7282,7 +7282,7 @@ impl Niri {
+@@ -7364,7 +7364,7 @@ impl Niri {
      #[cfg(feature = "dbus")]
      pub fn screenshot_all_outputs(
          &mut self,
@@ -4963,7 +4963,7 @@ index 2e5f8f7..b5f186a 100644
          include_pointer: bool,
          on_done: impl FnOnce(PathBuf) + Send + 'static,
      ) -> anyhow::Result<()> {
-@@ -7860,7 +7860,7 @@ impl Niri {
+@@ -7943,7 +7943,7 @@ impl Niri {
          }
      }
  
@@ -7527,7 +7527,7 @@ index 221ae05..4d81a43 100644
              return;
          };
 diff --git a/src/ui/hotkey_overlay.rs b/src/ui/hotkey_overlay.rs
-index 03a0d4a..5664ea2 100644
+index 4a14e3b..61eea7a 100644
 --- a/src/ui/hotkey_overlay.rs
 +++ b/src/ui/hotkey_overlay.rs
 @@ -9,7 +9,7 @@ use niri_config::{Action, Bind, Config, Key, ModKey, Modifiers, Trigger};
@@ -7557,7 +7557,7 @@ index 03a0d4a..5664ea2 100644
              render(renderer, &self.config.borrow(), self.mod_key, scale)
                  .unwrap_or_else(|_| RenderedOverlay { buffer: None })
          });
-@@ -344,7 +344,7 @@ fn collect_actions(config: &Config) -> Vec<&Action> {
+@@ -362,7 +362,7 @@ fn collect_actions(config: &Config) -> Vec<&Action> {
  }
  
  fn render(
@@ -7746,19 +7746,19 @@ index da0d992..c68040d 100644
  
      let padding: i32 = to_physical_precise_round(scale, PADDING);
 diff --git a/src/window/mapped.rs b/src/window/mapped.rs
-index d97c8a1..67ef7b3 100644
+index 08dc567..907481e 100644
 --- a/src/window/mapped.rs
 +++ b/src/window/mapped.rs
-@@ -4,7 +4,7 @@ use std::time::Duration;
+@@ -6,7 +6,7 @@ use calloop::{LoopHandle, RegistrationToken};
  use crate::render_helpers::surface::SurfaceRenderElement;
  use niri_config::{Color, Config, CornerRadius, GradientInterpolation, WindowRule};
  use smithay::backend::renderer::element::Kind;
 -use smithay::backend::renderer::gles::GlesRenderer;
 +use smithay::backend::renderer::base::BaseRenderer;
  use smithay::desktop::space::SpaceElement as _;
+ use smithay::desktop::utils::surface_primary_scanout_output;
  use smithay::desktop::{PopupKind, PopupManager, Window};
- use smithay::output::{self, Output};
-@@ -414,7 +414,7 @@ impl Mapped {
+@@ -435,7 +435,7 @@ impl Mapped {
      }
  
      /// Renders a snapshot of the window without popups.
@@ -7767,7 +7767,7 @@ index d97c8a1..67ef7b3 100644
          let _span = tracy_client::span!("Mapped::render_snapshot");
  
          let size = self.size().to_f64();
-@@ -460,7 +460,7 @@ impl Mapped {
+@@ -481,7 +481,7 @@ impl Mapped {
          should_animate
      }
  
@@ -7776,7 +7776,7 @@ index d97c8a1..67ef7b3 100644
          self.animation_snapshot = Some(self.render_snapshot(renderer));
      }
  
-@@ -750,7 +750,7 @@ impl LayoutElement for Mapped {
+@@ -853,7 +853,7 @@ impl LayoutElement for Mapped {
  
      fn render_background_effect(
          &self,

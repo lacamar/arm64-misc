@@ -26,13 +26,13 @@
 
 %global bumpver 38
 %global tag 26.04
-%global commit 7aa0d0ea570a4d71cc709586a0a709ea9ca97a3a
+%global commit 87b894424e1e190517690de099542679a0eddb97
 %global shortcommit %{sub %{commit} 1 8}
 %global smithay_commit 18f064c34da9d5d4aa32f0ba44408e5934f2475c
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        10%{?dist}
+Release:        1%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -201,6 +201,11 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Wed Dec 16 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.87b89442-1
+- Update to commit 87b894424e1e190517690de099542679a0eddb97
+- Rebase color-management, vulkan, move-column-by-id patches
+- Adapt patch tests to skip-animation workspace actions
+
 * Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.7aa0d0ea-10
 - Send EDR factor only while HDR content is visible
 

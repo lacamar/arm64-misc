@@ -720,10 +720,10 @@ index a2da4ce5..4b1dfce8 100644
 +    assert_eq!(layout.focus().unwrap().id(), &2);
 +    assert!(layout.active_workspace().unwrap().is_floating(&2));
 +
-+    layout.switch_workspace_down();
++    layout.switch_workspace_down(true);
 +    layout.refresh(true);
 +    assert!(layout.active_workspace().unwrap().is_floating(&2));
-+    layout.switch_workspace_up();
++    layout.switch_workspace_up(true);
 +    layout.refresh(true);
 +    assert!(layout.active_workspace().unwrap().is_floating(&2));
 +    assert_eq!(layout.focus().unwrap().id(), &1);
@@ -788,7 +788,7 @@ index a2da4ce5..4b1dfce8 100644
 +
 +    layout.toggle_scratchpad(None);
 +    assert!(layout.has_window(&2));
-+    layout.switch_workspace_down();
++    layout.switch_workspace_down(true);
 +    layout.refresh(true);
 +    assert!(!layout.has_window(&2));
 +    assert!(layout.is_in_scratchpad(&2));

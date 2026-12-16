@@ -357,7 +357,7 @@ index af08b15..b13c879 100644
      assert!(layout.is_in_scratchpad(&2));
 +
 +    // showing one on another workspace hides the first
-+    layout.switch_workspace_down();
++    layout.switch_workspace_down(true);
 +    layout.refresh(true);
 +    layout.toggle_scratchpad(Some(&2));
 +    assert!(layout.has_window(&2));

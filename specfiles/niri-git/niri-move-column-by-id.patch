@@ -1,5 +1,5 @@
 diff --git a/niri-config/src/binds.rs b/niri-config/src/binds.rs
-index f8b27a5..e0284b3 100644
+index 958e57c..ee1d78f 100644
 --- a/niri-config/src/binds.rs
 +++ b/niri-config/src/binds.rs
 @@ -355,6 +355,8 @@ pub enum Action {
@@ -11,7 +11,7 @@ index f8b27a5..e0284b3 100644
      MoveWindowDown(#[knuffel(property(name = "focus"), default = true)] bool),
      MoveWindowUp(#[knuffel(property(name = "focus"), default = true)] bool),
      MoveWindowDownOrToWorkspaceDown,
-@@ -701,9 +703,16 @@ impl From<niri_ipc::Action> for Action {
+@@ -706,9 +708,16 @@ impl From<niri_ipc::Action> for Action {
              niri_ipc::Action::MoveColumnRight { focus } => Self::MoveColumnRight(focus),
              niri_ipc::Action::MoveColumnToFirst { focus } => Self::MoveColumnToFirst(focus),
              niri_ipc::Action::MoveColumnToLast { focus } => Self::MoveColumnToLast(focus),
@@ -32,7 +32,7 @@ index f8b27a5..e0284b3 100644
                  Self::MoveColumnLeftOrToMonitorLeft
              }
 diff --git a/niri-ipc/src/lib.rs b/niri-ipc/src/lib.rs
-index 253d725..b7188da 100644
+index db708f5..1629fcb 100644
 --- a/niri-ipc/src/lib.rs
 +++ b/niri-ipc/src/lib.rs
 @@ -87,6 +87,8 @@ pub enum Request {
@@ -69,10 +69,10 @@ index 253d725..b7188da 100644
      /// Move the focused window down in a column.
      MoveWindowDown {
 diff --git a/src/cli.rs b/src/cli.rs
-index df69aa1..a98b918 100644
+index ad0172c..2bca4a2 100644
 --- a/src/cli.rs
 +++ b/src/cli.rs
-@@ -84,6 +84,10 @@ pub enum Msg {
+@@ -83,6 +83,10 @@ pub enum Msg {
      PickColor,
      /// Perform an action.
      Action {
@@ -84,10 +84,10 @@ index df69aa1..a98b918 100644
          action: Action,
      },
 diff --git a/src/input/mod.rs b/src/input/mod.rs
-index a950c5b..5cd4865 100644
+index 90089ca..211e7ae 100644
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
-@@ -918,6 +918,14 @@ impl State {
+@@ -954,6 +954,14 @@ impl State {
          }
      }
  
@@ -102,7 +102,7 @@ index a950c5b..5cd4865 100644
      pub fn do_action(&mut self, action: Action, allow_when_locked: bool, time: InputTime) {
          if self.niri.is_locked() && !(allow_when_locked || allowed_when_locked(&action)) {
              return;
-@@ -1816,11 +1824,20 @@ impl State {
+@@ -1852,11 +1860,20 @@ impl State {
                  self.niri.queue_redraw_all();
              }
              Action::MoveColumnToIndex(idx, focus) => {
@@ -121,8 +121,8 @@ index a950c5b..5cd4865 100644
 +                    self.niri.queue_redraw_all();
 +                }
 +            }
-             Action::FocusWorkspaceDown => {
-                 self.niri.layout.switch_workspace_down();
+             Action::FocusWorkspaceDown(skip_animation) => {
+                 self.niri.layout.switch_workspace_down(!skip_animation);
                  self.maybe_warp_cursor_to_focus();
 diff --git a/src/ipc/client.rs b/src/ipc/client.rs
 index 972177b..32fe2df 100644
@@ -187,10 +187,10 @@ index 630089e..583b372 100644
              });
  
 diff --git a/src/layout/mod.rs b/src/layout/mod.rs
-index 7837dda..e116373 100644
+index 7b19d73..b8e52df 100644
 --- a/src/layout/mod.rs
 +++ b/src/layout/mod.rs
-@@ -2042,11 +2042,16 @@ impl<W: LayoutElement> Layout<W> {
+@@ -1995,11 +1995,16 @@ impl<W: LayoutElement> Layout<W> {
          true
      }
  
@@ -211,7 +211,7 @@ index 7837dda..e116373 100644
  
      pub fn move_down(&mut self, focus: bool) {
 diff --git a/src/layout/scrolling.rs b/src/layout/scrolling.rs
-index 47154c4..7718d5e 100644
+index 6aed3d8..16b4486 100644
 --- a/src/layout/scrolling.rs
 +++ b/src/layout/scrolling.rs
 @@ -1699,31 +1699,51 @@ impl<W: LayoutElement> ScrollingSpace<W> {
@@ -315,7 +315,7 @@ index 47154c4..7718d5e 100644
          } else {
              // Make sure the newly active window stays in view.
 diff --git a/src/layout/tests.rs b/src/layout/tests.rs
-index 9b04bf5..5e1eeee 100644
+index 832789b..0f70fd1 100644
 --- a/src/layout/tests.rs
 +++ b/src/layout/tests.rs
 @@ -510,6 +510,8 @@ enum Op {
@@ -443,7 +443,7 @@ index 51c57f7..52617a2 100644
 +
 +    let state = f.niri_state();
 +    state.do_action(
-+        Action::FocusWorkspaceDown,
++        Action::FocusWorkspaceDown(false),
 +        false,
 +        smithay::backend::input::InputTime::now(),
 +    );
@@ -451,7 +451,7 @@ index 51c57f7..52617a2 100644
 +
 +    f.niri_complete_animations();
 +    let state = f.niri_state();
-+    state.do_action_instantly(Action::FocusWorkspaceUp, InputTime::now());
++    state.do_action_instantly(Action::FocusWorkspaceUp(false), InputTime::now());
 +    assert!(!state.niri.layout.are_animations_ongoing(None));
 +    assert!(!state.niri.clock.should_complete_instantly());
 +}
