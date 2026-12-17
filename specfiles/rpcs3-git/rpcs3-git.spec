@@ -6,7 +6,7 @@
 
 Name:       rpcs3-git
 Version:    %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:    PlayStation 3 emulator and debugger
 
 Conflicts:      rpcs3
@@ -163,6 +163,9 @@ cmake -B build -G Ninja \
 
 
 %changelog
+* Thu Dec 17 2026 Lachlan Marie <lchlnm@pm.me> - 0.0.44^5.git.33afa21-2
+- Rebuild for Qt 6.12
+
 * Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 0.0.44^5.git.33afa21-1
 - Update to commit 33afa21ffc9df88724b54fe610661dff569353ef
 
