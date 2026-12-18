@@ -1,17 +1,17 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index 3146c659..ba39650e 100644
+index 8033806..62976a5 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -187,3 +187,7 @@ assets = [
-     ["resources/niri.service", "/usr/lib/systemd/user/", "644"],
-     ["resources/niri-shutdown.target", "/usr/lib/systemd/user/", "644"],
+@@ -207,3 +207,7 @@ assets = [
+     ["resources/niri.png", "usr/share/icons/hicolor/256x256/apps/niri.png", "644"],
+     ["resources/niri.svg", "usr/share/icons/hicolor/scalable/apps/niri.svg", "644"],
  ]
 +
 +[patch."https://github.com/Smithay/smithay.git"]
 +smithay = { path = "smithay" }
 +smithay-drm-extras = { path = "smithay/smithay-drm-extras" }
 diff --git a/src/backend/tty.rs b/src/backend/tty.rs
-index 6126dc2c..a5c2f710 100644
+index d15baca..3938fc5 100644
 --- a/src/backend/tty.rs
 +++ b/src/backend/tty.rs
 @@ -73,8 +73,12 @@ use crate::utils::{get_monotonic_time, is_laptop_panel, logical_output, PanelOri
@@ -30,10 +30,10 @@ index 6126dc2c..a5c2f710 100644
  // Smithay should fall back to Xrgb/Xbgr automatically if needed.
  const SUPPORTED_COLOR_FORMATS: [Fourcc; 2] = [Fourcc::Argb8888, Fourcc::Abgr8888];
 diff --git a/src/niri.rs b/src/niri.rs
-index f4d24a2c..eb1bb406 100644
+index 7a446e9..0374ba7 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
-@@ -1174,9 +1174,7 @@ impl State {
+@@ -1196,9 +1196,7 @@ impl State {
  
          let new_active = self.niri.layout.active_output().cloned();
          if new_active != active_output {

@@ -26,9 +26,9 @@
 
 %global bumpver 38
 %global tag 26.04
-%global commit 87b894424e1e190517690de099542679a0eddb97
+%global commit 1c42182a3e4bc9718dfbd7075c3a18247b14f07c
 %global shortcommit %{sub %{commit} 1 8}
-%global smithay_commit 18f064c34da9d5d4aa32f0ba44408e5934f2475c
+%global smithay_commit c132890145517efe8a114767357afa392b7862dc
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
@@ -201,6 +201,11 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Fri Dec 18 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.1c42182a-1
+- Update to commit 1c42182a3e4bc9718dfbd7075c3a18247b14f07c
+- Update smithay to c132890145517efe8a114767357afa392b7862dc
+- Rebase local-tweaks, smithay-apple-planes patches
+
 * Wed Dec 16 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.87b89442-1
 - Update to commit 87b894424e1e190517690de099542679a0eddb97
 - Rebase color-management, vulkan, move-column-by-id patches

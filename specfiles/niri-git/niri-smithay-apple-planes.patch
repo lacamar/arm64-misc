@@ -1,8 +1,8 @@
 diff --git a/smithay/src/backend/drm/compositor/mod.rs b/smithay/src/backend/drm/compositor/mod.rs
-index 3f471cf3..d397ee91 100644
+index 4bb32bd..25ef8ea 100644
 --- a/smithay/src/backend/drm/compositor/mod.rs
 +++ b/smithay/src/backend/drm/compositor/mod.rs
-@@ -1075,6 +1075,7 @@ where
+@@ -1077,6 +1077,7 @@ where
  
      cursor_size: Size<i32, Physical>,
      cursor_state: Option<CursorState<G>>,
@@ -10,7 +10,7 @@ index 3f471cf3..d397ee91 100644
  
      element_states: IndexMap<Id, ElementState<<F as ExportFramebuffer<A::Buffer>>::Framebuffer>>,
      previous_element_states: IndexMap<Id, ElementState<<F as ExportFramebuffer<A::Buffer>>::Framebuffer>>,
-@@ -1189,6 +1190,14 @@ where
+@@ -1191,6 +1192,14 @@ where
                  .to_lowercase()
                  .contains("nvidia");
  
@@ -25,7 +25,7 @@ index 3f471cf3..d397ee91 100644
          let cursor_size = Size::from((cursor_size.w as i32, cursor_size.h as i32));
          let damage_tracker = OutputDamageTracker::from_mode_source(output_mode_source.clone());
          let supports_fencing = !surface.is_legacy()
-@@ -1257,6 +1266,7 @@ where
+@@ -1259,6 +1268,7 @@ where
                          framebuffer_exporter,
                          cursor_size,
                          cursor_state,
@@ -33,7 +33,7 @@ index 3f471cf3..d397ee91 100644
                          surface,
                          damage_tracker,
                          output_mode_source,
-@@ -1372,6 +1382,14 @@ where
+@@ -1374,6 +1384,14 @@ where
                  .to_lowercase()
                  .contains("nvidia");
  
@@ -48,7 +48,7 @@ index 3f471cf3..d397ee91 100644
          let cursor_size = Size::from((cursor_size.w as i32, cursor_size.h as i32));
          let damage_tracker = OutputDamageTracker::from_mode_source(output_mode_source.clone());
          let supports_fencing = !surface.is_legacy()
-@@ -1439,6 +1457,7 @@ where
+@@ -1441,6 +1459,7 @@ where
              framebuffer_exporter,
              cursor_size,
              cursor_state,
@@ -56,7 +56,7 @@ index 3f471cf3..d397ee91 100644
              surface,
              damage_tracker,
              output_mode_source,
-@@ -3057,7 +3076,7 @@ where
+@@ -3061,7 +3080,7 @@ where
  
          // if the element is greater than the cursor size we can not
          // use the cursor plane to scan out the element
@@ -65,7 +65,7 @@ index 3f471cf3..d397ee91 100644
              trace!("element {:?} too big for cursor plane(s), skipping", element.id(),);
              return None;
          }
-@@ -3116,7 +3135,13 @@ where
+@@ -3120,7 +3139,13 @@ where
              return None;
          };
  
@@ -80,7 +80,7 @@ index 3f471cf3..d397ee91 100644
              // size hints are in order of preference, so we can choose the first one
              // that can hold the whole element
              //
-@@ -3134,7 +3159,7 @@ where
+@@ -3138,7 +3163,7 @@ where
          // this calculates the location of the cursor plane taking the simulated transform
          // into consideration
          let cursor_plane_location = output_transform
@@ -89,7 +89,7 @@ index 3f471cf3..d397ee91 100644
              - output_transform.transform_point_in(Point::default(), &cursor_plane_size);
  
          let previous_state = self
-@@ -3264,6 +3289,7 @@ where
+@@ -3268,6 +3293,7 @@ where
              element,
              element_size,
              cursor_plane_size,
@@ -97,7 +97,7 @@ index 3f471cf3..d397ee91 100644
              output_transform,
              &mut cursor_buffer,
          ) {
-@@ -3277,6 +3303,7 @@ where
+@@ -3281,6 +3307,7 @@ where
              element,
              element_size,
              cursor_plane_size,
@@ -105,7 +105,7 @@ index 3f471cf3..d397ee91 100644
              output_transform,
              &mut cursor_buffer,
          ) {
-@@ -3348,7 +3375,7 @@ where
+@@ -3353,7 +3380,7 @@ where
                              pixman_renderer.render(&mut framebuffer, cursor_plane_size, output_transform)?;
                          frame.clear(Color32F::TRANSPARENT, &[Rectangle::from_size(cursor_plane_size)])?;
                          let src = element.src();
@@ -114,7 +114,7 @@ index 3f471cf3..d397ee91 100644
                          frame.render_texture_from_to(
                              &cursor_texture,
                              src,
-@@ -3738,6 +3765,10 @@ where
+@@ -3744,6 +3771,10 @@ where
              return Err(None);
          }
  
@@ -125,7 +125,7 @@ index 3f471cf3..d397ee91 100644
          let element_id = element.id();
  
          // Check if we have a free plane, otherwise we can exit early
-@@ -4199,6 +4230,7 @@ fn copy_element_to_cursor_bo<R, E>(
+@@ -4206,6 +4237,7 @@ fn copy_element_to_cursor_bo<R, E>(
      element: &E,
      element_size: Size<i32, Physical>,
      cursor_size: Size<i32, Physical>,
@@ -133,21 +133,19 @@ index 3f471cf3..d397ee91 100644
      output_transform: Transform,
      bo: &mut GbmBuffer,
  ) -> bool
-@@ -4226,7 +4258,27 @@ where
-     let bo_format = bo.format().code;
-     let bo_stride = bo.stride();
+@@ -4235,6 +4267,26 @@ where
+     let bo_len = bo_stride * bo.height() as usize;
  
--    let mut copy_to_bo = |src, src_stride, src_height| {
-+    let mut copy_to_bo = |src: &[u8], src_stride, src_height| {
+     let mut copy_to_bo = |src: &[u8], src_stride: usize, src_bpp: usize, src_width: i32, src_height: i32| {
 +        if pad > 0 {
-+            let row_len = element_size.w as usize * 4;
++            let row_len = element_size.w as usize * (src_bpp / 8);
 +            return bo
 +                .map_mut(0, 0, cursor_size.w as u32, cursor_size.h as u32, |mbo| {
 +                    let dst = mbo.buffer_mut();
 +                    dst.fill(0);
 +                    (0..element_size.h.min(src_height) as usize).all(|row| {
-+                        let s = row * src_stride as usize;
-+                        let d = (row + pad as usize) * bo_stride as usize + pad as usize * 4;
++                        let s = row * src_stride;
++                        let d = (row + pad as usize) * bo_stride + pad as usize * (src_bpp / 8);
 +                        match (src.get(s..s + row_len), dst.get_mut(d..d + row_len)) {
 +                            (Some(src), Some(dst)) => {
 +                                dst.copy_from_slice(src);
@@ -159,6 +157,6 @@ index 3f471cf3..d397ee91 100644
 +                })
 +                .unwrap_or(false);
 +        }
-         if src_stride == bo_stride as i32 {
+         if src_stride == bo_stride && src.len() <= bo_len {
              bo.write(src).is_ok()
          } else {
