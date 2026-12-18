@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -201,6 +201,12 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Fri Dec 18 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.1c42182a-2
+- niri-git: updated to 1c42182a and smithay c1328901
+- rebased local-tweaks and smithay-apple-planes patches
+- patched tree passes cargo check
+- lint/test pass
+
 * Fri Dec 18 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.1c42182a-1
 - Update to commit 1c42182a3e4bc9718dfbd7075c3a18247b14f07c
 - Update smithay to c132890145517efe8a114767357afa392b7862dc
