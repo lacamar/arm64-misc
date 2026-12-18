@@ -1,12 +1,12 @@
 %global bumpver 5
 
 %global tag 0.0.44
-%global commit 33afa21ffc9df88724b54fe610661dff569353ef
+%global commit 253dc1f6cf3abf9269ea14320e115e5a4e3a852f
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:       rpcs3-git
 Version:    %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Summary:    PlayStation 3 emulator and debugger
 
 Conflicts:      rpcs3
@@ -163,6 +163,9 @@ cmake -B build -G Ninja \
 
 
 %changelog
+* Fri Dec 18 2026 Lachlan Marie <lchlnm@pm.me> - 0.0.44^5.git.253dc1f-1
+- Update to commit 253dc1f6cf3abf9269ea14320e115e5a4e3a852f
+
 * Thu Dec 17 2026 Lachlan Marie <lchlnm@pm.me> - 0.0.44^5.git.33afa21-2
 - Rebuild for Qt 6.12
 
