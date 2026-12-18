@@ -1,7 +1,7 @@
 %global udevdir %(pkg-config --variable=udevdir udev)
 
 Name:           libinput
-Version:        1.33.0
+Version:        1.33.1
 Release:        1%{?dist}
 Summary:        Input device library
 
@@ -103,6 +103,9 @@ rm %{buildroot}{%{_libexecdir}/libinput/libinput-test,%{_mandir}/man1/libinput-t
 
 
 %changelog
+* Thu Dec 17 2026 Lachlan Marie <lchlnm@pm.me> - 1.33.1-1
+- Update to 1.33.1
+
 * Wed Dec 16 2026 Lachlan Marie <lchlnm@pm.me> - 1.33.0-1
 - Update to 1.33.0
 
