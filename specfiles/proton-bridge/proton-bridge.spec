@@ -1,8 +1,8 @@
 %global debug_package %{nil}
 
 Name:           proton-bridge
-Version:        3.27.2
-Release:        2%{?dist}
+Version:        3.27.3
+Release:        1%{?dist}
 Summary:        IMAP/SMTP bridge for Proton Mail, with GUI
 
 License:        GPL-3.0-or-later AND MIT
@@ -127,6 +127,9 @@ sed -i \
 %{_datadir}/applications/proton-bridge.desktop
 
 %changelog
+* Sat Dec 19 2026 Lachlan Marie <lchlnm@pm.me> - 3.27.3-1
+- Update to 3.27.3
+
 * Sat Nov 14 2026 Lachlan Marie <lchlnm@pm.me> - 3.27.2-2
 - Update to 3.27.2
 
