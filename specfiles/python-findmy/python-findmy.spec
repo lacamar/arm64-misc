@@ -48,6 +48,11 @@ sed -i 's/"bleak>=3.0.2,<3.1.0"/"bleak>=3.0.2"/' pyproject.toml
 %files -n python3-findmy -f %{pyproject_files}
 
 %changelog
+* Fri Dec 18 2026 Lachlan Marie <lchlnm@pm.me> - 0.10.2^1.git.f2d24c8-3
+- Limit python-findmy to aarch64 with ExclusiveArch. The interrupted build 11505760 later succeeded on
+- the fedora-45-x86_64 log shows bleak, anisette and srp missing. factory rpm excludes chroots outside
+- release -3 is not yet built on COPR
+
 * Sat Dec 19 2026 Lachlan Marie <lchlnm@pm.me> - 1:0.10.2^1.git.f2d24c8-3
 - Exclude x86_64 COPR chroots (no bleak, anisette, srp)
 
