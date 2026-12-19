@@ -6,7 +6,7 @@
 Name:           python-findmy
 Epoch:          1
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Apple Find My library
 
 License:        MIT
@@ -14,6 +14,7 @@ URL:            https://github.com/malmeloo/FindMy.py
 Source0:        https://github.com/sacca97/FindMy.py/archive/%{commit}/FindMy.py-%{shortcommit}.tar.gz
 
 BuildArch:      noarch
+ExclusiveArch:  aarch64 noarch
 BuildRequires:  python3-devel
 
 %global _description %{expand:
@@ -47,6 +48,9 @@ sed -i 's/"bleak>=3.0.2,<3.1.0"/"bleak>=3.0.2"/' pyproject.toml
 %files -n python3-findmy -f %{pyproject_files}
 
 %changelog
+* Sat Dec 19 2026 Lachlan Marie <lchlnm@pm.me> - 1:0.10.2^1.git.f2d24c8-3
+- Exclude x86_64 COPR chroots (no bleak, anisette, srp)
+
 * Tue Nov 17 2026 Lachlan Marie <lchlnm@pm.me> - 1:0.10.2^1.git.f2d24c8-2
 - Drop bleak upper bound
 - Add Epoch to supersede date snapshots
