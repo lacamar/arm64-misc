@@ -4,7 +4,7 @@
 %global pnpm_version 11.23.0
 
 Name:           ledger-live
-Version:        4.32.1
+Version:        4.33.0
 Release:        1%{?dist}
 Summary:        Ledger Wallet desktop app
 
@@ -108,6 +108,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{name}.desktop
 %{_udevrulesdir}/20-hw1.rules
 
 %changelog
+* Fri Dec 18 2026 Lachlan Marie <lchlnm@pm.me> - 4.33.0-1
+- Update to 4.33.0
+
 * Sat Dec 12 2026 Lachlan Marie <lchlnm@pm.me> - 4.32.1-1
 - Update to 4.32.1
 - Resume interrupted pnpm store download
