@@ -1,9 +1,8 @@
 diff --git a/src/niri.rs b/src/niri.rs
-index 930117ee..de4b7c25 100644
+index d69c2f3..58a165b 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
-@@ -82,8 +82,8 @@ use smithay::wayland::alpha_modifier::AlphaModifierState;
- use smithay::wayland::background_effect::BackgroundEffectState;
+@@ -82,6 +82,6 @@ use smithay::wayland::background_effect::BackgroundEffectState;
  use smithay::wayland::commit_timing::{CommitTimerBarrierStateUserData, CommitTimingManagerState};
  use smithay::wayland::compositor::{
 -    with_states, with_surface_tree_downward, CompositorClientState, CompositorHandler,
@@ -12,9 +11,7 @@ index 930117ee..de4b7c25 100644
 +    CompositorHandler, CompositorState, HookId, SurfaceData, TraversalAction,
  };
  use smithay::wayland::content_type::{ContentTypeState, ContentTypeSurfaceCachedState};
- use smithay::wayland::cursor_shape::CursorShapeManagerState;
-@@ -912,6 +912,9 @@ impl State {
-         let _span = tracy_client::span!("State::refresh");
+@@ -909,4 +909,7 @@ impl State {
  
          self.niri.signal_commit_timers();
 +        while self.niri.signal_orphan_fifo_barriers() {
@@ -22,9 +19,7 @@ index 930117ee..de4b7c25 100644
 +        }
  
          // Handle commits for surfaces whose blockers cleared this cycle. This should happen before
-         // layout.refresh() since this is where these surfaces handle commits.
-@@ -6322,6 +6325,45 @@ impl Niri {
-         });
+@@ -6228,4 +6231,43 @@ impl Niri {
      }
  
 +    fn signal_orphan_fifo_barriers(&self) -> bool {
@@ -68,51 +63,41 @@ index 930117ee..de4b7c25 100644
 +
      fn signal_commit_timers(&mut self) {
          if !mem::take(&mut self.commit_timers_dirty) {
-             return;
 diff --git a/src/tests/client.rs b/src/tests/client.rs
-index cdb57e3d..453cce89 100644
+index a2a9a3d..cccbeb4 100644
 --- a/src/tests/client.rs
 +++ b/src/tests/client.rs
-@@ -10,6 +10,8 @@ use std::time::Duration;
- use calloop::EventLoop;
+@@ -11,4 +11,6 @@ use calloop::EventLoop;
  use calloop_wayland_source::WaylandSource;
  use single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1;
 +use smithay::reexports::wayland_protocols::wp::fifo::v1::client::wp_fifo_manager_v1::WpFifoManagerV1;
 +use smithay::reexports::wayland_protocols::wp::fifo::v1::client::wp_fifo_v1::WpFifoV1;
  use smithay::reexports::wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1;
  use smithay::reexports::wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::zwp_keyboard_shortcuts_inhibitor_v1::{self, ZwpKeyboardShortcutsInhibitorV1};
- use smithay::reexports::wayland_protocols::wp::single_pixel_buffer;
-@@ -36,6 +38,8 @@ use wayland_client::protocol::wl_keyboard::{self, WlKeyboard};
- use wayland_client::protocol::wl_output::{self, WlOutput};
+@@ -37,4 +39,6 @@ use wayland_client::protocol::wl_output::{self, WlOutput};
  use wayland_client::protocol::wl_registry::{self, WlRegistry};
  use wayland_client::protocol::wl_seat::{self, WlSeat};
 +use wayland_client::protocol::wl_subcompositor::WlSubcompositor;
 +use wayland_client::protocol::wl_subsurface::WlSubsurface;
  use wayland_client::protocol::wl_surface::{self, WlSurface};
  use wayland_client::{Connection, Dispatch, Proxy as _, QueueHandle};
- 
-@@ -74,6 +78,8 @@ pub struct State {
- 
-     pub hotkey_events: Vec<HotkeyEvent>,
-     pub hotkey_events_looked_at: usize,
+@@ -67,4 +71,6 @@ pub struct State {
+     pub viewporter: Option<WpViewporter>,
+     pub ksim: Option<ZwpKeyboardShortcutsInhibitManagerV1>,
 +    pub subcompositor: Option<WlSubcompositor>,
 +    pub fifo_manager: Option<WpFifoManagerV1>,
  
      pub windows: Vec<Window>,
-     pub layers: Vec<LayerSurface>,
-@@ -299,6 +305,8 @@ impl Client {
-             hotkey_manager: None,
-             hotkey_events: Vec::new(),
-             hotkey_events_looked_at: 0,
+@@ -268,4 +274,6 @@ impl Client {
+             viewporter: None,
+             ksim: None,
 +            subcompositor: None,
 +            fifo_manager: None,
              windows: Vec::new(),
              layers: Vec::new(),
-         };
-@@ -755,6 +763,12 @@ impl Dispatch<WlRegistry, ()> for State {
-                 } else if interface == XxHotkeyManagerV1::interface().name {
-                     let version = min(version, XxHotkeyManagerV1::interface().version);
-                     state.hotkey_manager = Some(registry.bind(name, version, qh, ()));
+@@ -691,4 +699,10 @@ impl Dispatch<WlRegistry, ()> for State {
+                     );
+                     state.ksim = Some(registry.bind(name, version, qh, ()));
 +                } else if interface == WlSubcompositor::interface().name {
 +                    let version = min(version, WlSubcompositor::interface().version);
 +                    state.subcompositor = Some(registry.bind(name, version, qh, ()));
@@ -121,9 +106,7 @@ index cdb57e3d..453cce89 100644
 +                    state.fifo_manager = Some(registry.bind(name, version, qh, ()));
                  }
  
-                 let global = Global {
-@@ -1180,3 +1194,55 @@ impl Dispatch<XxHotkeyV1, ()> for State {
-         state.hotkey_events.push(event);
+@@ -1083,2 +1097,54 @@ impl Dispatch<ZwpKeyboardShortcutsInhibitorV1, ()> for State {
      }
  }
 +
@@ -180,7 +163,7 @@ index cdb57e3d..453cce89 100644
 +}
 diff --git a/src/tests/fifo.rs b/src/tests/fifo.rs
 new file mode 100644
-index 00000000..108a647a
+index 0000000..108a647
 --- /dev/null
 +++ b/src/tests/fifo.rs
 @@ -0,0 +1,163 @@
@@ -348,14 +331,12 @@ index 00000000..108a647a
 +    assert!(has_barrier(&surface));
 +}
 diff --git a/src/tests/mod.rs b/src/tests/mod.rs
-index 3d725bc6..e371b12f 100644
+index ad66c82..6964f39 100644
 --- a/src/tests/mod.rs
 +++ b/src/tests/mod.rs
-@@ -7,6 +7,7 @@ mod test_input_backend;
- 
+@@ -8,4 +8,5 @@ mod test_input_backend;
  mod animations;
  mod binds;
 +mod fifo;
  mod floating;
  mod fullscreen;
- mod layer_shell;

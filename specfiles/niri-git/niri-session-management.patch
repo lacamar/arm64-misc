@@ -608,7 +608,7 @@ index 00000000..42458d92
 +  </interface>
 +</protocol>
 diff --git a/src/handlers/compositor.rs b/src/handlers/compositor.rs
-index edd0e36e..002c4646 100644
+index 53f2912f..a136ce9b 100644
 --- a/src/handlers/compositor.rs
 +++ b/src/handlers/compositor.rs
 @@ -21,6 +21,7 @@ use super::xdg_shell::add_mapped_toplevel_pre_commit_hook;
@@ -665,10 +665,10 @@ index edd0e36e..002c4646 100644
                          AddWindowTarget::Output(output)
                      } else {
 diff --git a/src/layout/mod.rs b/src/layout/mod.rs
-index f2fd7fa5..6ac3a8d7 100644
+index 328d3ad4..9a49af85 100644
 --- a/src/layout/mod.rs
 +++ b/src/layout/mod.rs
-@@ -528,8 +528,8 @@ pub enum AddWindowTarget<'a, W: LayoutElement> {
+@@ -529,8 +529,8 @@ pub enum AddWindowTarget<'a, W: LayoutElement> {
      Auto,
      /// On this output.
      Output(&'a Output),
@@ -679,7 +679,7 @@ index f2fd7fa5..6ac3a8d7 100644
      /// Next to this existing window.
      NextTo(&'a W::Id),
  }
-@@ -1002,14 +1002,22 @@ impl<W: LayoutElement> Layout<W> {
+@@ -1004,14 +1004,22 @@ impl<W: LayoutElement> Layout<W> {
  
                          (mon_idx, MonitorAddWindowTarget::Auto)
                      }
@@ -704,7 +704,7 @@ index f2fd7fa5..6ac3a8d7 100644
                              },
                          )
                      }
-@@ -1091,7 +1099,7 @@ impl<W: LayoutElement> Layout<W> {
+@@ -1093,7 +1101,7 @@ impl<W: LayoutElement> Layout<W> {
                          (0, WorkspaceAddWindowTarget::Auto)
                      }
                      AddWindowTarget::Output(_) => panic!(),
@@ -714,10 +714,10 @@ index f2fd7fa5..6ac3a8d7 100644
                          (ws_idx, WorkspaceAddWindowTarget::Auto)
                      }
 diff --git a/src/layout/tests.rs b/src/layout/tests.rs
-index 62c9b8aa..870d0fb6 100644
+index 4b1dfce8..edd3184d 100644
 --- a/src/layout/tests.rs
 +++ b/src/layout/tests.rs
-@@ -1142,7 +1142,7 @@ impl Op {
+@@ -1115,7 +1115,7 @@ impl Op {
                  let win = TestWindow::new(params);
                  layout.add_window(
                      win,
@@ -727,29 +727,29 @@ index 62c9b8aa..870d0fb6 100644
                      None,
                      false,
 diff --git a/src/niri.rs b/src/niri.rs
-index 38ef174e..75dd70f7 100644
+index 77657fdf..02359230 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
-@@ -166,6 +166,7 @@ use crate::protocols::foreign_toplevel::{self, ForeignToplevelManagerState};
+@@ -164,6 +164,7 @@ use crate::protocols::foreign_toplevel::{self, ForeignToplevelManagerState};
  use crate::protocols::gamma_control::GammaControlManagerState;
  use crate::protocols::mutter_x11_interop::MutterX11InteropManagerState;
  use crate::protocols::output_management::OutputManagementManagerState;
 +use crate::protocols::session_management::{self, SessionManagementState};
  use crate::protocols::screencopy::{Screencopy, ScreencopyManagerState};
- use crate::protocols::xx_hotkey::XxHotkeyManagerState;
  use crate::render_helpers::blur::BlurOptions;
-@@ -358,6 +359,7 @@ pub struct Niri {
+ use crate::render_helpers::debug::push_opaque_regions;
+@@ -349,6 +350,7 @@ pub struct Niri {
+     pub gamma_control_manager_state: GammaControlManagerState,
      pub activation_state: XdgActivationState,
      pub mutter_x11_interop_state: MutterX11InteropManagerState,
-     pub xx_hotkey_state: XxHotkeyManagerState,
 +    pub session_management_state: SessionManagementState,
  
      // This will not work as is outside of tests, so it is gated with #[cfg(test)] for now. In
      // particular, shaders will need to learn about the single pixel buffer. Also, it must be
-@@ -2815,6 +2817,16 @@ impl Niri {
-         // clients access it. Otherwise they can overwrite a lot of commonly used keys like Ctrl+X.
-         let xx_hotkey_state =
-             XxHotkeyManagerState::new::<State, _>(&display_handle, client_is_unrestricted);
+@@ -2831,6 +2833,17 @@ impl Niri {
+         let mutter_x11_interop_state =
+             MutterX11InteropManagerState::new::<State, _>(&display_handle, move |_| true);
+ 
 +        let session_management_state = SessionManagementState::new(&display_handle);
 +        event_loop
 +            .insert_source(
@@ -760,34 +760,35 @@ index 38ef174e..75dd70f7 100644
 +                },
 +            )
 +            .unwrap();
- 
++
          #[cfg(test)]
          let single_pixel_buffer_state = SinglePixelBufferState::new::<State>(&display_handle);
-@@ -3053,6 +3065,7 @@ impl Niri {
+ 
+@@ -3041,6 +3054,7 @@ impl Niri {
+             gamma_control_manager_state,
              activation_state,
              mutter_x11_interop_state,
-             xx_hotkey_state,
 +            session_management_state,
              #[cfg(test)]
              single_pixel_buffer_state,
  
 diff --git a/src/protocols/mod.rs b/src/protocols/mod.rs
-index c86627a3..cc3d8154 100644
+index 9ec4c760..319becbb 100644
 --- a/src/protocols/mod.rs
 +++ b/src/protocols/mod.rs
-@@ -5,6 +5,7 @@ pub mod mutter_x11_interop;
+@@ -4,6 +4,7 @@ pub mod gamma_control;
+ pub mod mutter_x11_interop;
  pub mod output_management;
  pub mod screencopy;
- pub mod xx_hotkey;
 +pub mod session_management;
  
  pub mod raw;
  
 diff --git a/src/protocols/raw.rs b/src/protocols/raw.rs
-index 14712c7c..adaee1ce 100644
+index fac1e4df..18b1479c 100644
 --- a/src/protocols/raw.rs
 +++ b/src/protocols/raw.rs
-@@ -69,3 +69,63 @@ pub mod xx_hotkey {
+@@ -23,3 +23,63 @@ pub mod mutter_x11_interop {
          }
      }
  }
@@ -853,7 +854,7 @@ index 14712c7c..adaee1ce 100644
 +}
 diff --git a/src/protocols/session_management.rs b/src/protocols/session_management.rs
 new file mode 100644
-index 00000000..8d734ea4
+index 00000000..22ee957d
 --- /dev/null
 +++ b/src/protocols/session_management.rs
 @@ -0,0 +1,746 @@
@@ -1604,7 +1605,7 @@ index 00000000..8d734ea4
 +    }
 +}
 diff --git a/src/window/mod.rs b/src/window/mod.rs
-index dfb5850d..b0db4ad2 100644
+index 434e8069..a140aa5e 100644
 --- a/src/window/mod.rs
 +++ b/src/window/mod.rs
 @@ -14,6 +14,7 @@ use smithay::wayland::shell::xdg::{
@@ -1615,7 +1616,7 @@ index dfb5850d..b0db4ad2 100644
  use crate::utils::with_toplevel_role;
  
  pub mod mapped;
-@@ -340,6 +341,12 @@ impl ResolvedWindowRules {
+@@ -333,6 +334,12 @@ impl ResolvedWindowRules {
              resolved.open_on_workspace = open_on_workspace.map(|x| x.to_owned());
          });
  
