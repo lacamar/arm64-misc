@@ -24,11 +24,11 @@
 # Convince rust-srpm-macros to use Cargo.lock with the Smithay commit.
 %global __cargo_common_opts %{?_smp_mflags} -Z avoid-dev-deps --locked
 
-%global bumpver 38
+%global bumpver 39
 %global tag 26.04
-%global commit 042784b74fa9bcdb94818cd16d65a983981694e9
+%global commit d9656a7b99bf4f8e53af4bda1912092cbda6bd15
 %global shortcommit %{sub %{commit} 1 8}
-%global smithay_commit c132890145517efe8a114767357afa392b7862dc
+%global smithay_commit ac5991ed2ac4280bf2af99003f21279dc7a9275f
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
@@ -63,8 +63,6 @@ Patch:          niri-pr3956.patch
 Patch:          niri-wp-protocols.patch
 # https://github.com/niri-wm/niri/pull/4118
 Patch:          niri-pr4118.patch
-# https://github.com/niri-wm/niri/pull/4001
-Patch:          niri-pr4001.patch
 Patch:          niri-smithay-apple-planes.patch
 Patch:          niri-gestures.patch
 Patch:          niri-frame-callback-rate.patch
@@ -201,6 +199,12 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^39.git.d9656a7b-1
+- Update to commit d9656a7b99bf4f8e53af4bda1912092cbda6bd15
+- Update smithay to ac5991ed
+- Drop pr4001 patch, pointer warp is upstream
+- Rebase pr4118, color-management patches
+
 * Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.042784b7-1
 - Update to commit 042784b74fa9bcdb94818cd16d65a983981694e9
 - Rebase session-management, wp-protocols, pr4118, pr4001 patches
