@@ -1,7 +1,7 @@
-# copr-exclude-chroots: fedora-43-aarch64
+# copr-exclude-chroots: fedora-43-aarch64 fedora-43-x86_64
 Name:           xdg-desktop-portal
 Version:        1.22.2
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Portal frontend service for Flatpak
 
 License:        LGPL-2.1-or-later
@@ -133,6 +133,9 @@ bash %{SOURCE5} %{SOURCE2}
 %{_datadir}/pkgconfig/%{name}.pc
 
 %changelog
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 1.22.2-2
+- Skip fedora-43-x86_64 in COPR (needs glib 2.88, libdex 1.1)
+
 * Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 1.22.2-1
 - Update to 1.22.2
 - Rebase pr-1938 and pr-2036 patches
