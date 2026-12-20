@@ -2395,13 +2395,12 @@ Index: xdg-desktop-portal-1.22.1/src/xdp-session.c
      return NULL;
  
    return g_steal_pointer (&session);
-@@ -292,10 +285,13 @@ xdp_session_initable_init (GInitable
+@@ -311,9 +304,12 @@ xdp_session_initable_init (GInitable
    g_autoptr(XdpDbusImplSession) impl_session = NULL;
    int i;
  
 -  g_assert (session->sender != NULL);
 +  g_assert (session->app_info != NULL);
-   g_assert (session->token != NULL);
    g_assert (session->context != NULL);
  
 +  session->sender = g_strdup (xdp_app_info_get_sender (session->app_info));
