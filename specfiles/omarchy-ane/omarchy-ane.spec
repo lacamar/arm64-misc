@@ -1,4 +1,4 @@
-%global commit 5f4cb2d4defcc3a34302fe8e9ce444bd1a0bab0a
+%global commit dde471bc79f17c3cb72bbcc684ef9ae0e3100ba6
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 %global tag 0.5.14
 %global bumpver 4
@@ -65,6 +65,9 @@ tools/ane-selfcheck fixtures/h14-anec
 %{_includedir}/libane/
 
 %changelog
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 0.5.14^4.git.dde471b-1
+- Update to commit dde471bc79f17c3cb72bbcc684ef9ae0e3100ba6
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.5.14^4.git.5f4cb2d-1
 - Update to commit 5f4cb2d4defcc3a34302fe8e9ce444bd1a0bab0a
 
