@@ -776,7 +776,7 @@ diff --git a/src/formatfactory.cpp b/src/formatfactory.cpp
 diff --git a/src/formats/avif.cpp b/src/formats/avif.cpp
 --- a/src/formats/avif.cpp
 +++ b/src/formats/avif.cpp
-@@ -6,6 +6,7 @@
+@@ -7,6 +7,7 @@
  
  #include <avif/avif.h>
  
@@ -784,7 +784,7 @@ diff --git a/src/formats/avif.cpp b/src/formats/avif.cpp
  #include <format>
  #include <memory>
  
-@@ -98,32 +99,54 @@ private:
+@@ -89,30 +90,38 @@ private:
       */
      static avifResult decode_frame(AvifDecoder& avif, Pixmap& pm)
      {
@@ -838,6 +838,11 @@ diff --git a/src/formats/avif.cpp b/src/formats/avif.cpp
          avifRGBImageFreePixels(&rgb);
 -
          return rc;
+     }
+ 
+@@ -166,6 +175,20 @@ private:
+ 
+         return image;
      }
 +
 +    static void set_color(const avifImage* img, Pixmap& pm)
@@ -1183,7 +1188,7 @@ diff --git a/src/formats/jxl.cpp b/src/formats/jxl.cpp
  
  namespace {
  
-@@ -40,8 +42,8 @@ public:
+@@ -66,8 +68,8 @@ private:
              JxlResizableParallelRunnerMake(nullptr);
  
          JxlDecoderSubscribeEvents(jxl_dec.get(),
@@ -1194,7 +1199,7 @@ diff --git a/src/formats/jxl.cpp b/src/formats/jxl.cpp
          JxlDecoderSetParallelRunner(jxl_dec.get(), JxlResizableParallelRunner,
                                      jxl_prl.get());
  
-@@ -53,7 +55,7 @@ public:
+@@ -79,7 +81,7 @@ private:
          JxlDecoderCloseInput(jxl_dec.get());
  
          JxlBasicInfo jxl_inf;
@@ -1203,22 +1208,25 @@ diff --git a/src/formats/jxl.cpp b/src/formats/jxl.cpp
              .num_channels = 4, // ARBG
              .data_type = JXL_TYPE_UINT8,
              .endianness = JXL_NATIVE_ENDIAN,
-@@ -62,9 +64,10 @@ public:
+@@ -88,9 +90,11 @@ private:
  
          // docode image
          ImagePtr image = std::make_shared<Image>();
 +        Color color;
          while (true) {
-             const DecodeStatus status =
--                decode_step(jxl_dec, jxl_inf, jxl_fmt, jxl_prl, *image);
-+                decode_step(jxl_dec, jxl_inf, jxl_fmt, jxl_prl, *image, color);
+-            const DecodeStatus status = decode_step(
+-                jxl_dec, jxl_inf, jxl_fmt, jxl_prl, *image, max_frames);
++            const DecodeStatus status =
++                decode_step(jxl_dec, jxl_inf, jxl_fmt, jxl_prl, *image, color,
++                            max_frames);
              if (status == DecodeStatus::Error) {
                  return nullptr;
              }
-@@ -84,6 +87,74 @@ public:
-     void fix_orientation(ImagePtr&, const int) const override {}
- 
- private:
+@@ -105,6 +109,75 @@ private:
+                             jxl_inf.alpha_bits);
+         return image;
+     }
++
 +    struct Color {
 +        std::shared_ptr<ColorSpace> cs;
 +        std::vector<uint8_t> icc;
@@ -1290,19 +1298,19 @@ diff --git a/src/formats/jxl.cpp b/src/formats/jxl.cpp
      /** Decoder status. */
      enum class DecodeStatus : uint8_t {
          InProgress,
-@@ -102,8 +173,9 @@ private:
+@@ -124,9 +197,9 @@ private:
       */
      static DecodeStatus
      decode_step(const JxlDecoderPtr& jxl_dec, JxlBasicInfo& jxl_inf,
 -                const JxlPixelFormat& jxl_fmt,
--                const JxlResizableParallelRunnerPtr& jxl_prl, Image& image)
 +                JxlPixelFormat& jxl_fmt,
-+                const JxlResizableParallelRunnerPtr& jxl_prl, Image& image,
-+                Color& color)
+                 const JxlResizableParallelRunnerPtr& jxl_prl, Image& image,
+-                const size_t max_frames)
++                Color& color, const size_t max_frames)
      {
          const JxlDecoderStatus status = JxlDecoderProcessInput(jxl_dec.get());
          if (status == JXL_DEC_SUCCESS) {
-@@ -120,6 +192,33 @@ private:
+@@ -143,6 +216,33 @@ private:
                                                           jxl_inf.ysize));
              return DecodeStatus::InProgress;
          }
@@ -1336,7 +1344,7 @@ diff --git a/src/formats/jxl.cpp b/src/formats/jxl.cpp
          if (status == JXL_DEC_NEED_IMAGE_OUT_BUFFER) {
              size_t buffer_size;
              if (JxlDecoderImageOutBufferSize(jxl_dec.get(), &jxl_fmt,
-@@ -131,7 +230,7 @@ private:
+@@ -154,7 +254,7 @@ private:
                  return DecodeStatus::Error;
              }
              if (JxlDecoderSetImageOutBuffer(jxl_dec.get(), &jxl_fmt,
@@ -1345,7 +1353,7 @@ diff --git a/src/formats/jxl.cpp b/src/formats/jxl.cpp
                                              buffer_size) != JXL_DEC_SUCCESS) {
                  return DecodeStatus::Error;
              }
-@@ -141,8 +240,12 @@ private:
+@@ -164,8 +264,12 @@ private:
              // allocate new frame
              image.frames.resize(image.frames.size() + 1);
              Image::Frame& frame = image.frames[image.frames.size() - 1];
@@ -1360,7 +1368,7 @@ diff --git a/src/formats/jxl.cpp b/src/formats/jxl.cpp
              // calculate frame timing
              if (jxl_inf.have_animation) {
                  JxlFrameHeader jxl_hdr;
-@@ -156,7 +259,17 @@ private:
+@@ -179,7 +283,17 @@ private:
              return DecodeStatus::InProgress;
          }
          if (status == JXL_DEC_FULL_IMAGE) {
@@ -1376,9 +1384,9 @@ diff --git a/src/formats/jxl.cpp b/src/formats/jxl.cpp
 +            } else if (!color.icc.empty()) {
 +                ColorSpace::apply_icc(pm, color.icc.data(), color.icc.size());
 +            }
-             return DecodeStatus::InProgress;
-         }
- 
+             // stop after the requested number of frames (1 for previews)
+             if (max_frames > 0 && image.frames.size() >= max_frames) {
+                 return DecodeStatus::Compelete;
 diff --git a/src/formats/png.cpp b/src/formats/png.cpp
 --- a/src/formats/png.cpp
 +++ b/src/formats/png.cpp
@@ -1391,20 +1399,22 @@ diff --git a/src/formats/png.cpp b/src/formats/png.cpp
  #include <csetjmp>
  #include <cstring>
  #include <format>
-@@ -62,6 +64,12 @@ public:
+@@ -138,6 +140,14 @@ private:
          // setup decoder
          const png_byte color_type = png_get_color_type(png, png);
          const png_byte bit_depth = png_get_bit_depth(png, png);
 +        bool animated = false;
 +#ifdef PNG_APNG_SUPPORTED
-+        animated = png_get_valid(png, png, PNG_INFO_acTL) &&
++        animated = max_frames != 1 && png_get_valid(png, png, PNG_INFO_acTL) &&
 +            png_get_num_frames(png, png) > 1;
++#else
++        (void)max_frames;
 +#endif
 +        const bool deep = bit_depth == 16 && !animated;
          if (png_get_interlace_type(png, png) != PNG_INTERLACE_NONE) {
              png_set_interlace_handling(png);
          }
-@@ -78,29 +86,35 @@ public:
+@@ -154,13 +164,18 @@ private:
          if (png_get_valid(png, png, PNG_INFO_tRNS)) {
              png_set_tRNS_to_alpha(png);
          }
@@ -1429,10 +1439,11 @@ diff --git a/src/formats/png.cpp b/src/formats/png.cpp
          png_set_expand(png);
  
          png_read_update_info(png, png);
- 
-         // decode image
+@@ -168,17 +183,17 @@ private:
+         // decode image: for previews (max_frames == 1) decode only the first
+         // frame, otherwise decode every frame of an animation
  #ifdef PNG_APNG_SUPPORTED
--        if (png_get_valid(png, png, PNG_INFO_acTL) &&
+-        if (max_frames != 1 && png_get_valid(png, png, PNG_INFO_acTL) &&
 -            png_get_num_frames(png, png) > 1) {
 +        if (animated) {
              decode_multiple(png, image->frames);
@@ -1441,6 +1452,7 @@ diff --git a/src/formats/png.cpp b/src/formats/png.cpp
 +            decode_single(png, image->frames, deep);
          }
  #else
+-        (void)max_frames;
 -        decode_single(png, image->frames);
 +        decode_single(png, image->frames, deep);
  #endif // PNG_APNG_SUPPORTED
@@ -1450,7 +1462,7 @@ diff --git a/src/formats/png.cpp b/src/formats/png.cpp
          // read text info
          png_text* txt;
          int total;
-@@ -377,16 +391,94 @@ private:
+@@ -401,16 +416,94 @@ private:
       * @param png PNG decoder
       * @param frames image frames
       */
@@ -1824,12 +1836,12 @@ diff --git a/src/formats/tiff.cpp b/src/formats/tiff.cpp
 diff --git a/src/formats/webp.cpp b/src/formats/webp.cpp
 --- a/src/formats/webp.cpp
 +++ b/src/formats/webp.cpp
-@@ -87,6 +87,16 @@ public:
+@@ -127,6 +127,16 @@ private:
              }
          }
  
 +        WebPChunkIterator icc;
-+        if (WebPDemuxGetChunk(WebPAnimDecoderGetDemuxer(webp_dec.get()),
++        if (WebPDemuxGetChunk(WebPAnimDecoderGetDemuxer(ctx.webp.get()),
 +                              "ICCP", 1, &icc)) {
 +            for (auto& frame : image->frames) {
 +                ColorSpace::apply_icc(frame.pm, icc.chunk.bytes,
@@ -1840,7 +1852,7 @@ diff --git a/src/formats/webp.cpp b/src/formats/webp.cpp
 +
          // set format description
          image->format = "WebP";
-         if (webp_prop.format == 1) {
+         if (ctx.prop.format == 1) {
 diff --git a/src/gpu.hpp b/src/gpu.hpp
 new file mode 100644
 --- /dev/null
