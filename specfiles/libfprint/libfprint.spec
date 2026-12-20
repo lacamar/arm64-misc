@@ -1,9 +1,9 @@
-%global aurora_commit 72e4cac1acfeb65b0018be1e2c96d9a72f29ff93
+%global aurora_commit 7e41e6c859bde45a6d96eaaeba15abd6f5ca7afb
 %global aurora_src aurora-sep-userspace-%{aurora_commit}
 
 Name:           libfprint
 Version:        1.94.100
-Release:        1%{?dist}.aurora14
+Release:        1%{?dist}.aurora15
 Summary:        Toolkit for fingerprint scanner
 
 License:        LGPL-2.1-or-later AND NIST-PD
@@ -154,6 +154,9 @@ python3 %{aurora_src}/libfprint/test_lockout_reason.py libfprint/drivers/aurora/
 %{_datadir}/installed-tests/libfprint-2/
 
 %changelog
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 1.94.100-1.aurora15
+- Pin aurora-sep-userspace 7e41e6c
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.94.100-1.aurora14
 - Pin aurora-sep-userspace 72e4cac
 
