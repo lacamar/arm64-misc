@@ -1,5 +1,5 @@
 diff --git a/docs/wiki/Configuration:-Window-Rules.md b/docs/wiki/Configuration:-Window-Rules.md
-index 703d0c3..7c844ab 100644
+index 703d0c31..7c844ab5 100644
 --- a/docs/wiki/Configuration:-Window-Rules.md
 +++ b/docs/wiki/Configuration:-Window-Rules.md
 @@ -201,13 +201,31 @@ You can find the title and the app ID of a window by running `niri msg pick-wind
@@ -36,7 +36,7 @@ index 703d0c3..7c844ab 100644
  
  Can be `true` or `false`.
 diff --git a/niri-config/src/lib.rs b/niri-config/src/lib.rs
-index 9af41fe..7408c03 100644
+index 9af41fec..7408c03a 100644
 --- a/niri-config/src/lib.rs
 +++ b/niri-config/src/lib.rs
 @@ -2259,6 +2259,7 @@ mod tests {
@@ -64,7 +64,7 @@ index 9af41fe..7408c03 100644
                      ],
                      default_column_width: None,
 diff --git a/niri-config/src/window_rule.rs b/niri-config/src/window_rule.rs
-index 824bcc3..c02d700 100644
+index 824bcc34..c02d7001 100644
 --- a/niri-config/src/window_rule.rs
 +++ b/niri-config/src/window_rule.rs
 @@ -156,6 +156,8 @@ pub struct Match {
@@ -77,10 +77,10 @@ index 824bcc3..c02d700 100644
  
  #[derive(knuffel::Decode, Debug, Clone, Copy, PartialEq)]
 diff --git a/niri-ipc/src/lib.rs b/niri-ipc/src/lib.rs
-index 7dca621..4b247f2 100644
+index 95488d58..db708f53 100644
 --- a/niri-ipc/src/lib.rs
 +++ b/niri-ipc/src/lib.rs
-@@ -1710,6 +1710,8 @@ pub struct Window {
+@@ -1691,6 +1691,8 @@ pub struct Window {
      ///
      /// The timestamp comes from the monotonic clock.
      pub focus_timestamp: Option<Timestamp>,
@@ -89,7 +89,7 @@ index 7dca621..4b247f2 100644
  }
  
  /// A moment in time.
-@@ -1768,6 +1770,16 @@ pub struct WindowLayout {
+@@ -1749,6 +1751,16 @@ pub struct WindowLayout {
      pub window_offset_in_tile: (f64, f64),
  }
  
@@ -107,18 +107,18 @@ index 7dca621..4b247f2 100644
  #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
  #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 diff --git a/src/handlers/mod.rs b/src/handlers/mod.rs
-index b7b6d34..1574ddc 100644
+index 1a978c80..1a2adca3 100644
 --- a/src/handlers/mod.rs
 +++ b/src/handlers/mod.rs
-@@ -26,6 +26,7 @@ use smithay::input::tablet::TabletSeatHandler;
+@@ -23,6 +23,7 @@ use smithay::input::tablet::TabletSeatHandler;
  use smithay::input::{keyboard, Seat, SeatHandler, SeatState};
  use smithay::output::Output;
  use smithay::reexports::rustix::fs::{fcntl_setfl, OFlags};
 +use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel;
  use smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1;
  use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
- use smithay::reexports::wayland_server::protocol::wl_pointer::WlPointer;
-@@ -74,6 +75,7 @@ use smithay::wayland::virtual_pointer::{VirtualPointerBackend, VirtualPointerHan
+ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+@@ -69,6 +70,7 @@ use smithay::wayland::virtual_pointer::{VirtualPointerBackend, VirtualPointerHan
  use smithay::wayland::xdg_activation::{
      XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
  };
@@ -126,7 +126,7 @@ index b7b6d34..1574ddc 100644
  
  pub use crate::handlers::xdg_shell::KdeDecorationsModeState;
  use crate::input::click_grab::ClickGrab;
-@@ -984,6 +986,16 @@ impl XdgActivationHandler for State {
+@@ -855,6 +857,16 @@ impl XdgActivationHandler for State {
      }
  }
  
@@ -144,7 +144,7 @@ index b7b6d34..1574ddc 100644
  
  impl OutputManagementHandler for State {
 diff --git a/src/ipc/client.rs b/src/ipc/client.rs
-index 9c7c493..972177b 100644
+index 9c7c493c..972177b1 100644
 --- a/src/ipc/client.rs
 +++ b/src/ipc/client.rs
 @@ -9,6 +9,7 @@ use niri_ipc::socket::Socket;
@@ -182,10 +182,10 @@ index 9c7c493..972177b 100644
          "  Is floating: {}",
          if window.is_floating { "yes" } else { "no" }
 diff --git a/src/ipc/server.rs b/src/ipc/server.rs
-index ae69a98..e63645c 100644
+index b5e53f05..630089e3 100644
 --- a/src/ipc/server.rs
 +++ b/src/ipc/server.rs
-@@ -17,7 +17,7 @@ use niri_config::OutputName;
+@@ -18,7 +18,7 @@ use niri_config::OutputName;
  use niri_ipc::state::{EventStreamState, EventStreamStatePart as _};
  use niri_ipc::{
      Action, Event, KeyboardLayouts, OutputConfigChanged, Overview, Reply, Request, Response,
@@ -194,7 +194,7 @@ index ae69a98..e63645c 100644
  };
  use smithay::backend::input::InputTime;
  use smithay::desktop::layer_map_for_output;
-@@ -28,7 +28,10 @@ use smithay::reexports::calloop::generic::Generic;
+@@ -29,7 +29,10 @@ use smithay::reexports::calloop::generic::Generic;
  use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
  use smithay::reexports::rustix::fs::unlink;
  use smithay::utils::SERIAL_COUNTER;
@@ -205,7 +205,7 @@ index ae69a98..e63645c 100644
  
  use crate::backend::IpcOutputMap;
  use crate::handlers::image_copy_capture::{source_mapped_id, source_output};
-@@ -523,18 +526,38 @@ fn make_ipc_window(
+@@ -522,18 +525,38 @@ fn make_ipc_window(
      is_in_scratchpad: bool,
      layout: WindowLayout,
  ) -> niri_ipc::Window {
@@ -257,10 +257,10 @@ index ae69a98..e63645c 100644
  }
  
 diff --git a/src/niri.rs b/src/niri.rs
-index 44f6e92..dca67e6 100644
+index 24024cf9..f1e68cf5 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
-@@ -128,6 +128,7 @@ use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
+@@ -127,6 +127,7 @@ use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
  use smithay::wayland::virtual_pointer::VirtualPointerManagerState;
  use smithay::wayland::xdg_activation::XdgActivationState;
  use smithay::wayland::xdg_foreign::XdgForeignState;
@@ -268,7 +268,7 @@ index 44f6e92..dca67e6 100644
  use wayland_server::protocol::wl_output::WlOutput;
  
  #[cfg(feature = "dbus")]
-@@ -371,6 +372,7 @@ pub struct Niri {
+@@ -369,6 +370,7 @@ pub struct Niri {
      pub mutter_x11_interop_state: MutterX11InteropManagerState,
      pub xx_hotkey_state: XxHotkeyManagerState,
      pub session_management_state: SessionManagementState,
@@ -276,7 +276,7 @@ index 44f6e92..dca67e6 100644
  
      // This will not work as is outside of tests, so it is gated with #[cfg(test)] for now. In
      // particular, shaders will need to learn about the single pixel buffer. Also, it must be
-@@ -2855,6 +2857,7 @@ impl Niri {
+@@ -2830,6 +2832,7 @@ impl Niri {
  
          let mutter_x11_interop_state =
              MutterX11InteropManagerState::new::<State, _>(&display_handle, move |_| true);
@@ -284,7 +284,7 @@ index 44f6e92..dca67e6 100644
  
          // We don't have any user consent dialog for xx-hotkey-v1 for now, so don't let sandboxed
          // clients access it. Otherwise they can overwrite a lot of commonly used keys like Ctrl+X.
-@@ -3130,6 +3133,7 @@ impl Niri {
+@@ -3085,6 +3088,7 @@ impl Niri {
              mutter_x11_interop_state,
              xx_hotkey_state,
              session_management_state,
@@ -293,7 +293,7 @@ index 44f6e92..dca67e6 100644
              single_pixel_buffer_state,
  
 diff --git a/src/window/mod.rs b/src/window/mod.rs
-index b0db4ad..933d64e 100644
+index b0db4ad2..933d64e3 100644
 --- a/src/window/mod.rs
 +++ b/src/window/mod.rs
 @@ -11,11 +11,11 @@ use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
