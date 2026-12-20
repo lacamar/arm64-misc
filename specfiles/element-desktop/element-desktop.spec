@@ -3,11 +3,11 @@
 %global __provides_exclude_from ^%{_libexecdir}/%{name}/.*$
 %global appdir %{_libexecdir}/%{name}
 %global pnpm_version 11.23.0
-%global ec_commit b4dd44bd78c1296fb8c28519bfc41cb488d636fd
+%global ec_commit 5e2d40a049bddac1533fe11dfc927c3b1443e65c
 
 Name:           element-desktop
-Version:        1.12.36
-Release:        7%{?dist}
+Version:        1.12.38
+Release:        1%{?dist}
 Summary:        Matrix collaboration client
 
 License:        AGPL-3.0-only OR GPL-3.0-only
@@ -38,7 +38,7 @@ sed -i 's/"packageManager": "pnpm@[^"]*"/"packageManager": "pnpm@%{pnpm_version}
 for d in . element-call-%{ec_commit}; do echo "minimumReleaseAge: 0" >> $d/pnpm-workspace.yaml; done
 
 %build
-export npm_config_manage_package_manager_versions=false
+export pnpm_config_pm_on_fail=ignore
 export ELECTRON_SKIP_BINARY_DOWNLOAD=1
 export NX_DAEMON=false
 export NX_NO_CLOUD=true
@@ -54,7 +54,6 @@ pnpm install --offline --frozen-lockfile --ignore-scripts $store
 
 pushd element-call-%{ec_commit}
 pnpm install --offline --frozen-lockfile --ignore-scripts $store
-ln -sfn "$(readlink -f ../node_modules/.pnpm/matrix-js-sdk@*/node_modules/matrix-js-sdk)" node_modules/matrix-js-sdk
 pnpm run build:component:js
 popd
 cp -a element-call-%{ec_commit}/component/dist node_modules/.pnpm/@element-hq+element-call-component@*/node_modules/@element-hq/element-call-component/
@@ -129,6 +128,13 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{name}.desktop
 %{_datadir}/icons/hicolor/512x512/apps/%{name}.png
 
 %changelog
+* Sat Dec 19 2026 Lachlan Marie <lchlnm@pm.me> - 1.12.38-1
+- Update to 1.12.38
+- Pin ec to element-call-component 0.30.2
+- Keep ec's own matrix-js-sdk
+- Stop pnpm self-download
+- Resume interrupted pnpm store download
+
 * Sun Nov 29 2026 Lachlan Marie <lchlnm@pm.me> - 1.12.36-7
 - Pin ec to element-call-component 0.28.2
 
