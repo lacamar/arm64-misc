@@ -1,8 +1,8 @@
 diff --git a/config.c b/config.c
-index 9c54949..1dbdf4f 100644
+index 221258d..0f53be0 100644
 --- a/config.c
 +++ b/config.c
-@@ -1312,6 +1312,52 @@ parse_section_scrollback(struct context *ctx)
+@@ -1299,6 +1299,52 @@ parse_section_scrollback(struct context *ctx)
      }
  }
  
@@ -55,7 +55,7 @@ index 9c54949..1dbdf4f 100644
  static bool
  parse_section_url(struct context *ctx)
  {
-@@ -3105,6 +3151,8 @@ enum section {
+@@ -3092,6 +3138,8 @@ enum section {
      SECTION_BELL,
      SECTION_DESKTOP_NOTIFICATIONS,
      SECTION_SCROLLBACK,
@@ -64,7 +64,7 @@ index 9c54949..1dbdf4f 100644
      SECTION_URL,
      SECTION_REGEX,
      SECTION_COLORS_DARK,
-@@ -3137,6 +3185,8 @@ static const struct {
+@@ -3124,6 +3172,8 @@ static const struct {
      [SECTION_BELL] =            {&parse_section_bell, "bell"},
      [SECTION_DESKTOP_NOTIFICATIONS] = {&parse_section_desktop_notifications, "desktop-notifications"},
      [SECTION_SCROLLBACK] =      {&parse_section_scrollback, "scrollback"},
@@ -73,7 +73,7 @@ index 9c54949..1dbdf4f 100644
      [SECTION_URL] =             {&parse_section_url, "url"},
      [SECTION_REGEX] =           {&parse_section_regex, "regex", true},
      [SECTION_COLORS_DARK] =     {&parse_section_colors_dark, "colors-dark"},
-@@ -3589,6 +3639,12 @@ config_load(struct config *conf, const char *conf_path,
+@@ -3576,6 +3626,12 @@ config_load(struct config *conf, const char *conf_path,
              },
              .multiplier = 3.,
          },
@@ -86,7 +86,7 @@ index 9c54949..1dbdf4f 100644
          .colors_dark = {
              .fg = default_foreground,
              .bg = default_background,
-@@ -3998,6 +4054,16 @@ config_clone(const struct config *old)
+@@ -3985,6 +4041,16 @@ config_clone(const struct config *old)
          tll_push_back(conf->env_vars, copy);
      }
  
@@ -103,7 +103,7 @@ index 9c54949..1dbdf4f 100644
      conf->utmp_helper_path =
          old->utmp_helper_path != NULL ? xstrdup(old->utmp_helper_path) : NULL;
  
-@@ -4083,6 +4149,12 @@ config_free(struct config *conf)
+@@ -4070,6 +4136,12 @@ config_free(struct config *conf)
          tll_remove(conf->env_vars, it);
      }
  
@@ -147,10 +147,10 @@ index f8e99df..73761f1 100644
          char32_t *label_letters;
          struct config_spawn_template launch;
 diff --git a/doc/foot.ini.5.scd b/doc/foot.ini.5.scd
-index 4fd8157..d3d45f4 100644
+index 8bedf45..f7cc3fc 100644
 --- a/doc/foot.ini.5.scd
 +++ b/doc/foot.ini.5.scd
-@@ -863,6 +863,62 @@ xdgtoken=95ebdfe56e4f47ddb5bba9d7dc3a2c35
+@@ -861,6 +861,62 @@ xdgtoken=95ebdfe56e4f47ddb5bba9d7dc3a2c35
  	string. This option is ignored if
  	*indicator-position=none*. Default: _empty string_.
  
@@ -214,20 +214,20 @@ index 4fd8157..d3d45f4 100644
  
  Note that you can also add custom regular expressions, see the 'regex'
 diff --git a/main.c b/main.c
-index 70e1850..27f93ee 100644
+index 383d57a..c3c7971 100644
 --- a/main.c
 +++ b/main.c
-@@ -663,7 +663,7 @@ main(int argc, char *const *argv)
+@@ -649,7 +649,7 @@ main(int argc, char *const *argv)
          goto out;
  
      if (!as_server && (term = term_init(
--                           &conf, fdm, reaper, wayl, get_foot_exe(), cwd, token, pty_path,
-+                           &conf, fdm, reaper, wayl, get_foot_exe(), cwd, token, NULL, pty_path,
-                            argc, argv, NULL, foot_argc, foot_argv,
+-                           &conf, fdm, reaper, wayl, "foot", cwd, token, pty_path,
++                           &conf, fdm, reaper, wayl, "foot", cwd, token, NULL, pty_path,
+                            argc, argv, NULL,
                             &term_shutdown_cb, &shutdown_ctx)) == NULL) {
          goto out;
 diff --git a/meson.build b/meson.build
-index f1b81a7..bf4afe5 100644
+index 1325784..6093b22 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -190,6 +190,7 @@ wl_proto_xml = [
@@ -247,7 +247,7 @@ index f1b81a7..bf4afe5 100644
    'slave.c', 'slave.h',
    'spawn.c', 'spawn.h',
 diff --git a/server.c b/server.c
-index 3b9455c..f1a6f12 100644
+index 2596332..69be99d 100644
 --- a/server.c
 +++ b/server.c
 @@ -19,6 +19,7 @@
@@ -284,27 +284,27 @@ index 3b9455c..f1a6f12 100644
      if (instance->terminal != NULL)
          term_destroy(instance->terminal);
  
-@@ -408,7 +414,7 @@ fdm_client(struct fdm *fdm, int fd, int events, void *data)
+@@ -391,7 +397,7 @@ fdm_client(struct fdm *fdm, int fd, int events, void *data)
      instance->terminal = term_init(
          conf != NULL ? conf : server->conf,
-         server->fdm, server->reaper, server->wayl, footclient_exe, cwd, token,
--        NULL, cdata.slave_argc, slave_argv, (const char *const *)envp,
-+        NULL, NULL, cdata.slave_argc, slave_argv, (const char *const *)envp,
-         cdata.foot_argc, (const char **)foot_argv, &term_shutdown_handler, instance);
+         server->fdm, server->reaper, server->wayl, "footclient", cwd, token,
+-        NULL, cdata.argc, argv, (const char *const *)envp,
++        NULL, NULL, cdata.argc, argv, (const char *const *)envp,
+         &term_shutdown_handler, instance);
  
      if (instance->terminal == NULL) {
-@@ -418,6 +424,10 @@ fdm_client(struct fdm *fdm, int fd, int events, void *data)
+@@ -401,6 +407,10 @@ fdm_client(struct fdm *fdm, int fd, int events, void *data)
          goto shutdown;
      }
  
 +    instance->session = session_track(
 +        server->session, instance->terminal, conf != NULL ? conf : server->conf,
-+        cdata.slave_argc, slave_argv);
++        cdata.argc, argv);
 +
      if (cdata.no_wait) {
          // the server owns the instance
          tll_push_back(server->terminals, instance);
-@@ -572,6 +582,33 @@ prepare_socket(int fd)
+@@ -555,6 +565,32 @@ prepare_socket(int fd)
      return true;
  }
  
@@ -320,7 +320,6 @@ index 3b9455c..f1a6f12 100644
 +    instance->terminal = term_init(
 +        server->conf, server->fdm, server->reaper, server->wayl, "footclient",
 +        cwd, NULL, session_window_name(w), NULL, 4, argv, NULL,
-+        1, (const char *const []){"footclient"},
 +        &term_shutdown_handler, instance);
 +
 +    if (instance->terminal == NULL) {
@@ -338,7 +337,7 @@ index 3b9455c..f1a6f12 100644
  struct server *
  server_init(struct config *conf, struct fdm *fdm, struct reaper *reaper,
              struct wayland *wayl)
-@@ -648,6 +685,9 @@ server_init(struct config *conf, struct fdm *fdm, struct reaper *reaper,
+@@ -631,6 +667,9 @@ server_init(struct config *conf, struct fdm *fdm, struct reaper *reaper,
      if (!fdm_add(fdm, fd, EPOLLIN, &fdm_server, server))
          goto err;
  
@@ -348,7 +347,7 @@ index 3b9455c..f1a6f12 100644
      LOG_INFO("accepting connections on %s", sock_path != NULL ? sock_path : "socket provided through socket activation");
  
      return server;
-@@ -665,6 +705,9 @@ server_destroy(struct server *server)
+@@ -648,6 +687,9 @@ server_destroy(struct server *server)
      if (server == NULL)
          return;
  
@@ -1866,7 +1865,7 @@ index 0000000..b128b7e
 +
 +const char *session_window_name(const struct session_window *w);
 diff --git a/terminal.c b/terminal.c
-index e9e10e8..2924d90 100644
+index beee1f9..33761e8 100644
 --- a/terminal.c
 +++ b/terminal.c
 @@ -24,6 +24,7 @@
@@ -1883,10 +1882,10 @@ index e9e10e8..2924d90 100644
            struct wayland *wayl, const char *foot_exe, const char *cwd,
 -          const char *token, const char *pty_path,
 +          const char *token, const char *toplevel_name, const char *pty_path,
-           int slave_argc, char *const *slave_argv, const char *const *slave_envp,
-           int foot_argc, const char *const *foot_argv,
+           int argc, char *const *argv, const char *const *envp,
            void (*shutdown_cb)(void *data, int exit_code), void *shutdown_data)
-@@ -1459,7 +1460,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+ {
+@@ -1453,7 +1454,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
      term->scale = tll_front(term->wl->monitors).scale;
  
      /* Initialize the Wayland window backend */
@@ -1895,7 +1894,7 @@ index e9e10e8..2924d90 100644
          goto err;
  
      /* Load fonts */
-@@ -1816,6 +1817,132 @@ sig_alarm(int signo)
+@@ -1810,6 +1811,132 @@ sig_alarm(int signo)
      alarm_raised = 1;
  }
  
@@ -2029,19 +2028,18 @@ index e9e10e8..2924d90 100644
  term_destroy(struct terminal *term)
  {
 diff --git a/terminal.h b/terminal.h
-index 3b5bef7..afb1916 100644
+index 32145ca..7566e95 100644
 --- a/terminal.h
 +++ b/terminal.h
-@@ -846,7 +846,7 @@ struct config;
+@@ -842,13 +842,15 @@ struct config;
  struct terminal *term_init(
      const struct config *conf, struct fdm *fdm, struct reaper *reaper,
      struct wayland *wayl, const char *foot_exe, const char *cwd,
 -    const char *token, const char *pty_path,
 +    const char *token, const char *toplevel_name, const char *pty_path,
-     int slave_argc, char *const *slave_argv, const char *const *slave_envp,
-     int foot_argc, const char *const *foot_argv,
+     int argc, char *const *argv, const char *const *envp,
      void (*shutdown_cb)(void *data, int exit_code), void *shutdown_data);
-@@ -854,6 +854,8 @@ struct terminal *term_init(
+ 
  bool term_shutdown(struct terminal *term);
  int term_destroy(struct terminal *term);
  
@@ -2051,10 +2049,10 @@ index 3b5bef7..afb1916 100644
  void term_single_shift(struct terminal *term, enum charset_designator idx);
  
 diff --git a/wayland.c b/wayland.c
-index a47764e..9d317db 100644
+index f15c168..bedc205 100644
 --- a/wayland.c
 +++ b/wayland.c
-@@ -1570,6 +1570,15 @@ handle_global(void *data, struct wl_registry *registry,
+@@ -1567,6 +1567,15 @@ handle_global(void *data, struct wl_registry *registry,
              wayl->registry, name, &xdg_toplevel_icon_manager_v1_interface, required);
      }
  
@@ -2070,7 +2068,7 @@ index a47764e..9d317db 100644
      else if (streq(interface, xdg_system_bell_v1_interface.name)) {
          const uint32_t required = 1;
          if (!verify_iface_version(interface, version, required))
-@@ -1984,6 +1993,8 @@ wayl_destroy(struct wayland *wayl)
+@@ -1981,6 +1990,8 @@ wayl_destroy(struct wayland *wayl)
          xdg_system_bell_v1_destroy(wayl->system_bell);
      if (wayl->toplevel_icon_manager != NULL)
          xdg_toplevel_icon_manager_v1_destroy(wayl->toplevel_icon_manager);
@@ -2079,7 +2077,7 @@ index a47764e..9d317db 100644
      if (wayl->single_pixel_manager != NULL)
          wp_single_pixel_buffer_manager_v1_destroy(wayl->single_pixel_manager);
      if (wayl->fractional_scale_manager != NULL)
-@@ -2057,7 +2068,7 @@ static const struct wp_fractional_scale_v1_listener fractional_scale_listener =
+@@ -2054,7 +2065,7 @@ static const struct wp_fractional_scale_v1_listener fractional_scale_listener =
  };
  
  struct wl_window *
@@ -2088,7 +2086,7 @@ index a47764e..9d317db 100644
  {
      struct wayland *wayl = term->wl;
      const struct config *conf = term->conf;
-@@ -2113,6 +2124,11 @@ wayl_win_init(struct terminal *term, const char *token)
+@@ -2110,6 +2121,11 @@ wayl_win_init(struct terminal *term, const char *token)
  
      xdg_toplevel_set_app_id(win->xdg_toplevel, conf->app_id);
  
@@ -2100,7 +2098,7 @@ index a47764e..9d317db 100644
  #if defined(HAVE_XDG_TOPLEVEL_TAG)
      if (conf->toplevel_tag != NULL && conf->toplevel_tag[0] != '\0') {
          if (wayl->toplevel_tag_manager != NULL) {
-@@ -2350,6 +2366,8 @@ wayl_win_destroy(struct wl_window *win)
+@@ -2347,6 +2363,8 @@ wayl_win_destroy(struct wl_window *win)
          wl_callback_destroy(win->frame_callback);
      if (win->xdg_toplevel_decoration != NULL)
          zxdg_toplevel_decoration_v1_destroy(win->xdg_toplevel_decoration);
@@ -2110,7 +2108,7 @@ index a47764e..9d317db 100644
          xdg_toplevel_destroy(win->xdg_toplevel);
      if (win->xdg_surface != NULL)
 diff --git a/wayland.h b/wayland.h
-index 05be8eb..5a93feb 100644
+index 11a3836..0a6f3d4 100644
 --- a/wayland.h
 +++ b/wayland.h
 @@ -19,6 +19,7 @@
@@ -2121,7 +2119,7 @@ index 05be8eb..5a93feb 100644
  #include <xdg-shell.h>
  #include <xdg-system-bell-v1.h>
  #include <xdg-toplevel-icon-v1.h>
-@@ -385,6 +386,7 @@ struct wl_window {
+@@ -382,6 +383,7 @@ struct wl_window {
      int preferred_buffer_scale;
  
      struct zxdg_toplevel_decoration_v1 *xdg_toplevel_decoration;
@@ -2129,7 +2127,7 @@ index 05be8eb..5a93feb 100644
  
      enum csd_mode csd_mode;
  
-@@ -488,6 +490,9 @@ struct wayland {
+@@ -485,6 +487,9 @@ struct wayland {
  
      struct xdg_toplevel_icon_manager_v1 *toplevel_icon_manager;
  
@@ -2139,7 +2137,7 @@ index 05be8eb..5a93feb 100644
      struct xdg_system_bell_v1 *system_bell;
  
      struct {
-@@ -546,7 +551,8 @@ void wayl_surface_scale_explicit_width_height(
+@@ -543,7 +548,8 @@ void wayl_surface_scale_explicit_width_height(
      const struct wl_window *win, const struct wayl_surface *surf,
      int width, int height, float scale);
  

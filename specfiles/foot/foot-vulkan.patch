@@ -1,8 +1,8 @@
 diff --git a/config.c b/config.c
-index 1dbdf4f..381737c 100644
+index 0f53be0..76dd7d9 100644
 --- a/config.c
 +++ b/config.c
-@@ -3062,6 +3062,14 @@ parse_section_tweak(struct context *ctx)
+@@ -3049,6 +3049,14 @@ parse_section_tweak(struct context *ctx)
      else if (streq(key, "pre-apply-damage"))
          return value_to_bool(ctx, &conf->tweak.preapply_damage);
  
@@ -30,10 +30,10 @@ index 73761f1..27715d4 100644
  
      struct {
 diff --git a/doc/foot.ini.5.scd b/doc/foot.ini.5.scd
-index d3d45f4..6587e91 100644
+index f7cc3fc..d60ed48 100644
 --- a/doc/foot.ini.5.scd
 +++ b/doc/foot.ini.5.scd
-@@ -2201,6 +2201,13 @@ any of these options.
+@@ -2198,6 +2198,13 @@ any of these options.
  	
  	Default: _auto_
  
@@ -48,7 +48,7 @@ index d3d45f4..6587e91 100644
  	Boolean. When enabled, foot will attempt to "pre-apply" the damage
  	from the last frame when foot is forced to double-buffer
 diff --git a/main.c b/main.c
-index 27f93ee..34353e5 100644
+index c3c7971..48e33bc 100644
 --- a/main.c
 +++ b/main.c
 @@ -31,6 +31,7 @@
@@ -59,7 +59,7 @@ index 27f93ee..34353e5 100644
  #include "xmalloc.h"
  #include "xsnprintf.h"
  #include "uri.h"
-@@ -659,6 +660,9 @@ main(int argc, char *const *argv)
+@@ -645,6 +646,9 @@ main(int argc, char *const *argv)
          goto out;
      }
  
@@ -69,7 +69,7 @@ index 27f93ee..34353e5 100644
      if ((renderer = render_init(fdm, wayl)) == NULL)
          goto out;
  
-@@ -724,6 +728,7 @@ out:
+@@ -710,6 +714,7 @@ out:
      term_destroy(term);
  
      shm_fini();
@@ -78,7 +78,7 @@ index 27f93ee..34353e5 100644
      wayl_destroy(wayl);
      key_binding_manager_destroy(key_binding_manager);
 diff --git a/meson.build b/meson.build
-index bf4afe5..50e3e50 100644
+index 6093b22..ae87f43 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -165,6 +165,16 @@ endif
@@ -119,7 +119,7 @@ index bf4afe5..50e3e50 100644
    install: true)
  
 diff --git a/render.c b/render.c
-index bc1e6ab..2455081 100644
+index 2bc4414..72b68e1 100644
 --- a/render.c
 +++ b/render.c
 @@ -44,8 +44,56 @@
@@ -196,8 +196,8 @@ index bc1e6ab..2455081 100644
 +        term->render.margins || buf->vk != NULL)
      {
          force_full_repaint(term, buf);
-         term->render.margins = false;
-@@ -3709,6 +3759,9 @@ grid_render(struct terminal *term)
+     }
+@@ -3708,6 +3758,9 @@ grid_render(struct terminal *term)
          }
      }
  
@@ -256,7 +256,7 @@ index 0000000..fbe1c25
 +    md = mode;
 +}
 diff --git a/shm.c b/shm.c
-index 66d725b..62421f2 100644
+index 5c1573a..25677f9 100644
 --- a/shm.c
 +++ b/shm.c
 @@ -21,6 +21,7 @@
@@ -326,7 +326,7 @@ index 66d725b..62421f2 100644
      /*
       * No existing buffer available. Create a new one by:
       *
-@@ -1108,3 +1147,12 @@ shm_chain_bit_depth(const struct buffer_chain *chain)
+@@ -1107,3 +1146,12 @@ shm_chain_bit_depth(const struct buffer_chain *chain)
  #endif
          : SHM_BITS_10;
  }
@@ -360,7 +360,7 @@ index c58a853..87448ff 100644
  enum shm_bit_depth shm_chain_bit_depth(const struct buffer_chain *chain);
   
 diff --git a/terminal.c b/terminal.c
-index 2924d90..6614916 100644
+index 33761e8..d2cd7b0 100644
 --- a/terminal.c
 +++ b/terminal.c
 @@ -45,6 +45,7 @@
@@ -371,7 +371,7 @@ index 2924d90..6614916 100644
  #include "xmalloc.h"
  #include "xsnprintf.h"
  
-@@ -1283,6 +1284,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+@@ -1282,6 +1283,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
      }
  
      /* Initialize configure-based terminal attributes */
@@ -379,7 +379,7 @@ index 2924d90..6614916 100644
      *term = (struct terminal) {
          .fdm = fdm,
          .reaper = reaper,
-@@ -1365,7 +1367,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+@@ -1364,7 +1366,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
          .wl = wayl,
          .render = {
              .chains = {
@@ -388,7 +388,7 @@ index 2924d90..6614916 100644
                                        desired_bit_depth, &render_buffer_release_callback, term),
                  .search = shm_chain_new(wayl, false, 1 ,desired_bit_depth, NULL, NULL),
                  .scrollback_indicator = shm_chain_new(wayl, false, 1, desired_bit_depth, NULL, NULL),
-@@ -1386,7 +1388,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+@@ -1385,7 +1387,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
                  .timer_fd = app_id_update_fd,
              },
              .workers = {
@@ -397,15 +397,15 @@ index 2924d90..6614916 100644
                  .queue = tll_init(),
              },
          },
-@@ -1417,6 +1419,8 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
-         .argc = foot_argc,
-         .argv = xcalloc(foot_argc, sizeof(char *)),
+@@ -1414,6 +1416,8 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+ #endif
+         .active_notifications = tll_init(),
      };
 +    if (vk)
 +        shm_chain_set_vulkan(term->render.chains.grid);
  
-     for (int i = 0; i < foot_argc; i++)
-         term->argv[i] = xstrdup(foot_argv[i]);
+     pixman_region32_init(&term->render.last_overlay_clip);
+ 
 diff --git a/vulkan.c b/vulkan.c
 new file mode 100644
 index 0000000..1d8edd4
@@ -1439,10 +1439,10 @@ index 0000000..5ab117d
 +                    int n, const pixman_trapezoid_t *traps);
 +pixman_image_t *vkr_solid(const pixman_color_t *color);
 diff --git a/wayland.c b/wayland.c
-index 9d317db..b7185f4 100644
+index bedc205..a2c255a 100644
 --- a/wayland.c
 +++ b/wayland.c
-@@ -1265,6 +1265,25 @@ fdm_repeat(struct fdm *fdm, int fd, int events, void *data)
+@@ -1262,6 +1262,25 @@ fdm_repeat(struct fdm *fdm, int fd, int events, void *data)
      return true;
  }
  
@@ -1468,7 +1468,7 @@ index 9d317db..b7185f4 100644
  static void
  handle_global(void *data, struct wl_registry *registry,
                uint32_t name, const char *interface, uint32_t version)
-@@ -1551,6 +1570,16 @@ handle_global(void *data, struct wl_registry *registry,
+@@ -1548,6 +1567,16 @@ handle_global(void *data, struct wl_registry *registry,
              wayl->shape_manager_version);
      }
  
@@ -1485,7 +1485,7 @@ index 9d317db..b7185f4 100644
      else if (streq(interface, wp_single_pixel_buffer_manager_v1_interface.name)) {
          const uint32_t required = 1;
          if (!verify_iface_version(interface, version, required))
-@@ -1997,6 +2026,8 @@ wayl_destroy(struct wayland *wayl)
+@@ -1994,6 +2023,8 @@ wayl_destroy(struct wayland *wayl)
          xdg_session_manager_v1_destroy(wayl->session_manager);
      if (wayl->single_pixel_manager != NULL)
          wp_single_pixel_buffer_manager_v1_destroy(wayl->single_pixel_manager);
@@ -1495,7 +1495,7 @@ index 9d317db..b7185f4 100644
          wp_fractional_scale_manager_v1_destroy(wayl->fractional_scale_manager);
      if (wayl->viewporter != NULL)
 diff --git a/wayland.h b/wayland.h
-index 5a93feb..bc3b838 100644
+index 0a6f3d4..3ed68b2 100644
 --- a/wayland.h
 +++ b/wayland.h
 @@ -11,6 +11,7 @@
@@ -1506,7 +1506,7 @@ index 5a93feb..bc3b838 100644
  #include <presentation-time.h>
  #include <primary-selection-unstable-v1.h>
  #include <single-pixel-buffer-v1.h>
-@@ -487,6 +488,8 @@ struct wayland {
+@@ -484,6 +485,8 @@ struct wayland {
      int shape_manager_version;
  
      struct wp_single_pixel_buffer_manager_v1 *single_pixel_manager;

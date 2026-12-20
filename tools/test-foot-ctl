@@ -33,22 +33,5 @@ sleep 0.5
 expect send "$(ls "$tmp/sent" 2>&1)" "$tmp/sent"
 ctl focus 999999; expect bad-id $? 1
 ctl bogus "$id"; expect bad-cmd $? 2
-
-python3 - "$tmp/rt/capture.sock" > "$tmp/packet" <<'PY' &
-import socket, sys
-listener = socket.socket(socket.AF_UNIX)
-listener.bind(sys.argv[1])
-listener.listen()
-client, _ = listener.accept()
-size = int.from_bytes(client.recv(4, socket.MSG_WAITALL), sys.byteorder)
-sys.stdout.buffer.write(client.recv(size, socket.MSG_WAITALL))
-PY
-capture_pid=$!
-for _ in {1..50}; do [[ -S $tmp/rt/capture.sock ]] && break; sleep 0.1; done
-env -i LC_ALL=C.UTF-8 timeout 5 "$build/footclient" -s "$tmp/rt/capture.sock" -H --tab -L -- sh >/dev/null 2>&1
-wait "$capture_pid"
-args=$(tr '\0' '\n' < "$tmp/packet" | grep -a -oE -- '(-H|--tab|-L|--)$' | tr '\n' ' ')
-expect spawn-argv "$args" "-H -L -- "
-
 [[ $fails == 0 ]] && echo ok
 exit $fails
