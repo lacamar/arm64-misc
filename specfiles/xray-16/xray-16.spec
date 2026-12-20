@@ -1,6 +1,6 @@
 %global bumpver 49
 
-%global commit e973013044fd9afcfa4eb214a811988d14b71a0d
+%global commit 6ed63c076168a0763c57822ff9ed9982554be636
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:       xray-16
@@ -93,6 +93,9 @@ export CXXFLAGS="%{build_cxxflags} -Wno-error=overloaded-virtual"
 %{_datadir}/openxray/*
 
 %changelog
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 2921.2025.1^49.git.6ed63c0-1
+- Update to commit 6ed63c076168a0763c57822ff9ed9982554be636
+
 * Tue Nov 24 2026 Lachlan Marie <lchlnm@pm.me> - 2921.2025.1^49.git.e973013-1
 - Update to commit e973013044fd9afcfa4eb214a811988d14b71a0d
 
