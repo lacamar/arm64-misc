@@ -4,7 +4,7 @@
 
 Name:           credentialsd
 Version:        0.4.0
-Release:        11%{?dist}
+Release:        10%{?dist}
 Summary:        xdg-desktop-portal backend for WebAuthn credentials
 
 License:        LGPL-3.0-only
@@ -19,10 +19,6 @@ Patch1:         libwebauthn-hybrid-maxmsgsize.patch
 Patch2:         credentialsd-webext-all-frames.patch
 Patch3:         credentialsd-cancel-on-ui-close.patch
 Patch4:         credentialsd-portal-cancel.patch
-
-%if 0%{?fedora} == 43
-ExcludeArch:    %{x86_64}
-%endif
 
 BuildRequires:  blueprint-compiler >= 0.20.4
 BuildRequires:  cargo
@@ -139,9 +135,6 @@ done
 %{_datadir}/credentialsd/
 
 %changelog
-* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.0-11
-- Skip fedora-43 on x86_64 (blueprint-compiler too old)
-
 * Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.0-10
 - Update lwa to 9ce86238e19a07e96f43457872bce76836f046ef
 
