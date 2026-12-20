@@ -3,11 +3,16 @@
 
 Name:           scenefx
 Version:        0.5
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        A drop-in wlroots replacement that allows eye-candy effects
 License:        MIT
 URL:            https://github.com/wlrfx/scenefx
 Source0:        %{url}/archive/refs/tags/%{version}.tar.gz#/%{name}-%{version}.tar.gz
+
+%if 0%{?fedora} == 43
+ExcludeArch:    %{x86_64}
+%endif
+
 BuildRequires:  gcc-c++
 BuildRequires:  libevdev-devel
 BuildRequires:  pixman-devel
@@ -57,6 +62,9 @@ This package provides all the necessary files for development with %{name}
 %{_libdir}/pkgconfig/scenefx-%{apiver}.pc
 
 %changelog
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 0.5-4
+- Skip fedora-43 on x86_64 (wlroots too old)
+
 * Mon Nov 16 2026 Lachlan Marie <lchlnm@pm.me> - 0.5-3
 - Exclude f43 COPR chroot (deps unavailable)
 
