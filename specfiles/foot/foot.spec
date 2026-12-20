@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.28.0
-Release:        46%{?dist}
+Release:        45%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -184,9 +184,6 @@ desktop-file-validate \
 
 
 %changelog
-* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-46
-- Fix uninitialized sidebar hover row on x86_64
-
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-45
 - Add sidebar button to merge into another window
 
