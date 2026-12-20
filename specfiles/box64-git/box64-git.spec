@@ -7,7 +7,7 @@
 
 Name:           %{_name}-git
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Conflicts:      %{_name}
 Provides:       %{_name} = %{version}-%{release}
 Summary:        Linux userspace x86_64 emulator with a twist, targeted at ARM64
@@ -157,6 +157,30 @@ fi
 %{_binfmtdir}/box64.conf
 
 %changelog
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.5.1^71.git.12e64ac-2
+- Update element-desktop to 1.12.38
+- make the pnpm store download resumable, stop the pnpm self-download, and remove the matrix-js-sdk sy
+- sort the python-findmy changelog so just test passes
+- Rebased 0003-render-color-managed-gpu-hdr.patch onto swayimg ea7f7053 (avif/jxl/png/webp first-frame
+- Updated niri-git to 042784b7 and regenerated 7 patches (session-management, wp-protocols, pr4118, pr
+- Update xdg-desktop-portal to 1.22.2-1. Rebased the rejected hunks in pr-1938.patch (dex_init after e
+- Limit cass to aarch64 with ExclusiveArch and bump to 0.12.0-2. Build 11561073 failed only in the x86
+- all 4 aarch64 chroots passed. No new COPR build was run
+- Skip fedora-43-x86_64 for credentialsd with a conditional ExcludeArch (f43 has blueprint-compiler 0.
+- the fedora-43-aarch64 directive is kept
+- release 0.4.0-11
+- not rebuilt in COPR
+- Fixed the x86_64 COPR failure of foot: in foot-tabs.patch, set_hover() could read row before sidebar
+- scenefx: exclude x86_64 on Fedora 43, which has wlroots 0.19.3 while scenefx 0.5 needs >= 0.20
+- release 0.5-4
+- Update foot to 1.29.0 and rebase the five downstream patches affected by the new term_init arguments
+- strip --tab from the argv that spawn-terminal reuses, with a test
+- niri-git updated to d9656a7b and smithay ac5991ed
+- pr4118 and color-management patches regenerated
+- pr4001 dropped because upstream implements pointer warp (upstream rejects warps while the pointer is
+- bumpver 39 for upgrade ordering. No full RPM or COPR build was run
+- Rebased patch 0003 onto swayimg 646c233 (lazy buffer allocation), bumped the spec to 5.7^3.git.646c2
+
 * Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.5.1^71.git.12e64ac-1
 - Update to commit 12e64ac95ea6559fe17704301b20c9a7032398f7
 
