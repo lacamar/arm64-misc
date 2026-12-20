@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        3%{?dist}
+Release:        2%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -91,7 +91,6 @@ Patch:          niri-max-fps.patch
 Patch:          niri-frame-callback-rate-fixes.patch
 Patch:          niri-vulkan-damage-render-area.patch
 Patch:          niri-edr-on-demand.patch
-Patch:          niri-vulkan-offscreen-pre.patch
 
 BuildRequires:  cargo-rpm-macros >= 26
 BuildRequires:  pkgconfig(udev)
@@ -202,10 +201,6 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
-* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.1c42182a-3
-- Record independent offscreen draws in pre command buffer
-- Keep main render pass open during xray blur
-
 * Fri Dec 18 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.1c42182a-2
 - niri-git: updated to 1c42182a and smithay c1328901
 - rebased local-tweaks and smithay-apple-planes patches
