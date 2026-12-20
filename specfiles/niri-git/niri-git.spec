@@ -26,13 +26,13 @@
 
 %global bumpver 38
 %global tag 26.04
-%global commit 1c42182a3e4bc9718dfbd7075c3a18247b14f07c
+%global commit 042784b74fa9bcdb94818cd16d65a983981694e9
 %global shortcommit %{sub %{commit} 1 8}
 %global smithay_commit c132890145517efe8a114767357afa392b7862dc
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -201,6 +201,11 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.042784b7-1
+- Update to commit 042784b74fa9bcdb94818cd16d65a983981694e9
+- Rebase session-management, wp-protocols, pr4118, pr4001 patches
+- Rebase color-management, output-power, fifo-orphan-surfaces patches
+
 * Fri Dec 18 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^38.git.1c42182a-2
 - niri-git: updated to 1c42182a and smithay c1328901
 - rebased local-tweaks and smithay-apple-planes patches

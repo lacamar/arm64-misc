@@ -1,8 +1,8 @@
 diff --git a/docs/wiki/Configuration:-Window-Rules.md b/docs/wiki/Configuration:-Window-Rules.md
-index 0d7e820f..4d83b63d 100644
+index 703d0c31..7c844ab5 100644
 --- a/docs/wiki/Configuration:-Window-Rules.md
 +++ b/docs/wiki/Configuration:-Window-Rules.md
-@@ -198,13 +198,31 @@ You can find the title and the app ID of a window by running `niri msg pick-wind
+@@ -201,13 +201,31 @@ You can find the title and the app ID of a window by running `niri msg pick-wind
  
  > [!TIP]
  > Another way to find the window title and app ID is to configure the `wlr/taskbar` module in [Waybar](https://github.com/Alexays/Waybar) to include them in the tooltip:
@@ -36,10 +36,10 @@ index 0d7e820f..4d83b63d 100644
  
  Can be `true` or `false`.
 diff --git a/niri-config/src/lib.rs b/niri-config/src/lib.rs
-index 195f948f..2c9e40b8 100644
+index 9af41fec..7408c03a 100644
 --- a/niri-config/src/lib.rs
 +++ b/niri-config/src/lib.rs
-@@ -2255,6 +2255,7 @@ mod tests {
+@@ -2259,6 +2259,7 @@ mod tests {
                              is_window_cast_target: None,
                              is_urgent: None,
                              at_startup: None,
@@ -47,7 +47,7 @@ index 195f948f..2c9e40b8 100644
                          },
                      ],
                      excludes: [
-@@ -2274,6 +2275,7 @@ mod tests {
+@@ -2278,6 +2279,7 @@ mod tests {
                              is_window_cast_target: None,
                              is_urgent: None,
                              at_startup: None,
@@ -55,7 +55,7 @@ index 195f948f..2c9e40b8 100644
                          },
                          Match {
                              app_id: None,
-@@ -2289,6 +2291,7 @@ mod tests {
+@@ -2293,6 +2295,7 @@ mod tests {
                              is_window_cast_target: None,
                              is_urgent: None,
                              at_startup: None,
@@ -64,10 +64,10 @@ index 195f948f..2c9e40b8 100644
                      ],
                      default_column_width: None,
 diff --git a/niri-config/src/window_rule.rs b/niri-config/src/window_rule.rs
-index 4f79fc58..eddc0a08 100644
+index 824bcc34..c02d7001 100644
 --- a/niri-config/src/window_rule.rs
 +++ b/niri-config/src/window_rule.rs
-@@ -154,6 +154,8 @@ pub struct Match {
+@@ -156,6 +156,8 @@ pub struct Match {
      pub is_urgent: Option<bool>,
      #[knuffel(property)]
      pub at_startup: Option<bool>,
@@ -77,10 +77,10 @@ index 4f79fc58..eddc0a08 100644
  
  #[derive(knuffel::Decode, Debug, Clone, Copy, PartialEq)]
 diff --git a/niri-ipc/src/lib.rs b/niri-ipc/src/lib.rs
-index cb8d8beb..87bc662f 100644
+index 95488d58..db708f53 100644
 --- a/niri-ipc/src/lib.rs
 +++ b/niri-ipc/src/lib.rs
-@@ -1481,6 +1481,8 @@ pub struct Window {
+@@ -1691,6 +1691,8 @@ pub struct Window {
      ///
      /// The timestamp comes from the monotonic clock.
      pub focus_timestamp: Option<Timestamp>,
@@ -89,7 +89,7 @@ index cb8d8beb..87bc662f 100644
  }
  
  /// A moment in time.
-@@ -1539,6 +1541,16 @@ pub struct WindowLayout {
+@@ -1749,6 +1751,16 @@ pub struct WindowLayout {
      pub window_offset_in_tile: (f64, f64),
  }
  
@@ -107,7 +107,7 @@ index cb8d8beb..87bc662f 100644
  #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
  #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 diff --git a/src/handlers/mod.rs b/src/handlers/mod.rs
-index c260f892..8f52bec3 100644
+index 1a978c80..1a2adca3 100644
 --- a/src/handlers/mod.rs
 +++ b/src/handlers/mod.rs
 @@ -23,6 +23,7 @@ use smithay::input::tablet::TabletSeatHandler;
@@ -126,7 +126,7 @@ index c260f892..8f52bec3 100644
  
  pub use crate::handlers::xdg_shell::KdeDecorationsModeState;
  use crate::input::click_grab::ClickGrab;
-@@ -824,6 +826,16 @@ impl XdgActivationHandler for State {
+@@ -855,6 +857,16 @@ impl XdgActivationHandler for State {
      }
  }
  
@@ -182,7 +182,7 @@ index 9c7c493c..972177b1 100644
          "  Is floating: {}",
          if window.is_floating { "yes" } else { "no" }
 diff --git a/src/ipc/server.rs b/src/ipc/server.rs
-index 0e1bebeb..2c5fb3c3 100644
+index b5e53f05..630089e3 100644
 --- a/src/ipc/server.rs
 +++ b/src/ipc/server.rs
 @@ -18,7 +18,7 @@ use niri_config::OutputName;
@@ -257,10 +257,10 @@ index 0e1bebeb..2c5fb3c3 100644
  }
  
 diff --git a/src/niri.rs b/src/niri.rs
-index c6bdb2c6..f80bd63a 100644
+index 24024cf9..f1e68cf5 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
-@@ -126,6 +126,7 @@ use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
+@@ -127,6 +127,7 @@ use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
  use smithay::wayland::virtual_pointer::VirtualPointerManagerState;
  use smithay::wayland::xdg_activation::XdgActivationState;
  use smithay::wayland::xdg_foreign::XdgForeignState;
@@ -268,32 +268,32 @@ index c6bdb2c6..f80bd63a 100644
  use wayland_server::protocol::wl_output::WlOutput;
  
  #[cfg(feature = "dbus")]
-@@ -360,6 +361,7 @@ pub struct Niri {
-     pub activation_state: XdgActivationState,
+@@ -369,6 +370,7 @@ pub struct Niri {
      pub mutter_x11_interop_state: MutterX11InteropManagerState,
+     pub xx_hotkey_state: XxHotkeyManagerState,
      pub session_management_state: SessionManagementState,
 +    pub xdg_toplevel_tag_manager: XdgToplevelTagManager,
  
      // This will not work as is outside of tests, so it is gated with #[cfg(test)] for now. In
      // particular, shaders will need to learn about the single pixel buffer. Also, it must be
-@@ -2850,6 +2852,7 @@ impl Niri {
+@@ -2830,6 +2832,7 @@ impl Niri {
  
          let mutter_x11_interop_state =
              MutterX11InteropManagerState::new::<State, _>(&display_handle, move |_| true);
 +        let xdg_toplevel_tag_manager = XdgToplevelTagManager::new::<State>(&display_handle);
  
-         let session_management_state = SessionManagementState::new(&display_handle);
-         event_loop
-@@ -3074,6 +3077,7 @@ impl Niri {
-             activation_state,
+         // We don't have any user consent dialog for xx-hotkey-v1 for now, so don't let sandboxed
+         // clients access it. Otherwise they can overwrite a lot of commonly used keys like Ctrl+X.
+@@ -3085,6 +3088,7 @@ impl Niri {
              mutter_x11_interop_state,
+             xx_hotkey_state,
              session_management_state,
 +            xdg_toplevel_tag_manager,
              #[cfg(test)]
              single_pixel_buffer_state,
  
 diff --git a/src/window/mod.rs b/src/window/mod.rs
-index a140aa5e..8a4bc516 100644
+index b0db4ad2..933d64e3 100644
 --- a/src/window/mod.rs
 +++ b/src/window/mod.rs
 @@ -11,11 +11,11 @@ use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
@@ -310,7 +310,7 @@ index a140aa5e..8a4bc516 100644
  
  pub mod mapped;
  pub use mapped::Mapped;
-@@ -195,7 +195,20 @@ impl ResolvedWindowRules {
+@@ -198,7 +198,20 @@ impl ResolvedWindowRules {
  
          let mut resolved = ResolvedWindowRules::default();
  
@@ -332,7 +332,7 @@ index a140aa5e..8a4bc516 100644
              // Ensure server_pending like in Smithay's with_pending_state().
              if role.server_pending.is_none() {
                  role.server_pending = Some(role.current_server_state().clone());
-@@ -212,7 +225,7 @@ impl ResolvedWindowRules {
+@@ -215,7 +228,7 @@ impl ResolvedWindowRules {
                          }
                      }
  
@@ -341,7 +341,7 @@ index a140aa5e..8a4bc516 100644
                  };
  
                  if !(rule.matches.is_empty() || rule.matches.iter().any(matches)) {
-@@ -409,7 +422,12 @@ impl ResolvedWindowRules {
+@@ -416,7 +429,12 @@ impl ResolvedWindowRules {
      }
  }
  
@@ -355,7 +355,7 @@ index a140aa5e..8a4bc516 100644
      // Must be ensured by the caller.
      let server_pending = role.server_pending.as_ref().unwrap();
  
-@@ -453,6 +471,15 @@ fn window_matches(window: WindowRef, role: &XdgToplevelSurfaceRoleAttributes, m:
+@@ -460,6 +478,15 @@ fn window_matches(window: WindowRef, role: &XdgToplevelSurfaceRoleAttributes, m:
          }
      }
  
