@@ -2,12 +2,12 @@
 %global _name box64
 %global tag 0.4.5.1
 
-%global commit 12e64ac95ea6559fe17704301b20c9a7032398f7
+%global commit b954f7d9fb1667329198e9b2f34c37b4df55cc0a
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           %{_name}-git
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Conflicts:      %{_name}
 Provides:       %{_name} = %{version}-%{release}
 Summary:        Linux userspace x86_64 emulator with a twist, targeted at ARM64
@@ -157,6 +157,9 @@ fi
 %{_binfmtdir}/box64.conf
 
 %changelog
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.5.1^71.git.b954f7d-1
+- Update to commit b954f7d9fb1667329198e9b2f34c37b4df55cc0a
+
 * Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.5.1^71.git.12e64ac-2
 - Update element-desktop to 1.12.38
 - make the pnpm store download resumable, stop the pnpm self-download, and remove the matrix-js-sdk sy
