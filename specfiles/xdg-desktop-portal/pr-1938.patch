@@ -191,12 +191,12 @@ Index: xdg-desktop-portal-1.22.1/src/xdp-main.c
  
  #include "xdp-context.h"
  
-@@ -170,6 +171,8 @@ main (int argc, char *argv[])
-       "GTK_USE_PORTAL", NULL,
-       NULL);
+@@ -162,6 +163,8 @@ main (int argc, char *argv[])
+   bind_textdomain_codeset (GETTEXT_PACKAGE, "UTF-8");
+   textdomain (GETTEXT_PACKAGE);
  
 +  dex_init ();
 +
-   option_context = g_option_context_new ("- desktop portal");
-   g_option_context_set_summary (option_context,
-     "A portal service for flatpak and other desktop containment frameworks.");
+   /* Note: if you add any more environment variables here, update
+    * handle_launch() in dynamic-launcher.c to unset them before launching apps
+    */
