@@ -3,8 +3,8 @@
 %global fcft_minver 3.3.1
 
 Name:           foot
-Version:        1.28.0
-Release:        46%{?dist}
+Version:        1.29.0
+Release:        1%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -184,6 +184,11 @@ desktop-file-validate \
 
 
 %changelog
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-1
+- Update to 1.29.0
+- Rebase session, Vulkan, tabs, pointer and ctl patches
+- Keep spawn-terminal opening windows from --tab clients
+
 * Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-46
 - Fix uninitialized sidebar hover row on x86_64
 

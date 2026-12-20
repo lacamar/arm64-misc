@@ -1,45 +1,75 @@
 diff --git a/client-protocol.h b/client-protocol.h
-index 83415fe..9b720a6 100644
+index 3b37468..a1ea07b 100644
 --- a/client-protocol.h
 +++ b/client-protocol.h
-@@ -17,3 +17,4 @@ struct client_data {
+@@ -36,7 +36,8 @@ struct client_data {
+     bool xdga_token:1;
+     bool tab:1;
      bool focus:1;
 -    uint8_t reserved:3;
 +    bool ctl:1;
 +    uint8_t reserved:2;
  
+     uint8_t token_len;
+     uint16_t exe_len;
 diff --git a/client.c b/client.c
-index 5371508..77b19bd 100644
+index ac20dd9..a6f7042 100644
 --- a/client.c
 +++ b/client.c
-@@ -83,2 +83,3 @@ print_usage(const char *prog_name)
+@@ -81,6 +81,7 @@ print_usage(const char *prog_name)
+         "     --toplevel-tag=TAG                    set a custom toplevel tag\n"
+         "     --tab                                 open as a tab in the last focused window\n"
          "     --focus-tab=ID                        focus the tab with FOOT_TAB_ID (or a process inside it)\n"
 +        "     --ctl CMD [ARGS]                      list, focus ID, split ID, send ID TEXT, rename ID LABEL, pin ID 0|1\n"
          "  -w,--window-size-pixels=WIDTHxHEIGHT     initial width and height, in pixels\n"
-@@ -148,2 +149,3 @@ enum {
+         "  -W,--window-size-chars=WIDTHxHEIGHT      initial width and height, in characters\n"
+         "  -m,--maximized                           start in maximized mode\n"
+@@ -159,6 +160,7 @@ enum {
+     TOPLEVEL_TAG_OPTION = CHAR_MAX + 1,
+     TAB_OPTION = CHAR_MAX + 2,
      FOCUS_TAB_OPTION = CHAR_MAX + 3,
 +    CTL_OPTION = CHAR_MAX + 4,
  };
-@@ -168,2 +170,3 @@ main(int argc, char *const *argv)
+ 
+ int
+@@ -184,6 +186,7 @@ main(int argc, char *const *argv)
+         {"toplevel-tag",       required_argument, NULL, TOPLEVEL_TAG_OPTION},
+         {"tab",                no_argument,       NULL, TAB_OPTION},
          {"focus-tab",          required_argument, NULL, FOCUS_TAB_OPTION},
 +        {"ctl",                no_argument,       NULL, CTL_OPTION},
          {"window-size-pixels", required_argument, NULL, 'w'},
-@@ -197,2 +200,3 @@ main(int argc, char *const *argv)
+         {"window-size-chars",  required_argument, NULL, 'W'},
+         {"maximized",          no_argument,       NULL, 'm'},
+@@ -213,6 +216,7 @@ main(int argc, char *const *argv)
+     bool no_wait = false;
+     bool tab = false;
      char *focus_tab = NULL;
 +    bool ctl = false;
  
-@@ -249,2 +253,6 @@ main(int argc, char *const *argv)
+     /* For XDG activation */
+     const char *token = getenv("XDG_ACTIVATION_TOKEN");
+@@ -266,6 +270,10 @@ main(int argc, char *const *argv)
+             focus_tab = optarg;
+             break;
  
 +        case CTL_OPTION:
 +            ctl = true;
 +            break;
 +
          case TAB_OPTION:
-@@ -504,2 +512,3 @@ main(int argc, char *const *argv)
+             tab = true;
+             remove_arg(&foot_argc, foot_argv, optind - 1 - (argc - foot_argc));
+@@ -519,6 +527,7 @@ main(int argc, char *const *argv)
+         .no_wait = no_wait,
+         .tab = tab,
          .focus = focus_tab != NULL,
 +        .ctl = ctl,
          .xdga_token = xdga_token,
-@@ -642,2 +651,7 @@ main(int argc, char *const *argv)
+         .token_len = token_len,
+         .exe_len = exe_len,
+@@ -685,6 +694,11 @@ main(int argc, char *const *argv)
+     else
+         ret = exit_code;
  
 +    char reply[4096];
 +    for (ssize_t n; ctl && rcvd == sizeof(exit_code) &&
@@ -47,27 +77,37 @@ index 5371508..77b19bd 100644
 +        fwrite(reply, 1, n, stdout);
 +
  err:
+     free_string_list(&envp);
+     free_string_list(&overrides);
 diff --git a/doc/footclient.1.scd b/doc/footclient.1.scd
 index 6d19e2f..ed405fc 100644
 --- a/doc/footclient.1.scd
 +++ b/doc/footclient.1.scd
-@@ -54,0 +55,6 @@ terminal has terminated.
+@@ -52,6 +52,12 @@ terminal has terminated.
+ 	in the tab. Exits with 1 if no tab matches. The window is focused
+ 	when *XDG_ACTIVATION_TOKEN* is set, and marked urgent otherwise.
+ 
 +*--ctl* _CMD_ [_ARGS_]
 +	Run a tab command and exit. _CMD_ is *list*, *focus* _ID_, *split*
 +	_ID_, *send* _ID_ _TEXT_, *rename* _ID_ _LABEL_ or *pin* _ID_ *0*|*1*.
 +	*list* prints one line per tab: id, window id, active, pinned and
 +	title, separated by tabs. Exits with 1 if no tab matches _ID_.
 +
+ *-w*,*--window-size-pixels*=_WIDTHxHEIGHT_
+ 	Set initial window width and height, in pixels. Default: _700x500_.
+ 
 diff --git a/server.c b/server.c
-index 554c346..15ba4bc 100644
+index 7f766c0..54386c0 100644
 --- a/server.c
 +++ b/server.c
-@@ -376,2 +376,13 @@ fdm_client(struct fdm *fdm, int fd, int events, void *data)
+@@ -391,6 +391,17 @@ fdm_client(struct fdm *fdm, int fd, int events, void *data)
+         goto shutdown;
+     }
  
 +    if (cdata.ctl) {
 +        char *out = NULL;
 +        size_t out_len = 0;
-+        const int rc = tabs_ctl(server->wayl, cdata.argc, argv, &out, &out_len);
++        const int rc = tabs_ctl(server->wayl, cdata.slave_argc, slave_argv, &out, &out_len);
 +        client_send_exit_code(client, rc);
 +        if (write(client->fd, out, out_len) != (ssize_t)out_len)
 +            LOG_ERRNO("failed to write ctl reply to client");
@@ -76,11 +116,15 @@ index 554c346..15ba4bc 100644
 +    }
 +
      struct terminal_instance *instance = xmalloc(sizeof(struct terminal_instance));
+ 
+     const bool need_to_clone_conf =
 diff --git a/tabs.c b/tabs.c
-index 4cde198..cf34269 100644
+index ee05cac..94d5be3 100644
 --- a/tabs.c
 +++ b/tabs.c
-@@ -2999,2 +2999,15 @@ parent_pid(pid_t pid)
+@@ -2998,23 +2998,81 @@ parent_pid(pid_t pid)
+     return p != NULL && sscanf(p + 1, " %*c %d", &ppid) == 1 ? ppid : -1;
+ }
  
 +static struct terminal *
 +find_pid(struct wayland *wayl, pid_t pid)
@@ -96,7 +140,7 @@ index 4cde198..cf34269 100644
 +}
 +
  bool
-@@ -3002,16 +3015,61 @@ tabs_focus_pid(struct wayland *wayl, pid_t pid, const char *token)
+ tabs_focus_pid(struct wayland *wayl, pid_t pid, const char *token)
  {
 -    for (int depth = 0; pid > 1 && depth < 64; depth++, pid = parent_pid(pid)) {
 +    struct terminal *t = find_pid(wayl, pid);
@@ -167,12 +211,18 @@ index 4cde198..cf34269 100644
 +    fclose(out);
 +    return rc;
  }
+ 
+ /* Sorting: pinned tabs stay first, splits move as one row */
 diff --git a/tabs.h b/tabs.h
 index f37b020..f332072 100644
 --- a/tabs.h
 +++ b/tabs.h
-@@ -107,2 +107,4 @@ void tabs_dnd_run(struct wayland *wayl);
+@@ -105,6 +105,8 @@ void tabs_dnd_drop(struct wayland *wayl);
+ void tabs_dnd_run(struct wayland *wayl);
+ 
  bool tabs_focus_pid(struct wayland *wayl, pid_t pid, const char *token);
 +int tabs_ctl(struct wayland *wayl, int argc, char *const *argv,
 +             char **reply, size_t *reply_len);
  void tabs_prompt(struct terminal *t);
+ void tabs_bg_motion(struct seat *seat, struct wl_window *win);
+ void tabs_bg_button(struct seat *seat, struct wl_window *win, int button, bool pressed);

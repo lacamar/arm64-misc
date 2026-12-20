@@ -1,10 +1,10 @@
 diff --git a/input.c b/input.c
-index 2b8c29c..e1fef30 100644
+index ec574d1..f321bb6 100644
 --- a/input.c
 +++ b/input.c
-@@ -3179,7 +3179,10 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
-     seat->pointer.serial = serial;
+@@ -3177,7 +3177,10 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
      seat->pointer.hidden = false;
+     seat->selection_serial = serial;
  
 -    xassert(term != NULL);
 +    if (unlikely(term == NULL)) {
@@ -15,7 +15,7 @@ index 2b8c29c..e1fef30 100644
      enum term_surface surf_kind = TERM_SURF_NONE;
      bool send_to_client = false;
 diff --git a/tabs.c b/tabs.c
-index f026a1c..4cde198 100644
+index a5feae6..ee05cac 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -709,8 +709,13 @@ tabs_detach(struct terminal *term)
