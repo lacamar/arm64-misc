@@ -1,7 +1,7 @@
 diff --git a/meson.build b/meson.build
 --- a/meson.build
 +++ b/meson.build
-@@ -42,6 +42,7 @@ cpp = meson.get_compiler('cpp')
+@@ -38,6 +38,7 @@ endif
  # mandatory dependencies
  xkb = dependency('xkbcommon')
  fontconfig = dependency('fontconfig')
@@ -9,7 +9,7 @@ diff --git a/meson.build b/meson.build
  freetype = dependency('freetype2', version: '>=2.13.1')
  threads = dependency('threads')
  lua = dependency(get_option('liblua'))
-@@ -50,7 +51,7 @@ lua = dependency(get_option('liblua'))
+@@ -46,7 +47,7 @@ lua = dependency(get_option('liblua'))
  wl_protocols = []
  wlcln = dependency('wayland-client', required: get_option('wayland'))
  if wlcln.found()
@@ -18,7 +18,7 @@ diff --git a/meson.build b/meson.build
      wlproto_dir = wlproto.get_variable(pkgconfig: 'pkgdatadir')
      wlscan = dependency('wayland-scanner', required: false, native: true)
      if wlscan.found()
-@@ -66,6 +67,7 @@ if wlcln.found()
+@@ -62,6 +63,7 @@ if wlcln.found()
          wlproto_dir / 'stable/xdg-shell/xdg-shell.xml',
          wlproto_dir / 'stable/tablet/tablet-v2.xml',
          wlproto_dir / 'stable/viewporter/viewporter.xml',
@@ -26,7 +26,7 @@ diff --git a/meson.build b/meson.build
          wlproto_dir / 'staging/content-type/content-type-v1.xml',
          wlproto_dir / 'staging/cursor-shape/cursor-shape-v1.xml',
          wlproto_dir / 'staging/ext-idle-notify/ext-idle-notify-v1.xml',
-@@ -90,6 +92,13 @@ if wlcln.found()
+@@ -86,6 +88,13 @@ if wlcln.found()
      endforeach
  endif
  
@@ -40,7 +40,7 @@ diff --git a/meson.build b/meson.build
  # DRM support
  drm = dependency('libdrm', required: get_option('drm'))
  
-@@ -197,6 +206,7 @@ conf = configuration_data()
+@@ -169,6 +178,7 @@ conf = configuration_data()
  conf.set('HAVE_COMPOSITOR', wlcln.found() and get_option('compositor').allowed())
  conf.set('HAVE_WAYLAND', wlcln.found())
  conf.set('HAVE_DRM', drm.found())
@@ -48,7 +48,7 @@ diff --git a/meson.build b/meson.build
  conf.set('HAVE_INOTIFY', cc.has_header('sys/inotify.h', dependencies: inotify))
  conf.set('HAVE_LIBEXIV2', exiv.found())
  conf.set('HAVE_LIBEXR', exr.found())
-@@ -344,6 +354,7 @@ endif
+@@ -315,6 +325,7 @@ endif
  sources = [
      'src/application.cpp',
      'src/appmode.cpp',
@@ -56,7 +56,7 @@ diff --git a/meson.build b/meson.build
      'src/defaults.cpp',
      'src/fdevent.cpp',
      'src/font.cpp',
-@@ -383,6 +394,9 @@ sources = [
+@@ -352,6 +363,9 @@ sources = [
  if wlcln.found()
      sources += 'src/ui_wayland.cpp'
  endif
@@ -66,7 +66,7 @@ diff --git a/meson.build b/meson.build
  if drm.found()
      sources += 'src/ui_drm.cpp'
  endif
-@@ -444,11 +458,15 @@ dependencies = [
+@@ -410,11 +424,15 @@ dependencies = [
      epoll,
      fontconfig,
      freetype,
@@ -85,7 +85,7 @@ diff --git a/meson.build b/meson.build
 diff --git a/meson.options b/meson.options
 --- a/meson.options
 +++ b/meson.options
-@@ -120,6 +120,14 @@ option(
+@@ -114,6 +114,14 @@ option(
      description: 'Enable Wayland support',
  )
  
@@ -3305,7 +3305,7 @@ diff --git a/src/render.cpp b/src/render.cpp
 diff --git a/src/ui_wayland.cpp b/src/ui_wayland.cpp
 --- a/src/ui_wayland.cpp
 +++ b/src/ui_wayland.cpp
-@@ -708,6 +708,187 @@ public:
+@@ -712,6 +712,187 @@ public:
          .ping = on_xdg_ping,
      };
  
@@ -3493,7 +3493,7 @@ diff --git a/src/ui_wayland.cpp b/src/ui_wayland.cpp
      /***************************************************************************
       * Registry handlers
       **************************************************************************/
-@@ -778,6 +959,16 @@ public:
+@@ -782,6 +963,16 @@ public:
              ui->wl.decor_mgr.bind(
                  registry, name,
                  ZXDG_DECORATION_MANAGER_V1_GET_TOPLEVEL_DECORATION_SINCE_VERSION);
@@ -3510,9 +3510,9 @@ diff --git a/src/ui_wayland.cpp b/src/ui_wayland.cpp
          }
      }
  
-@@ -807,6 +998,13 @@ bool WaylandBuffer::alloc_locked(struct wl_shm* shm, size_t width,
- {
-     assert(width != pm.width() || height != pm.height());
+@@ -804,6 +995,13 @@ bool WaylandBuffer::realloc(struct wl_shm* shm, size_t width, size_t height)
+ 
+     const std::scoped_lock lock(mutex);
  
 +#ifdef HAVE_GPU
 +    if (gpu) {
@@ -3524,25 +3524,21 @@ diff --git a/src/ui_wayland.cpp b/src/ui_wayland.cpp
      destroy();
  
      const size_t stride = width * sizeof(argb_t);
-@@ -866,6 +1064,17 @@ Pixmap* WaylandBuffer::lock(struct wl_shm* shm, size_t width, size_t height)
-         return nullptr; // no window size yet
+@@ -858,6 +1056,13 @@ Pixmap* WaylandBuffer::lock()
      }
  
+     mutex.lock();
 +#ifdef HAVE_GPU
-+    if (gpu) {
-+        if (pm.width() != width || pm.height() != height) {
-+            pm.attach(gpu, width, height);
-+        }
-+        gpu->begin(width, height);
++    if (gpu && pm) {
++        gpu->begin(pm.width(), pm.height());
 +        drawn = false;
 +        return &pm;
 +    }
 +#endif
-+
-     if ((!buffer || pm.width() != width || pm.height() != height) &&
-         !alloc_locked(shm, width, height)) {
+     if (!buffer) {
          mutex.unlock();
-@@ -878,6 +1087,13 @@ Pixmap* WaylandBuffer::lock(struct wl_shm* shm, size_t width, size_t height)
+         return nullptr; // not yet created
+@@ -869,6 +1074,13 @@ Pixmap* WaylandBuffer::lock()
  
  void WaylandBuffer::unlock()
  {
@@ -3556,7 +3552,7 @@ diff --git a/src/ui_wayland.cpp b/src/ui_wayland.cpp
      assert(buffer);
      mutex.unlock();
  }
-@@ -938,7 +1154,16 @@ bool UiWayland::initialize(const std::string& app_id)
+@@ -919,7 +1131,16 @@ bool UiWayland::initialize(const std::string& app_id)
      wl_callback_add_listener(wl.callback, &WaylandHandler::frame_listener,
                               this);
  
@@ -3574,7 +3570,7 @@ diff --git a/src/ui_wayland.cpp b/src/ui_wayland.cpp
          wl.datadev =
              wl_data_device_manager_get_data_device(wl.datadev_mgr, wl.seat);
          wl_data_device_add_listener(wl.datadev,
-@@ -1004,6 +1229,83 @@ bool UiWayland::initialize(const std::string& app_id)
+@@ -985,6 +1206,83 @@ bool UiWayland::initialize(const std::string& app_id)
      return true;
  }
  
@@ -3658,7 +3654,7 @@ diff --git a/src/ui_wayland.cpp b/src/ui_wayland.cpp
  void UiWayland::run()
  {
      thread = std::thread([this] {
-@@ -1194,6 +1496,12 @@ Pixmap* UiWayland::lock_surface()
+@@ -1177,6 +1475,12 @@ Pixmap* UiWayland::lock_surface()
  
  void UiWayland::commit_surface()
  {
@@ -3698,9 +3694,9 @@ diff --git a/src/ui_wayland.hpp b/src/ui_wayland.hpp
  #include <mutex>
  #include <thread>
  
-@@ -140,6 +148,10 @@ struct WaylandBuffer {
+@@ -135,6 +143,10 @@ struct WaylandBuffer {
       */
-     void flush(struct wl_surface* surface);
+     wl_buffer* get() { return buffer; }
  
 +#ifdef HAVE_GPU
 +    GpuGles* gpu = nullptr;
@@ -3709,7 +3705,7 @@ diff --git a/src/ui_wayland.hpp b/src/ui_wayland.hpp
  private:
      /**
       * Destroy buffers.
-@@ -229,6 +241,30 @@ private:
+@@ -215,6 +227,30 @@ private:
          WLOBJ_DECLARE(ext_idle_notification_v1) idle;
      } wl;
  
@@ -3743,7 +3739,7 @@ diff --git a/src/ui_wayland.hpp b/src/ui_wayland.hpp
 diff --git a/src/viewer.cpp b/src/viewer.cpp
 --- a/src/viewer.cpp
 +++ b/src/viewer.cpp
-@@ -519,7 +519,7 @@ void Viewer::window_redraw(Pixmap& wnd)
+@@ -518,7 +518,7 @@ void Viewer::window_redraw(Pixmap& wnd)
      const Rectangle imgr = { position, static_cast<Size>(pm) * scale };
  
      // clear image background

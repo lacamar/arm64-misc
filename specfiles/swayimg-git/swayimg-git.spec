@@ -1,8 +1,8 @@
 %global _name swayimg
 %global tag 5.7
-%global bumpver 3
+%global bumpver 2
 
-%global commit 646c2330867fadb7a77588df396c2993fc01188e
+%global commit ea7f7053a218550a805833cbe94639fe4ed19ddf
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           %{_name}-git
@@ -66,7 +66,6 @@ BuildRequires:  pkgconfig(wayland-egl)
 BuildRequires:  pkgconfig(wayland-protocols) >= 1.45
 BuildRequires:  pkgconfig(wayland-scanner)
 BuildRequires:  pkgconfig(xkbcommon)
-BuildRequires:  pkgconfig(zlib)
 
 Requires:       hicolor-icon-theme
 
@@ -114,11 +113,6 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/swayimg.desktop
 
 
 %changelog
-* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^3.git.646c233-1
-- Update to commit 646c2330867fadb7a77588df396c2993fc01188e
-- Rebase color-managed GPU HDR patch
-- Add zlib build dependency for PSD
-
 * Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^2.git.ea7f705-1
 - Update to commit ea7f7053a218550a805833cbe94639fe4ed19ddf
 - Rebase color-managed GPU HDR patch
