@@ -1,6 +1,6 @@
 %global tag 0.3.9
 %global bumpver 6
-%global commit 016be5a8a5478efface8dbba6456de5c6276aca3
+%global commit 868208f481f2bba9040b3e760f48e49e5ee764af
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 %global toolchain clang
@@ -72,6 +72,9 @@ echo v%{tag} > %{buildroot}%{_libdir}/%{name}/VERSION
 %{_libdir}/%{name}
 
 %changelog
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 0.3.9^6.git.868208f-1
+- Update to commit 868208f481f2bba9040b3e760f48e49e5ee764af
+
 * Sat Dec 19 2026 Lachlan Marie <lchlnm@pm.me> - 0.3.9^6.git.016be5a-1
 - Update to commit 016be5a8a5478efface8dbba6456de5c6276aca3
 
