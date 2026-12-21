@@ -1,5 +1,5 @@
 diff --git a/tabs.c b/tabs.c
-index a179c50..0c5b961 100644
+index fb6cf97..b6c6dbd 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -587,10 +587,25 @@ tabs_activate(struct wl_window *win, struct terminal *new)

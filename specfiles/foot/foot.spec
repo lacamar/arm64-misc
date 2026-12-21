@@ -3,8 +3,8 @@
 %global fcft_minver 3.3.1
 
 Name:           foot
-Version:        1.28.0
-Release:        45%{?dist}
+Version:        1.29.0
+Release:        1%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -184,6 +184,10 @@ desktop-file-validate \
 
 
 %changelog
+* Mon Dec 21 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-1
+- Update to 1.29.0
+- Rebase downstream patches
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.28.0-45
 - Add sidebar button to merge into another window
 

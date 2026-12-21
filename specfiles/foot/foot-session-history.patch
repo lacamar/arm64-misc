@@ -1,5 +1,5 @@
 diff --git a/config.c b/config.c
-index b514cbe..ebb51e9 100644
+index 34780cb..315cc89 100644
 --- a/config.c
 +++ b/config.c
 @@ -206,6 +206,7 @@ static const char *const binding_action_map[] = {
@@ -10,7 +10,7 @@ index b514cbe..ebb51e9 100644
      [BIND_ACTION_RENAME_TAB] = "rename-tab",
      [BIND_ACTION_PIN_TAB] = "pin-tab",
      [BIND_ACTION_BROADCAST_INPUT] = "broadcast-input",
-@@ -1342,6 +1343,9 @@ parse_section_session(struct context *ctx)
+@@ -1355,6 +1356,9 @@ parse_section_session(struct context *ctx)
      else if (streq(key, "scrollback-lines"))
          return value_to_uint32(ctx, 10, &conf->session.scrollback_lines);
  
@@ -20,7 +20,7 @@ index b514cbe..ebb51e9 100644
      else {
          LOG_CONTEXTUAL_ERR("not a valid option: %s", key);
          return false;
-@@ -3516,6 +3520,7 @@ add_default_key_bindings(struct config *conf)
+@@ -3529,6 +3533,7 @@ add_default_key_bindings(struct config *conf)
          {BIND_ACTION_MOVE_TAB_UP, m(XKB_MOD_NAME_CTRL "+" XKB_MOD_NAME_SHIFT), {{XKB_KEY_Prior}}},
          {BIND_ACTION_QUICK_SWITCHER, m(XKB_MOD_NAME_CTRL "+" XKB_MOD_NAME_SHIFT), {{XKB_KEY_space}}},
          {BIND_ACTION_REOPEN_TAB, m(XKB_MOD_NAME_CTRL "+" XKB_MOD_NAME_SHIFT), {{XKB_KEY_y}}},
@@ -28,7 +28,7 @@ index b514cbe..ebb51e9 100644
          {BIND_ACTION_FONT_SIZE_UP, m(XKB_MOD_NAME_CTRL), {{XKB_KEY_plus}}},
          {BIND_ACTION_FONT_SIZE_UP, m(XKB_MOD_NAME_CTRL), {{XKB_KEY_equal}}},
          {BIND_ACTION_FONT_SIZE_UP, m(XKB_MOD_NAME_CTRL), {{XKB_KEY_KP_Add}}},
-@@ -3725,6 +3730,7 @@ config_load(struct config *conf, const char *conf_path,
+@@ -3738,6 +3743,7 @@ config_load(struct config *conf, const char *conf_path,
              .enabled = true,
              .save_interval_secs = 20,
              .scrollback_lines = 1000,
@@ -49,10 +49,10 @@ index 50b9c75..50a9752 100644
          rule_list_t duplicate_rules;
      } session;
 diff --git a/doc/foot.ini.5.scd b/doc/foot.ini.5.scd
-index 81d1589..22481fb 100644
+index 8976b7d..877aa65 100644
 --- a/doc/foot.ini.5.scd
 +++ b/doc/foot.ini.5.scd
-@@ -882,6 +882,12 @@ xdg-session-management, if the compositor supports it.
+@@ -884,6 +884,12 @@ xdg-session-management, if the compositor supports it.
  	How many additional lines of scrollback, on top of the visible
  	screen, to save for each window. Default: _1000_.
  
@@ -65,7 +65,7 @@ index 81d1589..22481fb 100644
  # SECTION: session-restore
  
  Rules for re-launching programs in restored windows. Each key is
-@@ -974,9 +980,13 @@ The compositor's close action (e.g. a window manager's close-window
+@@ -976,9 +982,13 @@ The compositor's close action (e.g. a window manager's close-window
  key) closes the current tab; closing the last tab closes the window.
  
  Hovering a tab shows an *×* to close it; double-click a tab to rename
@@ -80,7 +80,7 @@ index 81d1589..22481fb 100644
  
  In a split, drag the gap between panes to resize them, and use
  *Broadcast input* from a pane's menu to type into all of its panes at
-@@ -1707,6 +1717,10 @@ e.g. *search-start=none*.
+@@ -1710,6 +1720,10 @@ e.g. *search-start=none*.
  *reopen-tab*
  	Reopen the most recently closed tab. Default: _Control+Shift+y_.
  
@@ -104,7 +104,7 @@ index 4822cd9..e1f724d 100644
      fdm->signal_handlers[signo].callback_data = data;
      return true;
 diff --git a/foot.ini b/foot.ini
-index ba18d12..685cfc2 100644
+index a5f4978..e1f777f 100644
 --- a/foot.ini
 +++ b/foot.ini
 @@ -250,6 +250,7 @@
@@ -116,7 +116,7 @@ index ba18d12..685cfc2 100644
  # pin-tab=none
  # broadcast-input=none
 diff --git a/input.c b/input.c
-index a290504..2b8c29c 100644
+index 4bb63d6..b249a99 100644
 --- a/input.c
 +++ b/input.c
 @@ -548,6 +548,10 @@ execute_binding(struct seat *seat, struct terminal *term,
@@ -143,10 +143,10 @@ index 48ae60d..29ec92f 100644
      BIND_ACTION_PIN_TAB,
      BIND_ACTION_BROADCAST_INPUT,
 diff --git a/main.c b/main.c
-index dd5d22a..2d187d5 100644
+index 5be8d1a..f0d9464 100644
 --- a/main.c
 +++ b/main.c
-@@ -236,6 +236,15 @@ main(int argc, char *const *argv)
+@@ -249,6 +249,15 @@ main(int argc, char *const *argv)
  
      sanitize_signals();
  
@@ -163,10 +163,10 @@ index dd5d22a..2d187d5 100644
      const char *token = getenv("XDG_ACTIVATION_TOKEN");
      unsetenv("XDG_ACTIVATION_TOKEN");
 diff --git a/render.c b/render.c
-index 675ac7e..72c4974 100644
+index 8e90355..ea6c803 100644
 --- a/render.c
 +++ b/render.c
-@@ -5794,6 +5794,12 @@ render_sidebar(struct wl_window *win)
+@@ -5795,6 +5795,12 @@ render_sidebar(struct wl_window *win)
          sidebar_fill(buf, hover_bg, alpha, gamma, 0, fy, row_h, row_h);
      if (win->hover.what == TAB_HOVER_SEARCH)
          sidebar_fill(buf, hover_bg, alpha, gamma, w / 2 - row_h / 2, fy, row_h, row_h);
@@ -672,7 +672,7 @@ index 8cc9d87..1456732 100644
                                 char **cwd);
  void session_window_closing(struct session *session, struct wl_window *win);
 diff --git a/tabs.c b/tabs.c
-index d796ec6..3da5c54 100644
+index eaefac1..11d4d67 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -1740,6 +1740,8 @@ sidebar_zone(const struct wl_window *win, int x, int y, int *row)
@@ -821,10 +821,10 @@ index 6be670e..233fb5b 100644
  void tabs_reopen(struct wl_window *win);
  void tabs_open_switcher(struct wl_window *win);
 diff --git a/terminal.c b/terminal.c
-index 2b3d7db..1c91b22 100644
+index c1fd195..a929583 100644
 --- a/terminal.c
 +++ b/terminal.c
-@@ -2730,6 +2730,9 @@ term_damage_all(struct terminal *term)
+@@ -2740,6 +2740,9 @@ term_damage_all(struct terminal *term)
  void
  term_damage_view(struct terminal *term)
  {
@@ -835,10 +835,10 @@ index 2b3d7db..1c91b22 100644
  }
  
 diff --git a/wayland.h b/wayland.h
-index 66bb46d..e4d8cd8 100644
+index 1f21bd4..42bd05b 100644
 --- a/wayland.h
 +++ b/wayland.h
-@@ -374,12 +374,12 @@ enum tab_drop { TAB_DROP_NONE, TAB_DROP_SPLIT, TAB_DROP_DETACH };
+@@ -377,12 +377,12 @@ enum tab_drop { TAB_DROP_NONE, TAB_DROP_SPLIT, TAB_DROP_DETACH };
  enum tab_menu_kind {
      TAB_MENU_NONE, TAB_MENU_ACTIONS, TAB_MENU_CONFIRM_KILL, TAB_MENU_SELECTION,
      TAB_MENU_CONFIRM_CLOSE, TAB_MENU_RENAME, TAB_MENU_SWITCHER, TAB_MENU_SORT,

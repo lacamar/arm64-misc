@@ -1,5 +1,5 @@
 diff --git a/main.c b/main.c
-index 634f859..dd5d22a 100644
+index 05563bc..5be8d1a 100644
 --- a/main.c
 +++ b/main.c
 @@ -53,8 +53,34 @@ fdm_sigint(struct fdm *fdm, int signo, void *data)
@@ -46,7 +46,7 @@ index 634f859..dd5d22a 100644
      if (ctx->server != NULL) {
          if (signo == SIGUSR1)
              server_global_theme_switch_to_dark(ctx->server);
-@@ -749,6 +777,8 @@ main(int argc, char *const *argv)
+@@ -763,6 +791,8 @@ main(int argc, char *const *argv)
      struct sigusr_context sigusr_context = {
          .wayl = wayl,
          .server = server,

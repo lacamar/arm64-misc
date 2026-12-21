@@ -1,8 +1,8 @@
 diff --git a/render.c b/render.c
-index 72c4974..33e9b47 100644
+index ea6c803..b5ba73d 100644
 --- a/render.c
 +++ b/render.c
-@@ -5692,8 +5692,17 @@ render_sidebar(struct wl_window *win)
+@@ -5693,8 +5693,17 @@ render_sidebar(struct wl_window *win)
          }
  
          const int cx = tabs_close_x(win);
@@ -23,7 +23,7 @@ index 72c4974..33e9b47 100644
          if (win->split_cue_line == l - 1) {
              /* Dropping here splits the dragged tab with this one */
 diff --git a/tabs.c b/tabs.c
-index 3da5c54..1c4135a 100644
+index 11d4d67..87cc769 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -10,7 +10,10 @@
@@ -297,7 +297,7 @@ index 233fb5b..638f626 100644
  bool tabs_is_visible(const struct terminal *term);
  bool tabs_sidebar_visible(const struct wl_window *win);
 diff --git a/terminal.c b/terminal.c
-index 1c91b22..8c7dc49 100644
+index a929583..1f87302 100644
 --- a/terminal.c
 +++ b/terminal.c
 @@ -118,6 +118,9 @@ term_paste_data_to_slave(struct terminal *term, const void *data, size_t len)
@@ -328,7 +328,7 @@ index 1c91b22..8c7dc49 100644
          tll_free(term->normal.scroll_damage);
          tll_free(term->alt.scroll_damage);
 diff --git a/terminal.h b/terminal.h
-index 1c77ef7..ca8a935 100644
+index 9840484..9b0dad1 100644
 --- a/terminal.h
 +++ b/terminal.h
 @@ -652,6 +652,9 @@ struct terminal {
@@ -342,10 +342,10 @@ index 1c77ef7..ca8a935 100644
      bool ptmx_added;
      uint32_t group;
 diff --git a/wayland.c b/wayland.c
-index 04eaaf2..9aa4550 100644
+index 16d51a8..0c8f91f 100644
 --- a/wayland.c
 +++ b/wayland.c
-@@ -2163,6 +2163,8 @@ wayl_win_init(struct terminal *term, const char *token, const char *toplevel_nam
+@@ -2164,6 +2164,8 @@ wayl_win_init(struct terminal *term, const char *token, const char *toplevel_nam
      win->drop_row = -1;
      win->split_cue_line = -1;
      win->anim.fd = -1;
@@ -354,7 +354,7 @@ index 04eaaf2..9aa4550 100644
      win->pane_drag.hover = -1;
      win->anim.last_line = -1;
      win->sidebar_hidden = !conf->tabs.show;
-@@ -2442,6 +2444,10 @@ wayl_win_destroy(struct wl_window *win)
+@@ -2443,6 +2445,10 @@ wayl_win_destroy(struct wl_window *win)
      wayl_win_subsurface_destroy(&win->hint_surf);
      if (win->anim.fd >= 0)
          fdm_del(wayl->fdm, win->anim.fd);
@@ -366,10 +366,10 @@ index 04eaaf2..9aa4550 100644
      csd_destroy(win);
      wayl_win_subsurface_destroy(&win->search);
 diff --git a/wayland.h b/wayland.h
-index e4d8cd8..ef17751 100644
+index 42bd05b..0245eaf 100644
 --- a/wayland.h
 +++ b/wayland.h
-@@ -444,6 +444,8 @@ struct wl_window {
+@@ -447,6 +447,8 @@ struct wl_window {
          bool highlight;
          bool slide;
      } anim;

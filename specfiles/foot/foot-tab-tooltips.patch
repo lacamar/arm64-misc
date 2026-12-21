@@ -1,8 +1,8 @@
 diff --git a/render.c b/render.c
-index 33e9b47..38473a7 100644
+index b5ba73d..59934e8 100644
 --- a/render.c
 +++ b/render.c
-@@ -6074,6 +6074,80 @@ render_tab_drop_hint(struct wl_window *win)
+@@ -6075,6 +6075,80 @@ render_tab_drop_hint(struct wl_window *win)
      wl_surface_commit(win->surface.surf);
  }
  
@@ -96,7 +96,7 @@ index 2f76597..cc6f263 100644
  void render_split_layout(struct wl_window *win);
  void render_set_window_geometry(struct wl_window *win, float scale, int width,
 diff --git a/tabs.c b/tabs.c
-index 1c4135a..0ce598f 100644
+index 87cc769..d0b3474 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -734,6 +734,8 @@ sidebar_update(struct wl_window *win)
@@ -274,10 +274,10 @@ index 638f626..f37b020 100644
  
  bool tabs_is_active(const struct terminal *term);
 diff --git a/wayland.c b/wayland.c
-index 9aa4550..84ed29e 100644
+index 0c8f91f..07735c3 100644
 --- a/wayland.c
 +++ b/wayland.c
-@@ -2165,6 +2165,7 @@ wayl_win_init(struct terminal *term, const char *token, const char *toplevel_nam
+@@ -2166,6 +2166,7 @@ wayl_win_init(struct terminal *term, const char *token, const char *toplevel_nam
      win->anim.fd = -1;
      win->spin_fd = -1;
      win->busy_fd = -1;
@@ -285,7 +285,7 @@ index 9aa4550..84ed29e 100644
      win->pane_drag.hover = -1;
      win->anim.last_line = -1;
      win->sidebar_hidden = !conf->tabs.show;
-@@ -2442,6 +2443,9 @@ wayl_win_destroy(struct wl_window *win)
+@@ -2443,6 +2444,9 @@ wayl_win_destroy(struct wl_window *win)
      wayl_win_subsurface_destroy(&win->sidebar_btn);
      wayl_win_subsurface_destroy(&win->menu_surf);
      wayl_win_subsurface_destroy(&win->hint_surf);
@@ -296,10 +296,10 @@ index 9aa4550..84ed29e 100644
          fdm_del(wayl->fdm, win->anim.fd);
      if (win->spin_fd >= 0)
 diff --git a/wayland.h b/wayland.h
-index ef17751..76f5767 100644
+index 0245eaf..e0fd63c 100644
 --- a/wayland.h
 +++ b/wayland.h
-@@ -394,6 +394,7 @@ struct wl_window {
+@@ -397,6 +397,7 @@ struct wl_window {
      struct wayl_sub_surface sidebar_btn;
      struct wayl_sub_surface menu_surf;
      struct wayl_sub_surface hint_surf;
@@ -307,7 +307,7 @@ index ef17751..76f5767 100644
      struct buffer_chain *sidebar_chain;
      struct buffer_chain *menu_chain;
      struct buffer_chain *bg_chain;
-@@ -426,6 +427,9 @@ struct wl_window {
+@@ -429,6 +430,9 @@ struct wl_window {
          enum tab_hover what;
          int row;
          bool btn;

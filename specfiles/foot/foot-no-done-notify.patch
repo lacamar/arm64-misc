@@ -1,5 +1,5 @@
 diff --git a/tabs.c b/tabs.c
-index 6b31ac0..a179c50 100644
+index bf7d6d9..fb6cf97 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -24,7 +24,6 @@

@@ -1,8 +1,8 @@
 diff --git a/client-protocol.h b/client-protocol.h
-index efd601d..83415fe 100644
+index 391fb6d..3b37468 100644
 --- a/client-protocol.h
 +++ b/client-protocol.h
-@@ -13,7 +13,9 @@ struct client_data {
+@@ -34,7 +34,9 @@ struct client_data {
      bool hold:1;
      bool no_wait:1;
      bool xdga_token:1;
@@ -12,9 +12,9 @@ index efd601d..83415fe 100644
 +    uint8_t reserved:3;
  
      uint8_t token_len;
-     uint16_t cwd_len;
+     uint16_t exe_len;
 diff --git a/client.c b/client.c
-index ab56d72..5371508 100644
+index 4a925ec..fb5dc08 100644
 --- a/client.c
 +++ b/client.c
 @@ -79,6 +79,8 @@ print_usage(const char *prog_name)
@@ -26,7 +26,7 @@ index ab56d72..5371508 100644
          "  -w,--window-size-pixels=WIDTHxHEIGHT     initial width and height, in pixels\n"
          "  -W,--window-size-chars=WIDTHxHEIGHT      initial width and height, in characters\n"
          "  -m,--maximized                           start in maximized mode\n"
-@@ -142,6 +144,8 @@ send_string_list(int fd, const string_list_t *string_list)
+@@ -155,6 +157,8 @@ send_string_list(int fd, const string_list_t *string_list)
  
  enum {
      TOPLEVEL_TAG_OPTION = CHAR_MAX + 1,
@@ -35,7 +35,7 @@ index ab56d72..5371508 100644
  };
  
  int
-@@ -160,6 +164,8 @@ main(int argc, char *const *argv)
+@@ -178,6 +182,8 @@ main(int argc, char *const *argv)
          {"app-id",             required_argument, NULL, 'a'},
          {"class",              required_argument, NULL, 'a'},
          {"toplevel-tag",       required_argument, NULL, TOPLEVEL_TAG_OPTION},
@@ -44,7 +44,7 @@ index ab56d72..5371508 100644
          {"window-size-pixels", required_argument, NULL, 'w'},
          {"window-size-chars",  required_argument, NULL, 'W'},
          {"maximized",          no_argument,       NULL, 'm'},
-@@ -187,6 +193,8 @@ main(int argc, char *const *argv)
+@@ -205,6 +211,8 @@ main(int argc, char *const *argv)
  
      /* Used to format overrides */
      bool no_wait = false;
@@ -53,7 +53,7 @@ index ab56d72..5371508 100644
  
      /* For XDG activation */
      const char *token = getenv("XDG_ACTIVATION_TOKEN");
-@@ -235,6 +243,14 @@ main(int argc, char *const *argv)
+@@ -254,6 +262,14 @@ main(int argc, char *const *argv)
                  goto err;
              break;
  
@@ -68,7 +68,7 @@ index ab56d72..5371508 100644
          case 'L':
              if (!push_string(&overrides, "login-shell=yes", &total_len))
                  goto err;
-@@ -379,6 +395,12 @@ main(int argc, char *const *argv)
+@@ -393,6 +409,12 @@ main(int argc, char *const *argv)
          argv += optind;
      }
  
@@ -81,7 +81,7 @@ index ab56d72..5371508 100644
      log_init(log_colorize, false, LOG_FACILITY_USER, log_level);
  
      fd = socket(AF_UNIX, SOCK_STREAM, 0);
-@@ -478,6 +500,8 @@ main(int argc, char *const *argv)
+@@ -494,6 +516,8 @@ main(int argc, char *const *argv)
      const struct client_data data = {
          .hold = hold,
          .no_wait = no_wait,
@@ -89,7 +89,7 @@ index ab56d72..5371508 100644
 +        .focus = focus_tab != NULL,
          .xdga_token = xdga_token,
          .token_len = token_len,
-         .cwd_len = cwd_len,
+         .exe_len = exe_len,
 diff --git a/completions/bash/foot b/completions/bash/foot
 index e27be2f..ab8bc31 100644
 --- a/completions/bash/foot
@@ -149,7 +149,7 @@ index 0362479..c331345 100644
  complete -c footclient    -s F -l fullscreen                                                                -d "start in fullscreen mode"
  complete -c footclient    -s L -l login-shell                                                               -d "start shell as a login shell"
 diff --git a/completions/zsh/_foot b/completions/zsh/_foot
-index 0fd83b3..c592e30 100644
+index 0680f23..3c6d092 100644
 --- a/completions/zsh/_foot
 +++ b/completions/zsh/_foot
 @@ -10,6 +10,7 @@ _arguments \
@@ -174,7 +174,7 @@ index 12f29d7..8356cd0 100644
      '(-F --fullscreen)'{-F,--fullscreen}'[start in fullscreen mode]' \
      '(-L --login-shell)'{-L,--login-shell}'[start shell as a login shell]' \
 diff --git a/config.c b/config.c
-index 76dd7d9..b514cbe 100644
+index 381737c..34780cb 100644
 --- a/config.c
 +++ b/config.c
 @@ -186,6 +186,34 @@ static const char *const binding_action_map[] = {
@@ -212,7 +212,7 @@ index 76dd7d9..b514cbe 100644
  
      /* Mouse-specific actions */
      [BIND_ACTION_SCROLLBACK_UP_MOUSE] = "scrollback-up-mouse",
-@@ -1321,17 +1349,51 @@ parse_section_session(struct context *ctx)
+@@ -1334,17 +1362,51 @@ parse_section_session(struct context *ctx)
  }
  
  static bool
@@ -266,7 +266,7 @@ index 76dd7d9..b514cbe 100644
          if (streq(it->item.program, key))
              return value_to_str(ctx, &it->item.command);
      }
-@@ -1340,11 +1402,22 @@ parse_section_session_restore(struct context *ctx)
+@@ -1353,11 +1415,22 @@ parse_section_session_restore(struct context *ctx)
      if (!value_to_str(ctx, &command))
          return false;
  
@@ -291,7 +291,7 @@ index 76dd7d9..b514cbe 100644
  static bool
  parse_section_url(struct context *ctx)
  {
-@@ -3148,6 +3221,8 @@ enum section {
+@@ -3161,6 +3234,8 @@ enum section {
      SECTION_SCROLLBACK,
      SECTION_SESSION,
      SECTION_SESSION_RESTORE,
@@ -300,7 +300,7 @@ index 76dd7d9..b514cbe 100644
      SECTION_URL,
      SECTION_REGEX,
      SECTION_COLORS_DARK,
-@@ -3182,6 +3257,8 @@ static const struct {
+@@ -3195,6 +3270,8 @@ static const struct {
      [SECTION_SCROLLBACK] =      {&parse_section_scrollback, "scrollback"},
      [SECTION_SESSION] =         {&parse_section_session, "session"},
      [SECTION_SESSION_RESTORE] = {&parse_section_session_restore, "session-restore"},
@@ -309,7 +309,7 @@ index 76dd7d9..b514cbe 100644
      [SECTION_URL] =             {&parse_section_url, "url"},
      [SECTION_REGEX] =           {&parse_section_regex, "regex", true},
      [SECTION_COLORS_DARK] =     {&parse_section_colors_dark, "colors-dark"},
-@@ -3430,6 +3507,15 @@ add_default_key_bindings(struct config *conf)
+@@ -3443,6 +3520,15 @@ add_default_key_bindings(struct config *conf)
          {BIND_ACTION_CLIPBOARD_PASTE, m("none"), {{XKB_KEY_XF86Paste}}},
          {BIND_ACTION_PRIMARY_PASTE, m(XKB_MOD_NAME_SHIFT), {{XKB_KEY_Insert}}},
          {BIND_ACTION_SEARCH_START, m(XKB_MOD_NAME_CTRL "+" XKB_MOD_NAME_SHIFT), {{XKB_KEY_r}}},
@@ -325,7 +325,7 @@ index 76dd7d9..b514cbe 100644
          {BIND_ACTION_FONT_SIZE_UP, m(XKB_MOD_NAME_CTRL), {{XKB_KEY_plus}}},
          {BIND_ACTION_FONT_SIZE_UP, m(XKB_MOD_NAME_CTRL), {{XKB_KEY_equal}}},
          {BIND_ACTION_FONT_SIZE_UP, m(XKB_MOD_NAME_CTRL), {{XKB_KEY_KP_Add}}},
-@@ -3571,6 +3657,7 @@ config_load(struct config *conf, const char *conf_path,
+@@ -3584,6 +3670,7 @@ config_load(struct config *conf, const char *conf_path,
          .title = xstrdup("foot"),
          .app_id = (as_server ? xstrdup("footclient") : xstrdup("foot")),
          .toplevel_tag = xstrdup(""),
@@ -333,7 +333,7 @@ index 76dd7d9..b514cbe 100644
          .word_delimiters = xc32dup(U",│`|:\"'()[]{}<>"),
          .size = {
              .type = CONF_SIZE_PX,
-@@ -3639,6 +3726,7 @@ config_load(struct config *conf, const char *conf_path,
+@@ -3652,6 +3739,7 @@ config_load(struct config *conf, const char *conf_path,
              .save_interval_secs = 20,
              .scrollback_lines = 1000,
              .restore_rules = tll_init(),
@@ -341,7 +341,7 @@ index 76dd7d9..b514cbe 100644
          },
          .colors_dark = {
              .fg = default_foreground,
-@@ -3983,6 +4071,26 @@ key_binding_list_clone(struct config_key_binding_list *dst,
+@@ -3996,6 +4084,26 @@ key_binding_list_clone(struct config_key_binding_list *dst,
      }
  }
  
@@ -368,7 +368,7 @@ index 76dd7d9..b514cbe 100644
  struct config *
  config_clone(const struct config *old)
  {
-@@ -4049,15 +4157,8 @@ config_clone(const struct config *old)
+@@ -4062,15 +4170,8 @@ config_clone(const struct config *old)
          tll_push_back(conf->env_vars, copy);
      }
  
@@ -386,7 +386,7 @@ index 76dd7d9..b514cbe 100644
  
      conf->utmp_helper_path =
          old->utmp_helper_path != NULL ? xstrdup(old->utmp_helper_path) : NULL;
-@@ -4144,11 +4245,8 @@ config_free(struct config *conf)
+@@ -4157,11 +4258,8 @@ config_free(struct config *conf)
          tll_remove(conf->env_vars, it);
      }
  
@@ -504,10 +504,10 @@ index 24d81b5..22e8893 100644
  
  The following keyboard shortcuts are available by default. They can be
 diff --git a/doc/foot.ini.5.scd b/doc/foot.ini.5.scd
-index d60ed48..81d1589 100644
+index 6587e91..8976b7d 100644
 --- a/doc/foot.ini.5.scd
 +++ b/doc/foot.ini.5.scd
-@@ -917,6 +917,111 @@ A rule replaces the command line; use _"$@"_ to keep the arguments.
+@@ -919,6 +919,111 @@ A rule replaces the command line; use _"$@"_ to keep the arguments.
  Rules also match foot's own child, so *footclient claude* is
  resumed too.
  
@@ -619,7 +619,7 @@ index d60ed48..81d1589 100644
  # SECTION: url
  
  Note that you can also add custom regular expressions, see the 'regex'
-@@ -1567,6 +1672,60 @@ e.g. *search-start=none*.
+@@ -1570,6 +1675,60 @@ e.g. *search-start=none*.
  *quit*
  	Quit foot. Default: _none_.
  
@@ -703,7 +703,7 @@ index 92d84c3..6d19e2f 100644
  	Set initial window width and height, in pixels. Default: _700x500_.
  
 diff --git a/foot.ini b/foot.ini
-index 6469af7..ba18d12 100644
+index 8aae62c..a5f4978 100644
 --- a/foot.ini
 +++ b/foot.ini
 @@ -195,6 +195,14 @@
@@ -749,18 +749,18 @@ index 6469af7..ba18d12 100644
  [search-bindings]
  # cancel=Control+g Control+c Escape
 diff --git a/ime.c b/ime.c
-index fa0e2ce..f896d02 100644
+index d2fecd9..337d651 100644
 --- a/ime.c
 +++ b/ime.c
-@@ -12,6 +12,7 @@
- #include "char32.h"
+@@ -13,6 +13,7 @@
  #include "render.h"
  #include "search.h"
+ #include "selection.h"
 +#include "tabs.h"
  #include "terminal.h"
  #include "util.h"
  #include "wayland.h"
-@@ -399,8 +400,8 @@ ime_send_cursor_rect(struct seat *seat)
+@@ -413,8 +414,8 @@ ime_send_cursor_rect(struct seat *seat)
  
      zwp_text_input_v3_set_cursor_rectangle(
          seat->wl_text_input,
@@ -771,7 +771,7 @@ index fa0e2ce..f896d02 100644
          seat->ime.cursor_rect.pending.width / term->scale,
          seat->ime.cursor_rect.pending.height / term->scale);
  
-@@ -437,8 +438,8 @@ ime_enable(struct seat *seat)
+@@ -451,8 +452,8 @@ ime_enable(struct seat *seat)
  
      zwp_text_input_v3_set_cursor_rectangle(
          seat->wl_text_input,
@@ -783,7 +783,7 @@ index fa0e2ce..f896d02 100644
          seat->ime.cursor_rect.pending.height / term->scale);
  
 diff --git a/input.c b/input.c
-index f6ba9de..a290504 100644
+index ed935d0..4bb63d6 100644
 --- a/input.c
 +++ b/input.c
 @@ -26,12 +26,14 @@
@@ -899,7 +899,7 @@ index f6ba9de..a290504 100644
      case BIND_ACTION_SELECT_BEGIN:
          selection_start(
              term, seat->mouse.col, seat->mouse.row, SELECTION_CHAR_WISE, false);
-@@ -712,6 +796,8 @@ keyboard_enter(void *data, struct wl_keyboard *wl_keyboard, uint32_t serial,
+@@ -710,6 +794,8 @@ keyboard_enter(void *data, struct wl_keyboard *wl_keyboard, uint32_t serial,
      struct seat *seat = data;
      struct wl_window *win = wl_surface_get_user_data(surface);
      struct terminal *term = win->term;
@@ -908,7 +908,7 @@ index f6ba9de..a290504 100644
  
      LOG_DBG("%s: keyboard_enter: keyboard=%p, serial=%u, surface=%p",
              seat->name, (void *)wl_keyboard, serial, (void *)surface);
-@@ -1645,6 +1731,19 @@ key_press_release(struct seat *seat, struct terminal *term, uint32_t serial,
+@@ -1643,6 +1729,19 @@ key_press_release(struct seat *seat, struct terminal *term, uint32_t serial,
          seat->wayl->key_binding_manager, term->conf, seat);
      xassert(bindings != NULL);
  
@@ -928,7 +928,7 @@ index f6ba9de..a290504 100644
      if (term->unicode_mode.active) {
          if (pressed)
              unicode_mode_input(seat, term, sym);
-@@ -1856,7 +1955,19 @@ keyboard_key(void *data, struct wl_keyboard *wl_keyboard, uint32_t serial,
+@@ -1854,7 +1953,19 @@ keyboard_key(void *data, struct wl_keyboard *wl_keyboard, uint32_t serial,
               uint32_t time, uint32_t key, uint32_t state)
  {
      struct seat *seat = data;
@@ -949,17 +949,17 @@ index f6ba9de..a290504 100644
  }
  
  static void
-@@ -2331,7 +2442,9 @@ input_repeat(struct seat *seat, uint32_t key)
+@@ -2329,7 +2440,9 @@ input_repeat(struct seat *seat, uint32_t key)
      xassert(seat->kbd_focus != NULL);
      struct terminal *term = seat->kbd_focus;
  
 +    seat->wayl->key_target = term;
-     key_press_release(seat, term, seat->kbd.serial, key, XKB_KEY_DOWN);
+     key_press_release(seat, term, seat->selection_serial, key, XKB_KEY_DOWN);
 +    seat->wayl->key_target = NULL;
  }
  
  static bool
-@@ -2406,7 +2519,7 @@ xcursor_for_csd_border(struct terminal *term, int x, int y)
+@@ -2404,7 +2517,7 @@ xcursor_for_csd_border(struct terminal *term, int x, int y)
      }
  }
  
@@ -968,7 +968,7 @@ index f6ba9de..a290504 100644
  mouse_button_state_reset(struct seat *seat)
  {
      tll_free(seat->mouse.buttons);
-@@ -2415,6 +2528,48 @@ mouse_button_state_reset(struct seat *seat)
+@@ -2413,6 +2526,48 @@ mouse_button_state_reset(struct seat *seat)
      memset(&seat->mouse.last_time, 0, sizeof(seat->mouse.last_time));
  }
  
@@ -1003,7 +1003,7 @@ index f6ba9de..a290504 100644
 +    m->active_surface = TERM_SURF_NONE;
 +
 +    if (s == TERM_SURF_GRID) {
-+        selection_finalize(seat, m, seat->pointer.serial);
++        selection_finalize(seat, m, seat->selection_serial);
 +        /* pane/sidebar presses activate from inside the press handler */
 +        if (m->group == 0)
 +            mouse_button_state_reset(seat);
@@ -1017,7 +1017,7 @@ index f6ba9de..a290504 100644
   void
  mouse_coord_pixel_to_cell(struct seat *seat, const struct terminal *term,
                            int x, int y)
-@@ -2475,7 +2630,7 @@ wl_pointer_enter(void *data, struct wl_pointer *wl_pointer,
+@@ -2473,7 +2628,7 @@ wl_pointer_enter(void *data, struct wl_pointer *wl_pointer,
      struct seat *seat = data;
  
      struct wl_window *win = wl_surface_get_user_data(surface);
@@ -1026,7 +1026,7 @@ index f6ba9de..a290504 100644
  
      seat->mouse_focus = term;
      term->active_surface = term_surface_kind(term, surface);
-@@ -2507,6 +2662,18 @@ wl_pointer_enter(void *data, struct wl_pointer *wl_pointer,
+@@ -2505,6 +2660,18 @@ wl_pointer_enter(void *data, struct wl_pointer *wl_pointer,
          break;
      }
  
@@ -1045,7 +1045,7 @@ index f6ba9de..a290504 100644
      case TERM_SURF_TITLE:
      case TERM_SURF_BORDER_LEFT:
      case TERM_SURF_BORDER_RIGHT:
-@@ -2521,7 +2688,7 @@ wl_pointer_enter(void *data, struct wl_pointer *wl_pointer,
+@@ -2519,7 +2686,7 @@ wl_pointer_enter(void *data, struct wl_pointer *wl_pointer,
          break;
  
      case TERM_SURF_NONE:
@@ -1054,7 +1054,7 @@ index f6ba9de..a290504 100644
          break;
      }
  }
-@@ -2584,7 +2751,7 @@ wl_pointer_leave(void *data, struct wl_pointer *wl_pointer,
+@@ -2582,7 +2749,7 @@ wl_pointer_leave(void *data, struct wl_pointer *wl_pointer,
          if (surface != NULL) {
              /* Sway 1.4 sends this event with a NULL surface when we destroy the window */
              const struct wl_window UNUSED *win = wl_surface_get_user_data(surface);
@@ -1063,8 +1063,8 @@ index f6ba9de..a290504 100644
          }
  
          enum term_surface active_surface = old_moused->active_surface;
-@@ -2605,7 +2772,26 @@ wl_pointer_leave(void *data, struct wl_pointer *wl_pointer,
-             selection_finalize(seat, old_moused, seat->pointer.serial);
+@@ -2603,7 +2770,26 @@ wl_pointer_leave(void *data, struct wl_pointer *wl_pointer,
+             selection_finalize(seat, old_moused, seat->selection_serial);
              break;
  
 +        case TERM_SURF_SIDEBAR:
@@ -1090,7 +1090,7 @@ index f6ba9de..a290504 100644
          case TERM_SURF_TITLE:
          case TERM_SURF_BORDER_LEFT:
          case TERM_SURF_BORDER_RIGHT:
-@@ -2691,6 +2877,9 @@ wl_pointer_motion(void *data, struct wl_pointer *wl_pointer,
+@@ -2689,6 +2875,9 @@ wl_pointer_motion(void *data, struct wl_pointer *wl_pointer,
      case TERM_SURF_NONE:
      case TERM_SURF_GRID:
      case TERM_SURF_TITLE:
@@ -1100,7 +1100,7 @@ index f6ba9de..a290504 100644
      case TERM_SURF_BORDER_LEFT:
      case TERM_SURF_BORDER_RIGHT:
      case TERM_SURF_BORDER_TOP:
-@@ -2713,6 +2902,18 @@ wl_pointer_motion(void *data, struct wl_pointer *wl_pointer,
+@@ -2711,6 +2900,18 @@ wl_pointer_motion(void *data, struct wl_pointer *wl_pointer,
  
      switch (surf_kind) {
      case TERM_SURF_NONE:
@@ -1119,7 +1119,7 @@ index f6ba9de..a290504 100644
          break;
  
      case TERM_SURF_BUTTON_MINIMIZE:
-@@ -3108,7 +3309,30 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
+@@ -3106,7 +3307,30 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
          seat->mouse.last_released_button = button;
      }
  
@@ -1150,7 +1150,7 @@ index f6ba9de..a290504 100644
      case TERM_SURF_TITLE:
          if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
  
-@@ -3241,11 +3465,16 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
+@@ -3239,11 +3463,16 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
              pointer_is_on_button(term, seat, CSD_SURF_CLOSE) &&
              state == WL_POINTER_BUTTON_STATE_RELEASED)
          {
@@ -1168,7 +1168,7 @@ index f6ba9de..a290504 100644
          search_cancel(term);
          urls_reset(term);
  
-@@ -3297,7 +3526,7 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
+@@ -3295,7 +3524,7 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
      }
  
      case TERM_SURF_NONE:
@@ -1177,7 +1177,7 @@ index f6ba9de..a290504 100644
          break;
  
      }
-@@ -3329,6 +3558,20 @@ mouse_scroll(struct seat *seat, int amount, enum wl_pointer_axis axis)
+@@ -3327,6 +3556,20 @@ mouse_scroll(struct seat *seat, int amount, enum wl_pointer_axis axis)
      struct terminal *term = seat->mouse_focus;
      xassert(term != NULL);
  
@@ -1198,7 +1198,7 @@ index f6ba9de..a290504 100644
      int button = axis == WL_POINTER_AXIS_VERTICAL_SCROLL
          ? amount < 0 ? BTN_WHEEL_BACK : BTN_WHEEL_FORWARD
          : amount < 0 ? BTN_WHEEL_LEFT : BTN_WHEEL_RIGHT;
-@@ -3398,14 +3641,16 @@ wl_pointer_axis(void *data, struct wl_pointer *wl_pointer,
+@@ -3396,14 +3639,16 @@ wl_pointer_axis(void *data, struct wl_pointer *wl_pointer,
       * Without this, very slow scrolling will never actually scroll
       * anything.
       */
@@ -1218,7 +1218,7 @@ index f6ba9de..a290504 100644
  }
  
  static void
-@@ -3554,7 +3799,7 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
+@@ -3552,7 +3797,7 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
          return;
  
      struct wl_window *win = wl_surface_get_user_data(surface);
@@ -1227,7 +1227,7 @@ index f6ba9de..a290504 100644
  
      LOG_DBG("touch_down: touch=%p, x=%d, y=%d", (void *)wl_touch,
              wl_fixed_to_int(surface_x), wl_fixed_to_int(surface_y));
-@@ -3586,7 +3831,7 @@ wl_touch_up(void *data, struct wl_touch *wl_touch, uint32_t serial,
+@@ -3585,7 +3830,7 @@ wl_touch_up(void *data, struct wl_touch *wl_touch, uint32_t serial,
      LOG_DBG("touch_up: touch=%p", (void *)wl_touch);
  
      struct wl_window *win = wl_surface_get_user_data(seat->touch.surface);
@@ -1236,7 +1236,7 @@ index f6ba9de..a290504 100644
  
      struct terminal *old_term = seat->mouse_focus;
      enum term_surface old_active_surface = term->active_surface;
-@@ -3613,8 +3858,10 @@ wl_touch_up(void *data, struct wl_touch *wl_touch, uint32_t serial,
+@@ -3614,8 +3859,10 @@ wl_touch_up(void *data, struct wl_touch *wl_touch, uint32_t serial,
          break;
      }
  
@@ -1249,7 +1249,7 @@ index f6ba9de..a290504 100644
  }
  
  static void
-@@ -3629,7 +3876,7 @@ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
+@@ -3630,7 +3877,7 @@ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
              wl_fixed_to_int(surface_x), wl_fixed_to_int(surface_y));
  
      struct wl_window *win = wl_surface_get_user_data(seat->touch.surface);
@@ -1258,7 +1258,7 @@ index f6ba9de..a290504 100644
  
      struct terminal *old_term = seat->mouse_focus;
      enum term_surface old_active_surface = term->active_surface;
-@@ -3661,8 +3908,10 @@ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
+@@ -3662,8 +3909,10 @@ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
          break;
      }
  
@@ -1335,7 +1335,7 @@ index 4d40a66..48ae60d 100644
  };
  
 diff --git a/main.c b/main.c
-index 48e33bc..634f859 100644
+index 34353e5..05563bc 100644
 --- a/main.c
 +++ b/main.c
 @@ -12,6 +12,8 @@
@@ -1389,7 +1389,7 @@ index 48e33bc..634f859 100644
          "  -m,--maximized                           start in maximized mode\n"
          "  -F,--fullscreen                          start in fullscreen mode\n"
          "  -L,--login-shell                         start shell as a login shell\n"
-@@ -189,6 +195,7 @@ sanitize_signals(void)
+@@ -202,6 +208,7 @@ sanitize_signals(void)
  enum {
      PTY_OPTION = CHAR_MAX + 1,
      TOPLEVEL_TAG_OPTION = CHAR_MAX + 2,
@@ -1397,7 +1397,7 @@ index 48e33bc..634f859 100644
  };
  
  int
-@@ -220,6 +227,7 @@ main(int argc, char *const *argv)
+@@ -239,6 +246,7 @@ main(int argc, char *const *argv)
          {"app-id",                 required_argument, NULL, 'a'},
          {"class",                  required_argument, NULL, 'a'},
          {"toplevel-tag",           required_argument, NULL, TOPLEVEL_TAG_OPTION},
@@ -1405,7 +1405,7 @@ index 48e33bc..634f859 100644
          {"login-shell",            no_argument,       NULL, 'L'},
          {"working-directory",      required_argument, NULL, 'D'},
          {"font",                   required_argument, NULL, 'f'},
-@@ -245,6 +253,8 @@ main(int argc, char *const *argv)
+@@ -264,6 +272,8 @@ main(int argc, char *const *argv)
      char *custom_cwd = NULL;
      const char *pty_path = NULL;
      bool as_server = false;
@@ -1414,7 +1414,7 @@ index 48e33bc..634f859 100644
      const char *conf_server_socket_path = NULL;
      bool presentation_timings = false;
      bool hold = false;
-@@ -295,6 +305,10 @@ main(int argc, char *const *argv)
+@@ -314,6 +324,10 @@ main(int argc, char *const *argv)
              tll_push_back(overrides, xstrjoin("toplevel-tag=", optarg));
              break;
  
@@ -1425,7 +1425,7 @@ index 48e33bc..634f859 100644
          case 'D': {
              /* try to parse optarg as a local file URL. if it's not a
                 URL, use optarg directly */
-@@ -441,6 +455,11 @@ main(int argc, char *const *argv)
+@@ -455,6 +469,11 @@ main(int argc, char *const *argv)
          return ret;
      }
  
@@ -1437,7 +1437,7 @@ index 48e33bc..634f859 100644
      log_init(log_colorize, as_server && log_syslog,
               as_server ? LOG_FACILITY_DAEMON : LOG_FACILITY_USER, log_level);
  
-@@ -449,6 +468,49 @@ main(int argc, char *const *argv)
+@@ -463,6 +482,49 @@ main(int argc, char *const *argv)
          argv += optind;
      }
  
@@ -1487,10 +1487,10 @@ index 48e33bc..634f859 100644
      LOG_INFO("%s", version_and_features);
  
      {
-@@ -655,15 +717,28 @@ main(int argc, char *const *argv)
+@@ -669,15 +731,28 @@ main(int argc, char *const *argv)
      if (!as_server && (term = term_init(
-                            &conf, fdm, reaper, wayl, "foot", cwd, token, NULL, pty_path,
-                            argc, argv, NULL,
+                            &conf, fdm, reaper, wayl, get_foot_exe(), cwd, token, NULL, pty_path,
+                            argc, argv, NULL, foot_argc, foot_argv,
 -                           &term_shutdown_cb, &shutdown_ctx)) == NULL) {
 +                           &term_shutdown_cb, &shutdown_ctx, NULL, false)) == NULL) {
          goto out;
@@ -1518,7 +1518,7 @@ index 48e33bc..634f859 100644
      volatile sig_atomic_t aborted = false;
      if (!fdm_signal_add(fdm, SIGINT, &fdm_sigint, (void *)&aborted) ||
          !fdm_signal_add(fdm, SIGTERM, &fdm_sigint, (void *)&aborted))
-@@ -672,7 +747,7 @@ main(int argc, char *const *argv)
+@@ -686,7 +761,7 @@ main(int argc, char *const *argv)
      }
  
      struct sigusr_context sigusr_context = {
@@ -1527,7 +1527,7 @@ index 48e33bc..634f859 100644
          .server = server,
      };
  
-@@ -711,7 +786,9 @@ out:
+@@ -725,7 +800,9 @@ out:
      free(_cwd);
      free(custom_cwd);
      server_destroy(server);
@@ -1539,7 +1539,7 @@ index 48e33bc..634f859 100644
      shm_fini();
      vkr_destroy();
 diff --git a/meson.build b/meson.build
-index ae87f43..348ca88 100644
+index 50e3e50..33fa925 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -304,6 +304,7 @@ pgolib = static_library(
@@ -1571,7 +1571,7 @@ index 3ee329d..ebdfb6a 100644
                  /* No token so request our own and let the compositor decide focus vs. urgency */
                  LOG_DBG("set window urgency on notification activation (no XDG token available)");
 diff --git a/osc.c b/osc.c
-index 05281d0..0a1d61a 100644
+index 8876bce..00d5e84 100644
 --- a/osc.c
 +++ b/osc.c
 @@ -15,6 +15,7 @@
@@ -1582,7 +1582,7 @@ index 05281d0..0a1d61a 100644
  #include "terminal.h"
  #include "uri.h"
  #include "util.h"
-@@ -1630,6 +1631,7 @@ osc_dispatch(struct terminal *term)
+@@ -1618,6 +1619,7 @@ osc_dispatch(struct terminal *term)
                      term->grid->cursor.point.col);
  
              term->grid->cur_row->shell_integration.prompt_marker = true;
@@ -1590,7 +1590,7 @@ index 05281d0..0a1d61a 100644
              break;
  
          case 'B':
-@@ -1641,6 +1643,7 @@ osc_dispatch(struct terminal *term)
+@@ -1629,6 +1631,7 @@ osc_dispatch(struct terminal *term)
                      term->grid->cursor.point.row,
                      term->grid->cursor.point.col);
              term->grid->cur_row->shell_integration.cmd_start = term->grid->cursor.point.col;
@@ -1599,7 +1599,7 @@ index 05281d0..0a1d61a 100644
  
          case 'D':
 diff --git a/render.c b/render.c
-index 72b68e1..675ac7e 100644
+index 2455081..8e90355 100644
 --- a/render.c
 +++ b/render.c
 @@ -43,6 +43,7 @@
@@ -1815,7 +1815,7 @@ index 72b68e1..675ac7e 100644
      struct timespec start_time;
      struct timespec start_wait_preapply = {0}, stop_wait_preapply = {0};
      struct timespec start_double_buffering = {0}, stop_double_buffering = {0};
-@@ -3653,7 +3681,7 @@ grid_render(struct terminal *term)
+@@ -3654,7 +3682,7 @@ grid_render(struct terminal *term)
  
          for (size_t i = 0; i < box_count; i++) {
              wl_surface_damage_buffer(
@@ -1824,7 +1824,7 @@ index 72b68e1..675ac7e 100644
                  boxes[i].x1, boxes[i].y1,
                  boxes[i].x2 - boxes[i].x1, boxes[i].y2 - boxes[i].y1);
          }
-@@ -3725,25 +3753,31 @@ grid_render(struct terminal *term)
+@@ -3726,25 +3754,31 @@ grid_render(struct terminal *term)
      xassert(term->grid->offset >= 0 && term->grid->offset < term->grid->num_rows);
      xassert(term->grid->view >= 0 && term->grid->view < term->grid->num_rows);
  
@@ -1864,7 +1864,7 @@ index 72b68e1..675ac7e 100644
                  .input.tv_sec = term->render.input_time.tv_sec,
                  .input.tv_usec = term->render.input_time.tv_nsec / 1000,
                  .commit.tv_sec = commit_time.tv_sec,
-@@ -3763,11 +3797,13 @@ grid_render(struct terminal *term)
+@@ -3764,11 +3798,13 @@ grid_render(struct terminal *term)
  
      if (term->conf->tweak.damage_whole_window) {
          wl_surface_damage_buffer(
@@ -1881,7 +1881,7 @@ index 72b68e1..675ac7e 100644
  }
  
  static void
-@@ -4092,8 +4128,8 @@ render_search_box(struct terminal *term)
+@@ -4093,8 +4129,8 @@ render_search_box(struct terminal *term)
      /* TODO: this is only necessary on a window resize */
      wl_subsurface_set_position(
          term->window->search.sub,
@@ -1892,7 +1892,7 @@ index 72b68e1..675ac7e 100644
  
      wayl_surface_scale(term->window, &term->window->search.surface, buf, scale);
      wl_surface_attach(term->window->search.surface.surf, buf->wl_buf, 0, 0);
-@@ -4334,8 +4370,8 @@ render_urls(struct terminal *term)
+@@ -4335,8 +4371,8 @@ render_urls(struct terminal *term)
  
          wl_subsurface_set_position(
              sub_surf->sub,
@@ -1903,7 +1903,7 @@ index 72b68e1..675ac7e 100644
  
          render_osd(
              term, sub_surf, term->fonts[0], bufs[i], label,
-@@ -4350,27 +4386,55 @@ render_update_title(struct terminal *term)
+@@ -4351,27 +4387,55 @@ render_update_title(struct terminal *term)
  {
      static const size_t max_len = 2048;
  
@@ -1968,7 +1968,7 @@ index 72b68e1..675ac7e 100644
      bool grid = term->render.pending.grid;
      bool csd = term->render.pending.csd;
      bool search = term->is_searching && term->render.pending.search;
-@@ -4393,6 +4457,9 @@ frame_callback(void *data, struct wl_callback *wl_callback, uint32_t callback_da
+@@ -4394,6 +4458,9 @@ frame_callback(void *data, struct wl_callback *wl_callback, uint32_t callback_da
          quirk_weston_csd_off(term);
      }
  
@@ -1978,7 +1978,7 @@ index 72b68e1..675ac7e 100644
      if (search)
          render_search_box(term);
  
-@@ -4413,6 +4480,7 @@ frame_callback(void *data, struct wl_callback *wl_callback, uint32_t callback_da
+@@ -4414,6 +4481,7 @@ frame_callback(void *data, struct wl_callback *wl_callback, uint32_t callback_da
  static void
  tiocswinsz(struct terminal *term)
  {
@@ -1986,7 +1986,7 @@ index 72b68e1..675ac7e 100644
      if (term->ptmx >= 0) {
          if (ioctl(term->ptmx, (unsigned int)TIOCSWINSZ,
                       &(struct winsize){
-@@ -4488,16 +4556,18 @@ delayed_reflow_of_normal_grid(struct terminal *term)
+@@ -4489,16 +4557,18 @@ delayed_reflow_of_normal_grid(struct terminal *term)
  static bool
  fdm_tiocswinsz(struct fdm *fdm, int fd, int events, void *data)
  {
@@ -2011,7 +2011,7 @@ index 72b68e1..675ac7e 100644
      }
      return true;
  }
-@@ -4530,7 +4600,7 @@ send_dimensions_to_client(struct terminal *term)
+@@ -4531,7 +4601,7 @@ send_dimensions_to_client(struct terminal *term)
              fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
              if (fd < 0)
                  LOG_ERRNO("failed to create TIOCSWINSZ timer");
@@ -2020,7 +2020,7 @@ index 72b68e1..675ac7e 100644
                  close(fd);
                  fd = -1;
              }
-@@ -4585,6 +4655,53 @@ set_size_from_grid(struct terminal *term, int *width, int *height, int cols, int
+@@ -4586,6 +4656,53 @@ set_size_from_grid(struct terminal *term, int *width, int *height, int cols, int
          *height = new_height;
  }
  
@@ -2074,7 +2074,7 @@ index 72b68e1..675ac7e 100644
  /* Move to terminal.c? */
  bool
  render_resize(struct terminal *term, int width, int height, uint8_t opts)
-@@ -4605,19 +4722,23 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4606,19 +4723,23 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
  
      /* Convert logical size to physical size */
      const float scale = term->scale;
@@ -2101,7 +2101,7 @@ index 72b68e1..675ac7e 100644
          } else {
              /* Otherwise, use a user-configured size */
              switch (term->conf->size.type) {
-@@ -4633,12 +4754,13 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4634,12 +4755,13 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
              case CONF_SIZE_CELLS:
                  set_size_from_grid(term, &width, NULL,
                                     term->conf->size.width, term->conf->size.height);
@@ -2116,7 +2116,7 @@ index 72b68e1..675ac7e 100644
          /* The compositor is letting us choose the height */
          if (term->stashed_height != 0) {
              /* If a default size is requested, prefer the "last used" size */
-@@ -4672,7 +4794,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4673,7 +4795,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
      const int min_rows = 1;
  
      /* Minimum window size (must be divisible by the scaling factor)*/
@@ -2125,7 +2125,7 @@ index 72b68e1..675ac7e 100644
      const int min_height = roundf(scale * ceilf((min_rows * term->cell_height) / scale));
  
      width = max(width, min_width);
-@@ -4687,12 +4809,12 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4688,12 +4810,12 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
      const int pad_bottom= min(max_pad_y, scale * term->conf->pad_bottom);
  
      if (is_floating &&
@@ -2141,7 +2141,7 @@ index 72b68e1..675ac7e 100644
          width = max(min_width, roundf(scale * roundf(width / scale)));
  
          height = ((height - (pad_top + pad_bottom)) / term->cell_height)
-@@ -4724,7 +4846,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4725,7 +4847,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
  
      /* Screen rows/cols after resize */
      const int new_cols =
@@ -2150,7 +2150,7 @@ index 72b68e1..675ac7e 100644
      const int new_rows =
          (term->height - (pad_top + pad_bottom)) / term->cell_height;
  
-@@ -4765,7 +4887,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4766,7 +4888,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
      /* Margins */
      const int grid_width = new_cols * term->cell_width;
      const int grid_height = new_rows * term->cell_height;
@@ -2159,7 +2159,7 @@ index 72b68e1..675ac7e 100644
      const int total_y_pad = term->height - grid_height;
  
      const enum center_when center = term->conf->center_when;
-@@ -4776,16 +4898,16 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4777,16 +4899,16 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
          (center == CENTER_FULLSCREEN && term->window->is_fullscreen);
  
      if (centered_padding && !term->window->is_resizing) {
@@ -2180,7 +2180,7 @@ index 72b68e1..675ac7e 100644
      xassert(term->margins.right >= pad_right);
      xassert(term->margins.top >= pad_top);
      xassert(term->margins.bottom >= pad_bottom);
-@@ -5004,55 +5126,16 @@ damage_view:
+@@ -5005,55 +5127,16 @@ damage_view:
      /* Signal TIOCSWINSZ */
      send_dimensions_to_client(term);
  
@@ -2241,7 +2241,7 @@ index 72b68e1..675ac7e 100644
  
      tll_free(term->normal.scroll_damage);
      tll_free(term->alt.scroll_damage);
-@@ -5061,8 +5144,10 @@ damage_view:
+@@ -5062,8 +5145,10 @@ damage_view:
      shm_unref(term->render.last_buf);
      term->render.last_buf = NULL;
      term_damage_view(term);
@@ -2254,7 +2254,7 @@ index 72b68e1..675ac7e 100644
      render_refresh(term);
  
      return true;
-@@ -5201,12 +5286,22 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
+@@ -5202,12 +5287,22 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
      struct renderer *renderer = data;
      struct wayland *wayl = renderer->wayl;
  
@@ -2277,7 +2277,7 @@ index 72b68e1..675ac7e 100644
          bool grid = term->render.refresh.grid;
          bool csd = term->render.refresh.csd;
          bool search = term->is_searching && term->render.refresh.search;
-@@ -5223,7 +5318,7 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
+@@ -5224,7 +5319,7 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
          term->render.refresh.search = false;
          term->render.refresh.urls = false;
  
@@ -2286,7 +2286,7 @@ index 72b68e1..675ac7e 100644
              struct grid *original_grid = term->grid;
              if (urls_mode_is_active(term)) {
                  xassert(term->url.grid_snapshot != NULL);
-@@ -5235,6 +5330,8 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
+@@ -5236,6 +5331,8 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
                  render_csd(term);
                  quirk_weston_csd_off(term);
              }
@@ -2295,7 +2295,7 @@ index 72b68e1..675ac7e 100644
              if (search)
                  render_search_box(term);
              if (urls)
-@@ -5257,6 +5354,14 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
+@@ -5258,6 +5355,14 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
          }
      }
  
@@ -2310,7 +2310,7 @@ index 72b68e1..675ac7e 100644
      tll_foreach(wayl->seats, it) {
          if (it->item.pointer.xcursor_pending) {
              if (it->item.pointer.xcursor_callback == NULL) {
-@@ -5312,6 +5417,9 @@ render_refresh_app_id(struct terminal *term)
+@@ -5313,6 +5418,9 @@ render_refresh_app_id(struct terminal *term)
          return;
      }
  
@@ -2320,7 +2320,7 @@ index 72b68e1..675ac7e 100644
      const char *app_id =
          term->app_id != NULL ? term->app_id : term->conf->app_id;
  
-@@ -5344,6 +5452,9 @@ render_refresh_icon(struct terminal *term)
+@@ -5345,6 +5453,9 @@ render_refresh_icon(struct terminal *term)
          return;
      }
  
@@ -2330,7 +2330,7 @@ index 72b68e1..675ac7e 100644
      const char *icon_name = term_icon(term);
      LOG_DBG("setting toplevel icon: %s", icon_name);
  
-@@ -5357,6 +5468,723 @@ render_refresh_icon(struct terminal *term)
+@@ -5358,6 +5469,723 @@ render_refresh_icon(struct terminal *term)
      term->render.icon.last_update = now;
  }
  
@@ -3084,7 +3084,7 @@ index e6674ab..2f76597 100644
  void render_refresh_title(struct terminal *term);
  void render_refresh_urls(struct terminal *term);
 diff --git a/selection.c b/selection.c
-index 554d61b..5137432 100644
+index c17a964..24ae2ca 100644
 --- a/selection.c
 +++ b/selection.c
 @@ -24,6 +24,7 @@
@@ -3095,7 +3095,7 @@ index 554d61b..5137432 100644
  #include "search.h"
  #include "uri.h"
  #include "util.h"
-@@ -2642,12 +2643,15 @@ data_offer_reset(struct wl_clipboard *clipboard)
+@@ -2669,12 +2670,15 @@ data_offer_reset(struct wl_clipboard *clipboard)
  
      clipboard->window = NULL;
      clipboard->mime_type = DATA_OFFER_MIME_UNSET;
@@ -3111,7 +3111,7 @@ index 554d61b..5137432 100644
      select_mime_type_for_offer(mime_type, &seat->clipboard.mime_type);
  }
  
-@@ -2737,13 +2741,27 @@ enter(void *data, struct wl_data_device *wl_data_device, uint32_t serial,
+@@ -2764,13 +2768,27 @@ enter(void *data, struct wl_data_device *wl_data_device, uint32_t serial,
  
      xassert(offer == seat->clipboard.data_offer);
  
@@ -3140,7 +3140,7 @@ index 554d61b..5137432 100644
              !it->item->is_sending_paste_data)
          {
              wl_data_offer_accept(
-@@ -2773,6 +2791,8 @@ static void
+@@ -2800,6 +2818,8 @@ static void
  leave(void *data, struct wl_data_device *wl_data_device)
  {
      struct seat *seat = data;
@@ -3149,7 +3149,7 @@ index 554d61b..5137432 100644
      seat->clipboard.window = NULL;
  }
  
-@@ -2780,6 +2800,9 @@ static void
+@@ -2807,6 +2827,9 @@ static void
  motion(void *data, struct wl_data_device *wl_data_device, uint32_t time,
         wl_fixed_t x, wl_fixed_t y)
  {
@@ -3159,7 +3159,7 @@ index 554d61b..5137432 100644
  }
  
  struct dnd_context {
-@@ -2810,6 +2833,14 @@ drop(void *data, struct wl_data_device *wl_data_device)
+@@ -2837,6 +2860,14 @@ drop(void *data, struct wl_data_device *wl_data_device)
  {
      struct seat *seat = data;
  
@@ -3175,7 +3175,7 @@ index 554d61b..5137432 100644
      struct terminal *term = seat->clipboard.window->term;
  
 diff --git a/server.c b/server.c
-index 69be99d..554c346 100644
+index c29bf68..e17ca30 100644
 --- a/server.c
 +++ b/server.c
 @@ -20,6 +20,7 @@
@@ -3186,13 +3186,13 @@ index 69be99d..554c346 100644
  #include "terminal.h"
  #include "util.h"
  #include "wayland.h"
-@@ -366,6 +367,13 @@ fdm_client(struct fdm *fdm, int fd, int events, void *data)
+@@ -383,6 +384,13 @@ fdm_client(struct fdm *fdm, int fd, int events, void *data)
  #undef CHECK_BUF_AND_NULL
  #undef CHECK_BUF
  
 +    if (cdata.focus) {
-+        const bool found = cdata.argc == 1 &&
-+            tabs_focus_pid(server->wayl, (pid_t)strtol(argv[0], NULL, 10), token);
++        const bool found = cdata.slave_argc == 1 &&
++            tabs_focus_pid(server->wayl, (pid_t)strtol(slave_argv[0], NULL, 10), token);
 +        client_send_exit_code(client, found ? 0 : 1);
 +        goto shutdown;
 +    }
@@ -3200,7 +3200,7 @@ index 69be99d..554c346 100644
      struct terminal_instance *instance = xmalloc(sizeof(struct terminal_instance));
  
      const bool need_to_clone_conf =
-@@ -394,11 +402,16 @@ fdm_client(struct fdm *fdm, int fd, int events, void *data)
+@@ -411,11 +419,17 @@ fdm_client(struct fdm *fdm, int fd, int events, void *data)
          .conf = conf,
      };
  
@@ -3209,11 +3209,12 @@ index 69be99d..554c346 100644
 +
      instance->terminal = term_init(
 -        conf != NULL ? conf : server->conf,
--        server->fdm, server->reaper, server->wayl, "footclient", cwd, token,
--        NULL, NULL, cdata.argc, argv, (const char *const *)envp,
--        &term_shutdown_handler, instance);
-+        tconf, server->fdm, server->reaper, server->wayl, "footclient", cwd,
-+        token, NULL, NULL, cdata.argc, argv, (const char *const *)envp,
+-        server->fdm, server->reaper, server->wayl, footclient_exe, cwd, token,
+-        NULL, NULL, cdata.slave_argc, slave_argv, (const char *const *)envp,
+-        cdata.foot_argc, (const char **)foot_argv, &term_shutdown_handler, instance);
++        tconf, server->fdm, server->reaper, server->wayl, footclient_exe, cwd,
++        token, NULL, NULL, cdata.slave_argc, slave_argv, (const char *const *)envp,
++        cdata.foot_argc, (const char **)foot_argv,
 +        &term_shutdown_handler, instance, attach, false);
 +
 +    if (instance->terminal != NULL && attach != NULL)
@@ -3221,16 +3222,21 @@ index 69be99d..554c346 100644
  
      if (instance->terminal == NULL) {
          LOG_ERR("failed to instantiate new terminal");
-@@ -439,6 +452,8 @@ shutdown:
-     if (client->instance != NULL &&
-         !client->instance->terminal->shutdown.in_progress)
-     {
-+        /* A dying client (e.g. at logout) isn't the user closing the tab */
-+        session_window_detached(client->instance->session);
+@@ -455,9 +469,11 @@ shutdown:
+     fdm_del(fdm, fd);
+     client->fd = -1;
+ 
+-    if (client->instance != NULL)
++    if (client->instance != NULL) {
++        if (!client->instance->terminal->shutdown.in_progress)
++            session_window_detached(client->instance->session);
          term_shutdown(client->instance->terminal);
-     } else
+-    else
++    } else
          client_destroy(client);
-@@ -464,6 +479,15 @@ fdm_server(struct fdm *fdm, int fd, int events, void *data)
+ 
+     return true;
+@@ -481,6 +497,15 @@ fdm_server(struct fdm *fdm, int fd, int events, void *data)
          return false;
      }
  
@@ -3246,11 +3252,13 @@ index 69be99d..554c346 100644
      struct client *client = xmalloc(sizeof(*client));
      *client = (struct client) {
          .server = server,
-@@ -565,10 +589,10 @@ prepare_socket(int fd)
+@@ -582,10 +607,12 @@ prepare_socket(int fd)
      return true;
  }
  
 -static bool
++static const char *const footclient_argv[] = {"footclient"};
++
 +static struct terminal *
  restore_window(void *data, struct session *session,
                 struct session_window *w, const char *cwd,
@@ -3259,12 +3267,12 @@ index 69be99d..554c346 100644
  {
      struct server *server = data;
      struct terminal_instance *instance = xmalloc(sizeof(*instance));
-@@ -577,32 +601,60 @@ restore_window(void *data, struct session *session,
+@@ -594,32 +621,60 @@ restore_window(void *data, struct session *session,
      instance->terminal = term_init(
          server->conf, server->fdm, server->reaper, server->wayl, "footclient",
          cwd, NULL, session_window_name(w), NULL, 4, argv, NULL,
--        &term_shutdown_handler, instance);
-+        &term_shutdown_handler, instance, attach, split);
+-        1, (const char *[]){"footclient"}, &term_shutdown_handler, instance);
++        1, footclient_argv, &term_shutdown_handler, instance, attach, split);
  
      if (instance->terminal == NULL) {
          LOG_ERR("failed to restore window");
@@ -3292,7 +3300,7 @@ index 69be99d..554c346 100644
 +    instance->terminal = term_init(
 +        server->conf, server->fdm, server->reaper, server->wayl, "footclient",
 +        cwd, NULL, NULL, NULL, argc, argv, NULL,
-+        &term_shutdown_handler, instance, win, split);
++        1, footclient_argv, &term_shutdown_handler, instance, win, split);
 +
 +    if (instance->terminal == NULL) {
 +        free(instance);
@@ -3327,7 +3335,7 @@ index 69be99d..554c346 100644
      {
          if (!prepare_socket(fd))
              goto err;
-@@ -664,13 +716,19 @@ server_init(struct config *conf, struct fdm *fdm, struct reaper *reaper,
+@@ -681,13 +736,19 @@ server_init(struct config *conf, struct fdm *fdm, struct reaper *reaper,
          .terminals = tll_init(),
      };
  
@@ -3351,7 +3359,7 @@ index 69be99d..554c346 100644
  
      return server;
  
-@@ -688,7 +746,7 @@ server_destroy(struct server *server)
+@@ -705,7 +766,7 @@ server_destroy(struct server *server)
          return;
  
      session_destroy(server->session);
@@ -3360,7 +3368,7 @@ index 69be99d..554c346 100644
  
      LOG_DBG("server destroy, %zu clients still alive",
              tll_length(server->clients));
-@@ -705,7 +763,10 @@ server_destroy(struct server *server)
+@@ -722,7 +783,10 @@ server_destroy(struct server *server)
  
      tll_free(server->terminals);
  
@@ -4193,7 +4201,7 @@ index 6289937..b385f1b 100644
          del_from_env(&custom_env, "TERM_PROGRAM");            /* Wezterm, Ghostty */
 diff --git a/tabs.c b/tabs.c
 new file mode 100644
-index 0000000..d796ec6
+index 0000000..eaefac1
 --- /dev/null
 +++ b/tabs.c
 @@ -0,0 +1,3579 @@
@@ -6167,7 +6175,7 @@ index 0000000..d796ec6
 +
 +    wl_data_device_start_drag(
 +        seat->data_device, src, win->sidebar.surface.surf,
-+        wayl->tab_dnd.icon, seat->pointer.serial);
++        wayl->tab_dnd.icon, seat->selection_serial);
 +    render_tab_drag_icon(wayl);
 +    mouse_button_state_reset(seat);
 +    return true;
@@ -7436,7 +7444,7 @@ index 0000000..d796ec6
 +        return;
 +    struct switch_ctx *ctx = xmalloc(sizeof(*ctx));
 +    *ctx = (struct switch_ctx){.wayl = t->wl, .win = to};
-+    if (!wayl_get_activation_token(t->wl, seat, seat->kbd.serial, from, &switch_token, ctx))
++    if (!wayl_get_activation_token(t->wl, seat, seat->selection_serial, from, &switch_token, ctx))
 +        free(ctx);
 +}
 +
@@ -7911,7 +7919,7 @@ index 0000000..6be670e
 +void tabs_open_switcher(struct wl_window *win);
 +void tabs_open_rename(struct wl_window *win, struct terminal *t);
 diff --git a/terminal.c b/terminal.c
-index d2cd7b0..2b3d7db 100644
+index 6614916..c1fd195 100644
 --- a/terminal.c
 +++ b/terminal.c
 @@ -1,4 +1,5 @@
@@ -7997,17 +8005,17 @@ index d2cd7b0..2b3d7db 100644
  reload_fonts(struct terminal *term, bool resize_grid)
  {
      const struct config *conf = term->conf;
-@@ -1175,7 +1216,8 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
-           struct wayland *wayl, const char *foot_exe, const char *cwd,
+@@ -1176,7 +1217,8 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
            const char *token, const char *toplevel_name, const char *pty_path,
-           int argc, char *const *argv, const char *const *envp,
+           int slave_argc, char *const *slave_argv, const char *const *slave_envp,
+           int foot_argc, const char *const *foot_argv,
 -          void (*shutdown_cb)(void *data, int exit_code), void *shutdown_data)
 +          void (*shutdown_cb)(void *data, int exit_code), void *shutdown_data,
 +          struct wl_window *attach_to, bool split)
  {
      int ptmx = -1;
      int flash_fd = -1;
-@@ -1452,14 +1494,20 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+@@ -1458,14 +1500,20 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
          reaper_add(term->reaper, term->slave, &fdm_client_terminated, term);
      }
  
@@ -8035,7 +8043,7 @@ index d2cd7b0..2b3d7db 100644
  
      /* Load fonts */
      if (!term_font_dpi_changed(term, 0.))
-@@ -1472,7 +1520,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+@@ -1478,7 +1526,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
      /* Let the Wayland backend know we exist */
      tll_push_back(wayl->terms, term);
  
@@ -8044,7 +8052,7 @@ index d2cd7b0..2b3d7db 100644
      case STARTUP_WINDOWED:
          break;
  
-@@ -1488,6 +1536,17 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+@@ -1494,6 +1542,17 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
      if (!initialize_render_workers(term))
          goto err;
  
@@ -8062,7 +8070,7 @@ index d2cd7b0..2b3d7db 100644
      return term;
  
  err:
-@@ -1513,9 +1572,12 @@ void
+@@ -1519,9 +1578,12 @@ void
  term_window_configured(struct terminal *term)
  {
      /* Enable ptmx FDM callback */
@@ -8077,7 +8085,7 @@ index d2cd7b0..2b3d7db 100644
  
          const bool gamma_correct = wayl_do_linear_blending(term->wl, term->conf);
          LOG_INFO("gamma-correct blending: %s", gamma_correct ? "enabled" : "disabled");
-@@ -1629,6 +1691,28 @@ fdm_client_terminated(struct reaper *reaper, pid_t pid, int status, void *data)
+@@ -1635,6 +1697,28 @@ fdm_client_terminated(struct reaper *reaper, pid_t pid, int status, void *data)
          term_shutdown(term);
  }
  
@@ -8106,7 +8114,7 @@ index d2cd7b0..2b3d7db 100644
  static bool
  fdm_shutdown(struct fdm *fdm, int fd, int events, void *data)
  {
-@@ -1637,8 +1721,7 @@ fdm_shutdown(struct fdm *fdm, int fd, int events, void *data)
+@@ -1643,8 +1727,7 @@ fdm_shutdown(struct fdm *fdm, int fd, int events, void *data)
      /* Kill the event FD */
      fdm_del(term->fdm, fd);
  
@@ -8116,7 +8124,7 @@ index d2cd7b0..2b3d7db 100644
  
      struct wayland *wayl = term->wl;
  
-@@ -1735,7 +1818,7 @@ term_shutdown(struct terminal *term)
+@@ -1741,7 +1824,7 @@ term_shutdown(struct terminal *term)
  
      del_utmp_record(term->conf, term->reaper, term->ptmx);
  
@@ -8125,7 +8133,7 @@ index d2cd7b0..2b3d7db 100644
          fdm_del(term->fdm, term->ptmx);
      else
          close(term->ptmx);
-@@ -1970,10 +2053,7 @@ term_destroy(struct terminal *term)
+@@ -1976,10 +2059,7 @@ term_destroy(struct terminal *term)
      if (term->shutdown.terminate_timeout_fd >= 0)
          fdm_del(term->fdm, term->shutdown.terminate_timeout_fd);
  
@@ -8137,7 +8145,7 @@ index d2cd7b0..2b3d7db 100644
  
      mtx_lock(&term->render.workers.lock);
      xassert(tll_length(term->render.workers.queue) == 0);
-@@ -2005,6 +2085,7 @@ term_destroy(struct terminal *term)
+@@ -2011,6 +2091,7 @@ term_destroy(struct terminal *term)
  
      free(term->app_id);
      free(term->window_title);
@@ -8145,7 +8153,7 @@ index d2cd7b0..2b3d7db 100644
      tll_free_and_free(term->window_title_stack, free);
  
      for (size_t i = 0; i < sizeof(term->fonts) / sizeof(term->fonts[0]); i++)
-@@ -3198,6 +3279,9 @@ term_scroll_partial(struct terminal *term, struct scroll_region region, int rows
+@@ -3208,6 +3289,9 @@ term_scroll_partial(struct terminal *term, struct scroll_region region, int rows
      LOG_DBG("scroll: rows=%d, region.start=%d, region.end=%d",
              rows, region.start, region.end);
  
@@ -8155,7 +8163,7 @@ index d2cd7b0..2b3d7db 100644
      /* Verify scroll amount has been clamped */
      xassert(rows <= region.end - region.start);
  
-@@ -3771,6 +3855,21 @@ term_xcursor_update_for_seat(struct terminal *term, struct seat *seat)
+@@ -3781,6 +3865,21 @@ term_xcursor_update_for_seat(struct terminal *term, struct seat *seat)
              shape = CURSOR_SHAPE_LEFT_PTR;
          break;
  
@@ -8177,7 +8185,7 @@ index d2cd7b0..2b3d7db 100644
      case TERM_SURF_TITLE:
      case TERM_SURF_BUTTON_MINIMIZE:
      case TERM_SURF_BUTTON_MAXIMIZE:
-@@ -3785,8 +3884,14 @@ term_xcursor_update_for_seat(struct terminal *term, struct seat *seat)
+@@ -3795,8 +3894,14 @@ term_xcursor_update_for_seat(struct terminal *term, struct seat *seat)
          shape = xcursor_for_csd_border(term, seat->mouse.x, seat->mouse.y);
          break;
  
@@ -8194,7 +8202,7 @@ index d2cd7b0..2b3d7db 100644
      }
  
      if (shape == CURSOR_SHAPE_NONE)
-@@ -3904,7 +4009,16 @@ term_bell(struct terminal *term)
+@@ -3914,7 +4019,16 @@ term_bell(struct terminal *term)
      if (!term->bell_action_enabled)
          return;
  
@@ -8212,7 +8220,7 @@ index d2cd7b0..2b3d7db 100644
          if (!wayl_win_set_urgent(term->window)) {
              /*
               * Urgency (xdg-activation) is relatively new in
-@@ -4582,8 +4696,16 @@ out:
+@@ -4590,8 +4704,16 @@ out:
  enum term_surface
  term_surface_kind(const struct terminal *term, const struct wl_surface *surface)
  {
@@ -8230,7 +8238,7 @@ index d2cd7b0..2b3d7db 100644
      else if (surface == term->window->csd.surface[CSD_SURF_TITLE].surface.surf)
          return TERM_SURF_TITLE;
      else if (surface == term->window->csd.surface[CSD_SURF_LEFT].surface.surf)
-@@ -4924,10 +5046,13 @@ term_theme_switch_to_dark(struct terminal *term)
+@@ -4932,10 +5054,13 @@ term_theme_switch_to_dark(struct terminal *term)
  
      if (term->report_theme_changes)
          term_to_slave(term, "\033[?997;1n", 9);
@@ -8244,7 +8252,7 @@ index d2cd7b0..2b3d7db 100644
  }
  
  void
-@@ -4944,10 +5069,13 @@ term_theme_switch_to_light(struct terminal *term)
+@@ -4952,10 +5077,13 @@ term_theme_switch_to_light(struct terminal *term)
  
      if (term->report_theme_changes)
          term_to_slave(term, "\033[?997;2n", 9);
@@ -8258,7 +8266,7 @@ index d2cd7b0..2b3d7db 100644
  }
  
  void
-@@ -4959,12 +5087,14 @@ term_theme_toggle(struct terminal *term)
+@@ -4967,12 +5095,14 @@ term_theme_toggle(struct terminal *term)
  
          if (term->report_theme_changes)
              term_to_slave(term, "\033[?997;2n", 9);
@@ -8274,7 +8282,7 @@ index d2cd7b0..2b3d7db 100644
  
      wayl_win_alpha_changed(term->window);
 diff --git a/terminal.h b/terminal.h
-index 7566e95..1c77ef7 100644
+index afb1916..9840484 100644
 --- a/terminal.h
 +++ b/terminal.h
 @@ -362,6 +362,9 @@ enum term_surface {
@@ -8314,17 +8322,17 @@ index 7566e95..1c77ef7 100644
      bool visual_focus;
      bool kbd_focus;
      enum term_surface active_surface;
-@@ -844,7 +867,8 @@ struct terminal *term_init(
-     struct wayland *wayl, const char *foot_exe, const char *cwd,
+@@ -849,7 +872,8 @@ struct terminal *term_init(
      const char *token, const char *toplevel_name, const char *pty_path,
-     int argc, char *const *argv, const char *const *envp,
+     int slave_argc, char *const *slave_argv, const char *const *slave_envp,
+     int foot_argc, const char *const *foot_argv,
 -    void (*shutdown_cb)(void *data, int exit_code), void *shutdown_data);
 +    void (*shutdown_cb)(void *data, int exit_code), void *shutdown_data,
 +    struct wl_window *attach_to, bool split);
  
  bool term_shutdown(struct terminal *term);
  int term_destroy(struct terminal *term);
-@@ -866,6 +890,7 @@ bool term_font_size_increase(struct terminal *term);
+@@ -871,6 +895,7 @@ bool term_font_size_increase(struct terminal *term);
  bool term_font_size_decrease(struct terminal *term);
  bool term_font_size_reset(struct terminal *term);
  bool term_font_dpi_changed(struct terminal *term, float old_scale);
@@ -8377,7 +8385,7 @@ index 4fff7f0..b1e6ec3 100644
      test_section_colors_light();
      test_section_csd();
 diff --git a/url-mode.c b/url-mode.c
-index d3e1fbb..45dbc6f 100644
+index 75da269..12aa96a 100644
 --- a/url-mode.c
 +++ b/url-mode.c
 @@ -91,6 +91,7 @@ spawn_url_launcher_with_token(struct terminal *term,
@@ -8411,7 +8419,7 @@ index d3e1fbb..45dbc6f 100644
      };
  
 diff --git a/wayland.c b/wayland.c
-index a2c255a..04eaaf2 100644
+index b7185f4..16d51a8 100644
 --- a/wayland.c
 +++ b/wayland.c
 @@ -32,6 +32,7 @@
@@ -8467,12 +8475,13 @@ index a2c255a..04eaaf2 100644
  static void
  update_term_for_output_change(struct terminal *term)
  {
-@@ -464,10 +492,12 @@ update_terms_on_monitor(struct monitor *mon)
+@@ -465,12 +493,12 @@ update_terms_on_monitor(struct monitor *mon)
  
      tll_foreach(wayl->terms, it) {
          struct terminal *term = it->item;
-+        if (term->window->term != term)
-+            continue;
+-        if (unlikely(term->shutdown.in_progress))
++        if (unlikely(term->shutdown.in_progress) || term->window->term != term)
+             continue;
  
          tll_foreach(term->window->on_outputs, it2) {
              if (it2->item == mon) {
@@ -8481,7 +8490,7 @@ index a2c255a..04eaaf2 100644
                  break;
              }
          }
-@@ -793,8 +823,8 @@ surface_enter(void *data, struct wl_surface *wl_surface,
+@@ -796,8 +824,8 @@ surface_enter(void *data, struct wl_surface *wl_surface,
      tll_foreach(term->wl->monitors, it) {
          if (it->item.output == wl_output) {
              LOG_DBG("mapped on %s", it->item.name);
@@ -8492,7 +8501,7 @@ index a2c255a..04eaaf2 100644
              return;
          }
      }
-@@ -807,15 +837,14 @@ surface_leave(void *data, struct wl_surface *wl_surface,
+@@ -810,15 +838,14 @@ surface_leave(void *data, struct wl_surface *wl_surface,
                struct wl_output *wl_output)
  {
      struct wl_window *win = data;
@@ -8511,7 +8520,7 @@ index a2c255a..04eaaf2 100644
          return;
      }
  
-@@ -835,7 +864,7 @@ surface_preferred_buffer_scale(void *data, struct wl_surface *surface,
+@@ -838,7 +865,7 @@ surface_preferred_buffer_scale(void *data, struct wl_surface *surface,
      LOG_DBG("wl_surface preferred scale: %d -> %d", win->preferred_buffer_scale, scale);
  
      win->preferred_buffer_scale = scale;
@@ -8520,7 +8529,7 @@ index a2c255a..04eaaf2 100644
  }
  
  static void
-@@ -971,9 +1000,9 @@ static void
+@@ -974,9 +1001,9 @@ static void
  xdg_toplevel_close(void *data, struct xdg_toplevel *xdg_toplevel)
  {
      struct wl_window *win = data;
@@ -8532,7 +8541,7 @@ index a2c255a..04eaaf2 100644
  }
  
  #if defined(XDG_TOPLEVEL_CONFIGURE_BOUNDS_SINCE_VERSION)
-@@ -1144,7 +1173,15 @@ xdg_surface_configure(void *data, struct xdg_surface *xdg_surface,
+@@ -1147,7 +1174,15 @@ xdg_surface_configure(void *data, struct xdg_surface *xdg_surface,
          opts |= RESIZE_FORCE;
  #endif
  
@@ -8549,7 +8558,7 @@ index a2c255a..04eaaf2 100644
  
      if (win->configure.is_activated)
          term_visual_focus_in(term);
-@@ -1162,6 +1199,7 @@ xdg_surface_configure(void *data, struct xdg_surface *xdg_surface,
+@@ -1165,6 +1200,7 @@ xdg_surface_configure(void *data, struct xdg_surface *xdg_surface,
      if (was_fullscreen != win->is_fullscreen) {
          wayl_win_alpha_changed(win);
          render_refresh(term);
@@ -8557,7 +8566,7 @@ index a2c255a..04eaaf2 100644
      }
  
      const bool will_render_soon = resized ||
-@@ -1178,8 +1216,10 @@ xdg_surface_configure(void *data, struct xdg_surface *xdg_surface,
+@@ -1181,8 +1217,10 @@ xdg_surface_configure(void *data, struct xdg_surface *xdg_surface,
          wl_surface_commit(win->surface.surf);
      }
  
@@ -8570,7 +8579,7 @@ index a2c255a..04eaaf2 100644
  }
  
  static const struct xdg_surface_listener xdg_surface_listener = {
-@@ -1793,6 +1833,12 @@ static void
+@@ -1796,6 +1834,12 @@ static void
  fdm_hook(struct fdm *fdm, void *data)
  {
      struct wayland *wayl = data;
@@ -8583,7 +8592,7 @@ index a2c255a..04eaaf2 100644
      wayl_flush(wayl);
  }
  
-@@ -1974,14 +2020,10 @@ wayl_destroy(struct wayland *wayl)
+@@ -1977,14 +2021,10 @@ wayl_destroy(struct wayland *wayl)
      if (wayl == NULL)
          return;
  
@@ -8602,7 +8611,7 @@ index a2c255a..04eaaf2 100644
  
      tll_free(wayl->terms);
  
-@@ -2088,7 +2130,7 @@ fractional_scale_preferred_scale(
+@@ -2091,7 +2131,7 @@ fractional_scale_preferred_scale(
      LOG_DBG("fractional scale: %.2f -> %.2f", win->scale, new_scale);
  
      win->scale = new_scale;
@@ -8611,7 +8620,7 @@ index a2c255a..04eaaf2 100644
  }
  
  static const struct wp_fractional_scale_v1_listener fractional_scale_listener = {
-@@ -2108,6 +2150,22 @@ wayl_win_init(struct terminal *term, const char *token, const char *toplevel_nam
+@@ -2111,6 +2151,22 @@ wayl_win_init(struct terminal *term, const char *token, const char *toplevel_nam
      }
  
      win->term = term;
@@ -8634,7 +8643,7 @@ index a2c255a..04eaaf2 100644
      win->csd_mode = CSD_UNKNOWN;
      win->csd.move_timeout_fd = -1;
      win->resize_timeout_fd = -1;
-@@ -2277,6 +2335,23 @@ wayl_win_destroy(struct wl_window *win)
+@@ -2280,6 +2336,23 @@ wayl_win_destroy(struct wl_window *win)
          return;
  
      struct terminal *term = win->term;
@@ -8658,7 +8667,7 @@ index a2c255a..04eaaf2 100644
  
      if (win->csd.move_timeout_fd != -1)
          close(win->csd.move_timeout_fd);
-@@ -2359,6 +2434,15 @@ wayl_win_destroy(struct wl_window *win)
+@@ -2362,6 +2435,15 @@ wayl_win_destroy(struct wl_window *win)
  
      render_wait_for_preapply_damage(term);
  
@@ -8674,7 +8683,7 @@ index a2c255a..04eaaf2 100644
      csd_destroy(win);
      wayl_win_subsurface_destroy(&win->search);
      wayl_win_subsurface_destroy(&win->scrollback_indicator);
-@@ -2407,6 +2491,21 @@ wayl_win_destroy(struct wl_window *win)
+@@ -2410,6 +2492,21 @@ wayl_win_destroy(struct wl_window *win)
  
      if (win->resize_timeout_fd >= 0)
          fdm_del(win->term->wl->fdm, win->resize_timeout_fd);
@@ -8697,7 +8706,7 @@ index a2c255a..04eaaf2 100644
  }
  
 diff --git a/wayland.h b/wayland.h
-index 3ed68b2..66bb46d 100644
+index bc3b838..1f21bd4 100644
 --- a/wayland.h
 +++ b/wayland.h
 @@ -84,6 +84,7 @@ struct wl_clipboard {
@@ -8708,7 +8717,7 @@ index 3ed68b2..66bb46d 100644
      char *text;
      uint32_t serial;
  };
-@@ -368,9 +369,104 @@ struct xdg_activation_token_context {
+@@ -371,9 +372,104 @@ struct xdg_activation_token_context {
      void *cb_data;                                /* Callback user pointer */
  };
  
@@ -8813,7 +8822,7 @@ index 3ed68b2..66bb46d 100644
      struct wayl_surface surface;
      struct xdg_surface *xdg_surface;
      struct xdg_toplevel *xdg_toplevel;
-@@ -524,6 +620,34 @@ struct wayland {
+@@ -527,6 +623,34 @@ struct wayland {
      tll(struct seat) seats;
  
      tll(struct terminal *) terms;

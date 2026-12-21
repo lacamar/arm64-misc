@@ -1,8 +1,8 @@
 diff --git a/render.c b/render.c
-index 7b21f6b..8e8a290 100644
+index 374d96e..8cf4a33 100644
 --- a/render.c
 +++ b/render.c
-@@ -5810,6 +5810,12 @@ render_sidebar(struct wl_window *win)
+@@ -5811,6 +5811,12 @@ render_sidebar(struct wl_window *win)
          sidebar_fill(buf, hover_bg, alpha, gamma, w / 2 - row_h / 2, fy, row_h, row_h);
      if (win->hover.what == TAB_HOVER_HISTORY)
          sidebar_fill(buf, hover_bg, alpha, gamma, row_h, fy, row_h, row_h);
@@ -16,7 +16,7 @@ index 7b21f6b..8e8a290 100644
          const int hw = text_width(term, U"◷");
          sidebar_text(term, buf, U"◷", row_h + (row_h - hw) / 2, fy, row_h, w, c->fg, gamma);
 diff --git a/tabs.c b/tabs.c
-index cf34269..7c3d656 100644
+index 2dd67b5..3ff7574 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -2004,6 +2004,8 @@ sidebar_zone(const struct wl_window *win, int x, int y, int *row)
@@ -96,10 +96,10 @@ index cf34269..7c3d656 100644
          struct wayland *wayl = win->term->wl;
          tabs_menu_close(win);
 diff --git a/wayland.c b/wayland.c
-index 84ed29e..af3fc9b 100644
+index 07735c3..4661266 100644
 --- a/wayland.c
 +++ b/wayland.c
-@@ -1835,8 +1835,10 @@ fdm_hook(struct fdm *fdm, void *data)
+@@ -1836,8 +1836,10 @@ fdm_hook(struct fdm *fdm, void *data)
      struct wayland *wayl = data;
      struct wl_window *src = wayl->merge_src;
      if (src != NULL) {
@@ -111,7 +111,7 @@ index 84ed29e..af3fc9b 100644
      }
      tabs_dnd_run(wayl);
      wayl_flush(wayl);
-@@ -2343,6 +2345,8 @@ wayl_win_destroy(struct wl_window *win)
+@@ -2344,6 +2346,8 @@ wayl_win_destroy(struct wl_window *win)
      win->closing = true;
      if (wayl->merge_src == win)
          wayl->merge_src = NULL;
@@ -121,10 +121,10 @@ index 84ed29e..af3fc9b 100644
          wayl->tab_dnd.target = NULL;
          wayl->tab_dnd.surface = NULL;
 diff --git a/wayland.h b/wayland.h
-index d6478e7..bf993fe 100644
+index 4a012d7..3c6ea16 100644
 --- a/wayland.h
 +++ b/wayland.h
-@@ -374,12 +374,13 @@ enum tab_drop { TAB_DROP_NONE, TAB_DROP_SPLIT, TAB_DROP_DETACH };
+@@ -377,12 +377,13 @@ enum tab_drop { TAB_DROP_NONE, TAB_DROP_SPLIT, TAB_DROP_DETACH };
  enum tab_menu_kind {
      TAB_MENU_NONE, TAB_MENU_ACTIONS, TAB_MENU_CONFIRM_KILL, TAB_MENU_SELECTION,
      TAB_MENU_CONFIRM_CLOSE, TAB_MENU_RENAME, TAB_MENU_SWITCHER, TAB_MENU_SORT,
@@ -139,7 +139,7 @@ index d6478e7..bf993fe 100644
  };
  
  #define TAB_MIME "application/x-foot-tab"
-@@ -636,6 +637,7 @@ struct wayland {
+@@ -639,6 +640,7 @@ struct wayland {
  
      /* Merging destroys a window; doing it mid-dispatch unbalances the Wayland read lock */
      struct wl_window *merge_src;

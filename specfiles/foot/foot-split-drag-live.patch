@@ -1,5 +1,5 @@
 diff --git a/tabs.c b/tabs.c
-index 0c5b961..f026a1c 100644
+index b6c6dbd..f3b61fa 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -2894,6 +2894,8 @@ divider_drag(struct wl_window *win, int x, int y)

@@ -1,5 +1,5 @@
 diff --git a/tabs.c b/tabs.c
-index 0ce598f..6b31ac0 100644
+index d0b3474..bf7d6d9 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -3170,7 +3170,7 @@ enum {
@@ -82,10 +82,10 @@ index 0ce598f..6b31ac0 100644
      case MI_SORT_RECENT:  tabs_sort(win, SORT_RECENT); break;
      case MI_SORT_PROGRAM: tabs_sort(win, SORT_PROGRAM); break;
 diff --git a/wayland.h b/wayland.h
-index 76f5767..d6478e7 100644
+index e0fd63c..4a012d7 100644
 --- a/wayland.h
 +++ b/wayland.h
-@@ -374,7 +374,7 @@ enum tab_drop { TAB_DROP_NONE, TAB_DROP_SPLIT, TAB_DROP_DETACH };
+@@ -377,7 +377,7 @@ enum tab_drop { TAB_DROP_NONE, TAB_DROP_SPLIT, TAB_DROP_DETACH };
  enum tab_menu_kind {
      TAB_MENU_NONE, TAB_MENU_ACTIONS, TAB_MENU_CONFIRM_KILL, TAB_MENU_SELECTION,
      TAB_MENU_CONFIRM_CLOSE, TAB_MENU_RENAME, TAB_MENU_SWITCHER, TAB_MENU_SORT,
