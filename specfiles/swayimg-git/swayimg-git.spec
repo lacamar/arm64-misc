@@ -7,7 +7,7 @@
 
 Name:           %{_name}-git
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Conflicts:      %{_name}
 Provides:       %{_name} = %{version}-%{release}
 Summary:        Lightweight image viewer for Wayland display servers
@@ -114,6 +114,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/swayimg.desktop
 
 
 %changelog
+* Mon Dec 21 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^3.git.646c233-2
+- Rebased 0003-render-color-managed-gpu-hdr.patch onto swayimg 646c233 (preview decoders, lazy buffer 
+- bumped spec to 5.7^3.git.646c233-1 with zlib BR for PSD
+
 * Mon Dec 21 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^3.git.646c233-1
 - Update to commit 646c2330867fadb7a77588df396c2993fc01188e
 - Rebase color-managed GPU HDR patch
