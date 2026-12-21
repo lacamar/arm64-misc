@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.29.0
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -184,6 +184,10 @@ desktop-file-validate \
 
 
 %changelog
+* Mon Dec 21 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-2
+- foot 1.29.0: rebased all 15 downstream patches (new term_init signature, upstream serial rename), Re
+- local rpmbuild -bb incl. %check passes
+
 * Mon Dec 21 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-1
 - Update to 1.29.0
 - Rebase downstream patches
