@@ -1,13 +1,13 @@
 %global _name swayimg
 %global tag 5.7
-%global bumpver 1
+%global bumpver 3
 
-%global commit 9d85f3aa78c99d2dd3edd3619e07eef1345c48a8
+%global commit 646c2330867fadb7a77588df396c2993fc01188e
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           %{_name}-git
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        6%{?dist}
+Release:        1%{?dist}
 Conflicts:      %{_name}
 Provides:       %{_name} = %{version}-%{release}
 Summary:        Lightweight image viewer for Wayland display servers
@@ -66,6 +66,7 @@ BuildRequires:  pkgconfig(wayland-egl)
 BuildRequires:  pkgconfig(wayland-protocols) >= 1.45
 BuildRequires:  pkgconfig(wayland-scanner)
 BuildRequires:  pkgconfig(xkbcommon)
+BuildRequires:  pkgconfig(zlib)
 
 Requires:       hicolor-icon-theme
 
@@ -113,6 +114,11 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/swayimg.desktop
 
 
 %changelog
+* Mon Dec 21 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^3.git.646c233-1
+- Update to commit 646c2330867fadb7a77588df396c2993fc01188e
+- Rebase color-managed GPU HDR patch
+- Add zlib build dependency for PSD
+
 * Tue Dec 15 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^1.git.9d85f3a-6
 - Rounded text background plates
 
