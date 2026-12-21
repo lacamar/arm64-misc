@@ -8,7 +8,7 @@
 
 Name: %{_name}-git
 Version: %{tag}^%{bumpver}.git.%{shortcommit}
-Release: 1%{?dist}
+Release: 2%{?dist}
 Conflicts: %{_name}
 Provides: %{_name} = %{version}-%{release}
 
@@ -32,9 +32,8 @@ Yazi (means "duck") is a terminal file manager written in Rust, based on non-blo
 
 %build
 export VERGEN_GIT_SHA=%{shortcommit}
-# fat LTO with codegen-units=1 exceeds COPR's 5h timeout
 export CARGO_PROFILE_RPM_LTO=thin CARGO_PROFILE_RPM_CODEGEN_UNITS=16
-%cargo_build
+%cargo_build -- --ignore-rust-version
 
 %install
 install -Dm755 target/rpm/ya %{buildroot}%{_bindir}/ya
@@ -58,6 +57,9 @@ install -Dm644 assets/yazi.desktop \
 
 
 %changelog
+* Mon Dec 21 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^18.git.cc02615-2
+- Build with --ignore-rust-version
+
 * Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^18.git.cc02615-1
 - Update to commit cc02615c7cfba9371273e16b911bfa0776f55a16
 
