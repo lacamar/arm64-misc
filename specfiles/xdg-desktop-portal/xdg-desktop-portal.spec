@@ -1,7 +1,7 @@
-# copr-exclude-chroots: fedora-43-aarch64
+# copr-exclude-chroots: fedora-43-aarch64 fedora-43-x86_64
 Name:           xdg-desktop-portal
-Version:        1.22.1
-Release:        24%{?dist}
+Version:        1.22.2
+Release:        2%{?dist}
 Summary:        Portal frontend service for Flatpak
 
 License:        LGPL-2.1-or-later
@@ -133,6 +133,14 @@ bash %{SOURCE5} %{SOURCE2}
 %{_datadir}/pkgconfig/%{name}.pc
 
 %changelog
+* Mon Dec 21 2026 Lachlan Marie <lchlnm@pm.me> - 1.22.2-2
+- Bump past Fedora 1.22.2-1
+- Exclude fedora-43 chroots
+
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 1.22.2-1
+- Update to 1.22.2
+- Rebase pr-1938 and pr-2036 patches
+
 * Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 1.22.1-24
 - Inline PORTAL_MAX_THREADS/PORTAL_MAX_MEMORY_STALL as literal thresholds 64 and 10 in portal-watchdog
 
