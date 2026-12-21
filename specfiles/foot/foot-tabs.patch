@@ -4204,7 +4204,7 @@ new file mode 100644
 index 0000000..eaefac1
 --- /dev/null
 +++ b/tabs.c
-@@ -0,0 +1,3579 @@
+@@ -0,0 +1,3580 @@
 +#include "tabs.h"
 +
 +#include <limits.h>
@@ -6447,7 +6447,8 @@ index 0000000..eaefac1
 +                sidebar_resize_to(win, x);
 +            win->sidebar_resize.seat = NULL;
 +            int row;
-+            set_hover(seat, win, sidebar_zone(win, x, y, &row), row);
++            const enum tab_hover zone = sidebar_zone(win, x, y, &row);
++            set_hover(seat, win, zone, row);
 +            if (seat->mouse_focus != NULL)
 +                term_xcursor_update_for_seat(seat->mouse_focus, seat);
 +            render_refresh_sidebar(win);
