@@ -8,7 +8,7 @@
 
 Name: %{_name}-git
 Version: %{tag}^%{bumpver}.git.%{shortcommit}
-Release: 2%{?dist}
+Release: 3%{?dist}
 Conflicts: %{_name}
 Provides: %{_name} = %{version}-%{release}
 
@@ -19,7 +19,6 @@ Source0: https://github.com/sxyazi/%{_name}/archive/%{commit}/%{_name}-%{commit}
 License: MIT AND (MIT OR Apache-2.0) AND NCSA AND Unicode-3.0 AND (0BSD OR MIT OR Apache-2.0) AND Apache-2.0 AND ISC AND (Apache-2.0 OR BSL-1.0) AND (Apache-2.0 OR MIT) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND BSD-2-Clause AND BSD-3-Clause AND (BSD-2-Clause OR Apache-2.0 OR MIT) AND (BSD-3-Clause OR Apache-2.0) AND BSL-1.0 AND CC0-1.0 AND (CC0-1.0 OR Apache-2.0) AND ISC AND (MIT OR Apache-2.0 OR BSD-1-Clause) AND (MIT OR Apache-2.0 OR CC0-1.0) AND (MIT OR Apache-2.0 OR LGPL-2.1-or-later) AND (MIT OR Apache-2.0 OR Zlib) AND (MIT OR Zlib OR Apache-2.0) AND MPL-2.0 AND (Unlicense OR MIT) AND Zlib AND (Zlib OR Apache-2.0 OR MIT)
 
 BuildRequires: cargo
-BuildRequires: anda-srpm-macros
 BuildRequires: cargo-rpm-macros
 BuildRequires: mold
 
@@ -28,9 +27,11 @@ Yazi (means "duck") is a terminal file manager written in Rust, based on non-blo
 
 %prep
 %autosetup -n %{_name}-%{commit}
-%cargo_prep_online
+%cargo_prep -N
+sed -i 's/^offline = true$/offline = false/' .cargo/config.toml
 
 %build
+%global build_rustflags %{build_rustflags} -Clink-arg=-fuse-ld=mold
 export VERGEN_GIT_SHA=%{shortcommit}
 export CARGO_PROFILE_RPM_LTO=thin CARGO_PROFILE_RPM_CODEGEN_UNITS=16
 %cargo_build -- --ignore-rust-version
@@ -40,10 +41,10 @@ install -Dm755 target/rpm/ya %{buildroot}%{_bindir}/ya
 install -Dm755 target/rpm/yazi %{buildroot}%{_bindir}/yazi
 
 install -Dm644 assets/logo.png \
-  %{buildroot}%{_hicolordir}/1024x1024/apps/yazi.png
+  %{buildroot}%{_datadir}/icons/hicolor/1024x1024/apps/yazi.png
 
 install -Dm644 assets/yazi.desktop \
-  %{buildroot}%{_appsdir}/yazi.desktop
+  %{buildroot}%{_datadir}/applications/yazi.desktop
 
 %files
 %license LICENSE LICENSE-ICONS
@@ -52,11 +53,14 @@ install -Dm644 assets/yazi.desktop \
 %{_bindir}/ya
 %{_bindir}/yazi
 
-%{_hicolordir}/1024x1024/apps/yazi.png
-%{_appsdir}/yazi.desktop
+%{_datadir}/icons/hicolor/1024x1024/apps/yazi.png
+%{_datadir}/applications/yazi.desktop
 
 
 %changelog
+* Mon Dec 21 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^18.git.cc02615-3
+- Drop anda-srpm-macros build dependency
+
 * Mon Dec 21 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^18.git.cc02615-2
 - Build with --ignore-rust-version
 
