@@ -5,7 +5,7 @@
 
 Name:           cass
 Version:        0.12.0
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Unified TUI search over local coding agent histories
 
 License:        MIT
@@ -13,7 +13,6 @@ URL:            https://github.com/Dicklesworthstone/coding_agent_session_search
 Source0:        %{url}/archive/v%{version}/coding_agent_session_search-%{version}.tar.gz
 
 BuildRequires:  cargo
-BuildRequires:  anda-srpm-macros
 BuildRequires:  cargo-rpm-macros
 BuildRequires:  gcc
 BuildRequires:  openssl-devel
@@ -25,9 +24,10 @@ Claude Code, Codex, Cursor, Gemini and other coding agents from one TUI/CLI.
 %prep
 %autosetup -n coding_agent_session_search-%{version}
 rm rust-toolchain.toml
+%cargo_prep -N
+sed -i 's/^offline = true$/offline = false/' .cargo/config.toml
 
 %build
-%cargo_prep_online
 export OPENSSL_NO_VENDOR=1
 export CARGO_PROFILE_RPM_LTO=thin
 %cargo_build -- --bin %{name}
@@ -49,6 +49,9 @@ target/rpm/%{name} man | install -Dm0644 /dev/stdin %{buildroot}%{_mandir}/man1/
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.12.0-2
+- Drop anda-srpm-macros build dependency
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.12.0-1
 - Update to 0.12.0
 
