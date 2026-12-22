@@ -1,6 +1,6 @@
 Name:    whisper-cpp
 Version:        1.9.6
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary: Port of OpenAI's Whisper model in C/C++
 
 License: MIT
@@ -10,6 +10,8 @@ Source1: whisper-dictate
 Source2: test-server-shutdown
 Patch0:  whisper-stream-vad-clear.patch
 Patch1:  whisper-server-abort-on-shutdown.patch
+
+ExclusiveArch: aarch64
 
 BuildRequires: cmake
 BuildRequires: curl
@@ -99,6 +101,9 @@ bash %{SOURCE2} %{_vpath_builddir}/bin/whisper-server models/for-tests-ggml-tiny
 
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 1.9.6-3
+- Build only on aarch64, like llama-cpp
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 1.9.6-2
 - whisper-server: abort transcription on SIGTERM
 - Add server shutdown test
