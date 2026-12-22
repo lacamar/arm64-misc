@@ -477,26 +477,26 @@ index fd43a81..156702c 100644
  
  fn is_vrr_capable(device: &DrmDevice, connector: connector::Handle) -> Option<bool> {
 diff --git a/src/handlers/mod.rs b/src/handlers/mod.rs
-index c508cb2..7a003ad 100644
+index 1574ddc..7ff46e7 100644
 --- a/src/handlers/mod.rs
 +++ b/src/handlers/mod.rs
-@@ -79,6 +79,7 @@ use crate::input::click_grab::ClickGrab;
+@@ -83,6 +83,7 @@ use crate::input::has_bind_shadowing_xx_hotkey;
  use crate::layout::workspace::WorkspaceId;
  use crate::layout::{ActivateWindow, LayoutElement};
- use crate::niri::{DndIcon, NewClient, State};
+ use crate::niri::{ClientState, DndIcon, NewClient, State};
 +use crate::protocols::color_management::{ColorManagementHandler, ColorManagementState};
  use crate::protocols::ext_workspace::{self, ExtWorkspaceHandler, ExtWorkspaceManagerState};
  use crate::protocols::foreign_toplevel::{
      self, ForeignToplevelHandler, ForeignToplevelManagerState,
-@@ -87,6 +88,7 @@ use crate::protocols::gamma_control::{GammaControlHandler, GammaControlManagerSt
- use crate::protocols::mutter_x11_interop::MutterX11InteropHandler;
+@@ -92,6 +93,7 @@ use crate::protocols::mutter_x11_interop::MutterX11InteropHandler;
  use crate::protocols::output_management::{OutputManagementHandler, OutputManagementManagerState};
  use crate::protocols::screencopy::{Screencopy, ScreencopyHandler, ScreencopyManagerState};
+ use crate::protocols::xx_hotkey::{XxHotkeyHandler, XxHotkeyManagerState};
 +use crate::render_helpers::color::{self, ColorDesc};
- use crate::utils::{
-     get_surface_size, get_surface_toplevel_coords, output_size, send_scale_transform,
- };
-@@ -815,6 +817,30 @@ impl DrmLeaseHandler for State {
+ use crate::utils::{output_size, send_scale_transform};
+ 
+ pub const XDG_ACTIVATION_TOKEN_TIMEOUT: Duration = Duration::from_secs(10);
+@@ -849,6 +851,30 @@ impl DrmLeaseHandler for State {
      }
  }
  
@@ -578,7 +578,7 @@ index 3f2c937..738cb75 100644
          BackgroundEffect = BackgroundEffectElement,
      }
 diff --git a/src/niri.rs b/src/niri.rs
-index 530364f..3f3db42 100644
+index ea5ddc7..477a413 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
 @@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
@@ -605,15 +605,15 @@ index 530364f..3f3db42 100644
  use crate::protocols::ext_workspace::{self, ExtWorkspaceManagerState};
  use crate::protocols::foreign_toplevel::{self, ForeignToplevelManagerState};
  use crate::protocols::gamma_control::GammaControlManagerState;
-@@ -367,6 +368,7 @@ pub struct Niri {
+@@ -368,6 +369,7 @@ pub struct Niri {
      pub presentation_state: PresentationState,
      pub security_context_state: SecurityContextState,
      pub gamma_control_manager_state: GammaControlManagerState,
 +    pub color_management_state: ColorManagementState,
      pub activation_state: XdgActivationState,
      pub mutter_x11_interop_state: MutterX11InteropManagerState,
-     pub session_management_state: SessionManagementState,
-@@ -874,6 +876,7 @@ impl State {
+     pub xx_hotkey_state: XxHotkeyManagerState,
+@@ -876,6 +878,7 @@ impl State {
  
          {
              let _span = tracy_client::span!("flush_clients");
@@ -621,7 +621,7 @@ index 530364f..3f3db42 100644
              self.niri.display_handle.flush_clients().unwrap();
          }
  
-@@ -937,6 +940,7 @@ impl State {
+@@ -939,6 +942,7 @@ impl State {
          self.ipc_refresh_casts();
  
          self.niri.refresh_window_rules();
@@ -629,7 +629,7 @@ index 530364f..3f3db42 100644
          self.refresh_ipc_outputs();
          self.ipc_refresh_layout();
          self.ipc_refresh_keyboard_layout_index();
-@@ -2006,6 +2010,7 @@ impl State {
+@@ -2020,6 +2024,7 @@ impl State {
  
          if output_config_changed {
              self.reload_output_config();
@@ -637,7 +637,7 @@ index 530364f..3f3db42 100644
          }
  
          if window_rules_changed {
-@@ -2793,6 +2798,8 @@ impl Niri {
+@@ -2838,6 +2843,8 @@ impl Niri {
              GammaControlManagerState::new::<State, _>(&display_handle, move |client| {
                  is_tty && !client.get_data::<ClientState>().unwrap().restricted
              });
@@ -646,15 +646,15 @@ index 530364f..3f3db42 100644
          let activation_state = XdgActivationState::new::<State>(&display_handle);
          event_loop
              .insert_source(
-@@ -3062,6 +3069,7 @@ impl Niri {
+@@ -3130,6 +3137,7 @@ impl Niri {
              presentation_state,
              security_context_state,
              gamma_control_manager_state,
 +            color_management_state,
              activation_state,
              mutter_x11_interop_state,
-             session_management_state,
-@@ -3323,6 +3331,12 @@ impl Niri {
+             xx_hotkey_state,
+@@ -3393,6 +3401,12 @@ impl Niri {
          }
      }
  
@@ -667,7 +667,7 @@ index 530364f..3f3db42 100644
      pub fn add_output(&mut self, output: Output, refresh_interval: Option<Duration>, vrr: bool) {
          let global = output.create_global::<State>(&self.display_handle);
  
-@@ -8190,7 +8204,7 @@ fn scale_relocate_crop<E: Element>(
+@@ -8355,7 +8369,7 @@ fn scale_relocate_crop<E: Element>(
  
  niri_render_elements! {
      PointerRenderElements<R> => {
@@ -676,7 +676,7 @@ index 530364f..3f3db42 100644
          NamedPointer = MemoryRenderBufferRenderElement<R>,
      }
  }
-@@ -8221,7 +8235,7 @@ niri_render_elements! {
+@@ -8386,7 +8400,7 @@ niri_render_elements! {
              SolidColorRenderElement
          >>>,
          Pointer = PointerRenderElements<R>,
@@ -1398,7 +1398,7 @@ index 0000000..bbaabfd
 +    }
 +}
 diff --git a/src/protocols/mod.rs b/src/protocols/mod.rs
-index 319becb..bd1dad5 100644
+index cc3d815..f9ed5eb 100644
 --- a/src/protocols/mod.rs
 +++ b/src/protocols/mod.rs
 @@ -1,3 +1,4 @@

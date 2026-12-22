@@ -1,8 +1,8 @@
 diff --git a/src/niri.rs b/src/niri.rs
-index baa520e0..2ab724d9 100644
+index 443925ab..f3abbbf9 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
-@@ -174,6 +174,7 @@ use crate::protocols::color_management::{self, ColorManagementState};
+@@ -176,6 +176,7 @@ use crate::protocols::color_management::{self, ColorManagementState};
  use crate::protocols::ext_workspace::{self, ExtWorkspaceManagerState};
  use crate::protocols::foreign_toplevel::{self, ForeignToplevelManagerState};
  use crate::protocols::gamma_control::GammaControlManagerState;
@@ -10,7 +10,7 @@ index baa520e0..2ab724d9 100644
  use crate::protocols::mutter_x11_interop::MutterX11InteropManagerState;
  use crate::protocols::output_management::OutputManagementManagerState;
  use crate::protocols::screencopy::{Screencopy, ScreencopyManagerState};
-@@ -362,6 +363,7 @@ pub struct Niri {
+@@ -370,6 +371,7 @@ pub struct Niri {
      pub presentation_state: PresentationState,
      pub security_context_state: SecurityContextState,
      pub gamma_control_manager_state: GammaControlManagerState,
@@ -18,7 +18,7 @@ index baa520e0..2ab724d9 100644
      pub color_management_state: ColorManagementState,
      pub activation_state: XdgActivationState,
      pub mutter_x11_interop_state: MutterX11InteropManagerState,
-@@ -2842,6 +2844,7 @@ impl Niri {
+@@ -2822,6 +2824,7 @@ impl Niri {
              GammaControlManagerState::new::<State, _>(&display_handle, move |client| {
                  is_tty && !client.get_data::<ClientState>().unwrap().restricted
              });
@@ -26,7 +26,7 @@ index baa520e0..2ab724d9 100644
          let color_management_state =
              ColorManagementState::new::<State, _>(&display_handle, |_| true);
          let activation_state = XdgActivationState::new::<State>(&display_handle);
-@@ -3088,6 +3091,7 @@ impl Niri {
+@@ -3098,6 +3101,7 @@ impl Niri {
              presentation_state,
              security_context_state,
              gamma_control_manager_state,
@@ -34,7 +34,7 @@ index baa520e0..2ab724d9 100644
              color_management_state,
              activation_state,
              mutter_x11_interop_state,
-@@ -3476,6 +3480,7 @@ impl Niri {
+@@ -3487,6 +3491,7 @@ impl Niri {
          self.global_space.unmap_output(output);
          self.reposition_outputs(None);
          self.gamma_control_manager_state.output_removed(output);
@@ -42,7 +42,7 @@ index baa520e0..2ab724d9 100644
  
          let state = self.output_state.remove(output).unwrap();
  
-@@ -3598,6 +3603,7 @@ impl Niri {
+@@ -3615,6 +3620,7 @@ impl Niri {
  
          self.monitors_active = false;
          backend.set_monitors_active(false);
@@ -50,7 +50,7 @@ index baa520e0..2ab724d9 100644
      }
  
      pub fn activate_monitors(&mut self, backend: &mut Backend) {
-@@ -3607,6 +3613,7 @@ impl Niri {
+@@ -3624,6 +3630,7 @@ impl Niri {
  
          self.monitors_active = true;
          backend.set_monitors_active(true);
@@ -59,7 +59,7 @@ index baa520e0..2ab724d9 100644
          self.queue_redraw_all();
      }
 diff --git a/src/protocols/mod.rs b/src/protocols/mod.rs
-index bd1dad5d..a9a23a6a 100644
+index f9ed5eb5..81493a30 100644
 --- a/src/protocols/mod.rs
 +++ b/src/protocols/mod.rs
 @@ -4,6 +4,7 @@ pub mod foreign_toplevel;
@@ -68,8 +68,8 @@ index bd1dad5d..a9a23a6a 100644
  pub mod output_management;
 +pub mod output_power;
  pub mod screencopy;
+ pub mod xx_hotkey;
  pub mod session_management;
- 
 diff --git a/src/protocols/output_power.rs b/src/protocols/output_power.rs
 new file mode 100644
 index 00000000..56d79055
