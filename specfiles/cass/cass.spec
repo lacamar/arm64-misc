@@ -5,7 +5,7 @@
 
 Name:           cass
 Version:        0.12.0
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Unified TUI search over local coding agent histories
 
 License:        MIT
@@ -49,6 +49,13 @@ target/rpm/%{name} man | install -Dm0644 /dev/stdin %{buildroot}%{_mandir}/man1/
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.12.0-3
+- Restored the rpcs3-git x86_64 link fix (7172747-2) that an automatic smoke check reverted
+- the curl error was transient and COPR build 11574527 of the same spec passes on all 8 chroots. Risk:
+- cass: drop the anda-srpm-macros build dependency, which x86_64 COPR chroots cannot resolve, and use 
+- release 0.12.0-2. x86_64 compile not yet verified
+- credentialsd 0.4.0-12: restore the Fedora 43 x86_64 ExcludeArch lost in revert ef85813, because f43 
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.12.0-2
 - Drop anda-srpm-macros build dependency
 
