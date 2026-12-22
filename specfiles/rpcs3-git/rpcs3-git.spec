@@ -6,7 +6,7 @@
 
 Name:       rpcs3-git
 Version:    %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Summary:    PlayStation 3 emulator and debugger
 
 Conflicts:      rpcs3
@@ -109,9 +109,6 @@ PlayStation 3 emulator and debugger
 sed -i "/^set(RTMIDI_TARGETNAME_UNINSTALL \"uninstall\" CACHE STRING \"Name of 'uninstall' build target\")\$/d" \
     3rdparty/rtmidi/CMakeLists.txt
 
-sed -i '/list (APPEND LLVM_ADDITIONAL_LIBS IntelJITEvents)/d' 3rdparty/llvm/CMakeLists.txt
-! grep -q IntelJITEvents 3rdparty/llvm/CMakeLists.txt || exit 1
-
 sed -i '1i#pragma GCC diagnostic push\n#pragma GCC diagnostic ignored "-Wold-style-cast"' \
       rpcs3/Emu/CPU/sse2neon.h
 echo '#pragma GCC diagnostic pop' \
@@ -166,9 +163,6 @@ cmake -B build -G Ninja \
 
 
 %changelog
-* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.0.44^5.git.7172747-2
-- Fix x86_64 link without libLLVMIntelJITEvents
-
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.0.44^5.git.7172747-1
 - Update to commit 717274790b958e4383e6311b86243d21d65ba390
 
