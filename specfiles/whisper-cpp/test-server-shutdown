@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -u
+server=$1
+model=$2
+tmp=$(mktemp -d) || exit 1
+pid=
+trap '[[ -n $pid ]] && kill -KILL "$pid" 2>/dev/null; rm -rf "$tmp"' EXIT
+fail() { echo "FAIL $*"; tail -20 "$tmp/log"; exit 1; }
+
+python3 - "$tmp/long.wav" <<'EOF' || exit 1
+import random
+import sys
+import wave
+
+second = random.Random(1).randbytes(32000)
+with wave.open(sys.argv[1], "wb") as audio:
+    audio.setparams((1, 2, 16000, 0, "NONE", ""))
+    audio.writeframes(second * 1200)
+EOF
+
+"$server" -m "$model" --host "$tmp/server.sock" -ng -l en >"$tmp/log" 2>&1 &
+pid=$!
+request() { curl -s --noproxy '*' --unix-socket "$tmp/server.sock" "$@"; }
+for _ in $(seq 100); do
+  request http://localhost/health | grep -q '"ok"' && break
+  sleep 0.1
+done
+request http://localhost/health | grep -q '"ok"' || fail "server not ready"
+
+request -F "file=@$tmp/long.wav" http://localhost/inference >"$tmp/response" &
+for _ in $(seq 200); do
+  grep -q "processing .*samples" "$tmp/log" && break
+  sleep 0.1
+done
+grep -q "processing .*samples" "$tmp/log" || fail "transcription not started"
+sleep 1
+[[ -s $tmp/response ]] && fail "transcription ended before the signal: $(cat "$tmp/response")"
+
+kill -TERM "$pid"
+for _ in $(seq 100); do
+  kill -0 "$pid" 2>/dev/null || break
+  sleep 0.1
+done
+kill -0 "$pid" 2>/dev/null && fail "server still running 10 s after SIGTERM"
+wait "$pid"
+status=$?
+pid=
+[[ $status == 0 ]] || fail "server exit status $status"
+echo "PASS whisper-server shutdown"

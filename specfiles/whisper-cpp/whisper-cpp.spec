@@ -1,19 +1,23 @@
 Name:    whisper-cpp
 Version:        1.9.6
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary: Port of OpenAI's Whisper model in C/C++
 
 License: MIT
 URL:     https://github.com/ggml-org/whisper.cpp
 Source0: %{url}/archive/refs/tags/v%{version}.tar.gz#/whisper.cpp-%{version}.tar.gz
 Source1: whisper-dictate
+Source2: test-server-shutdown
 Patch0:  whisper-stream-vad-clear.patch
+Patch1:  whisper-server-abort-on-shutdown.patch
 
 BuildRequires: cmake
+BuildRequires: curl
 BuildRequires: gcc-c++
 BuildRequires: git
 BuildRequires: llama-cpp-devel
 BuildRequires: pkgconfig(sdl2)
+BuildRequires: python3
 
 Requires: llama-cpp%{?_isa}
 
@@ -67,6 +71,10 @@ rm -rf %{buildroot}%{_bindir}/whisper-talk-llama %{buildroot}%{_includedir}/llam
 install -Dm755 %{SOURCE1} %{buildroot}%{_bindir}/whisper-dictate
 
 
+%check
+bash %{SOURCE2} %{_vpath_builddir}/bin/whisper-server models/for-tests-ggml-tiny.bin
+
+
 %files
 %license LICENSE
 %{_libdir}/libwhisper.so.*
@@ -91,6 +99,10 @@ install -Dm755 %{SOURCE1} %{buildroot}%{_bindir}/whisper-dictate
 
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 1.9.6-2
+- whisper-server: abort transcription on SIGTERM
+- Add server shutdown test
+
 * Tue Nov 24 2026 Lachlan Marie <lchlnm@pm.me> - 1.9.6-1
 - Update to 1.9.6
 

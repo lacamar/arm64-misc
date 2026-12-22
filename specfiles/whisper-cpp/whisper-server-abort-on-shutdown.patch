@@ -1,0 +1,15 @@
+--- a/examples/server/server.cpp
++++ b/examples/server/server.cpp
+@@ -44,2 +44,3 @@
+ std::atomic_flag is_terminating = ATOMIC_FLAG_INIT;
++std::atomic<bool> is_shutting_down{false};
+ 
+@@ -999,3 +1000,3 @@
+                 auto req_ptr = static_cast<const httplib::Request*>(user_data);
+-                return req_ptr->is_connection_closed();
++                return is_shutting_down.load() || req_ptr->is_connection_closed();
+             };
+@@ -1301,2 +1302,3 @@
+     shutdown_handler = [&](int signal) {
++        is_shutting_down.store(true);
+         printf("\nCaught signal %d, shutting down gracefully...\n", signal);
