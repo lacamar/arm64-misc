@@ -1,0 +1,54 @@
+diff --git a/tabs.c b/tabs.c
+index 8fb8548..31629f4 100644
+--- a/tabs.c
++++ b/tabs.c
+@@ -3751,6 +3751,33 @@ menu_commit_text(struct seat *seat, struct wl_window *win)
+     }
+ }
+ 
++struct merge_ctx {
++    struct wayland *wayl;
++    struct wl_window *src;
++    struct wl_window *dst;
++};
++
++static void
++merge_token(const char *token, void *data)
++{
++    struct merge_ctx *ctx = data;
++    struct wayland *wayl = ctx->wayl;
++    bool src_open = false;
++    bool dst_open = false;
++    tll_foreach(wayl->windows, it) {
++        if (it->item == ctx->src)
++            src_open = !it->item->closing;
++        else if (it->item == ctx->dst)
++            dst_open = !it->item->closing;
++    }
++    if (src_open && dst_open) {
++        wayl_activate(wayl, ctx->dst, token);
++        wayl->merge_src = ctx->src;
++        wayl->merge_dst = ctx->dst;
++    }
++    free(ctx);
++}
++
+ static void
+ menu_activate(struct seat *seat, struct wl_window *win, int i)
+ {
+@@ -3767,8 +3794,13 @@ menu_activate(struct seat *seat, struct wl_window *win, int i)
+         struct wayland *wayl = win->term->wl;
+         struct wl_window *dst = win->menu.found[i]->window;
+         tabs_menu_close(win);
+-        wayl->merge_src = win;
+-        wayl->merge_dst = dst;
++        struct merge_ctx *ctx = xmalloc(sizeof(*ctx));
++        *ctx = (struct merge_ctx){.wayl = wayl, .src = win, .dst = dst};
++        if (!wayl_get_activation_token(wayl, seat, seat->selection_serial, win, &merge_token, ctx)) {
++            free(ctx);
++            wayl->merge_src = win;
++            wayl->merge_dst = dst;
++        }
+         return;
+     }
+     if (win->menu.kind == TAB_MENU_HISTORY) {

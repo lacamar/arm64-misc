@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.29.0
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -35,6 +35,7 @@ Patch11:        foot-split-drag-live.patch
 Patch12:        foot-pointer-focus-detach.patch
 Patch13:        foot-ctl.patch
 Patch14:        foot-merge-menu.patch
+Patch15:        foot-merge-focus.patch
 
 BuildRequires:  gcc
 BuildRequires:  gpgverify
@@ -184,6 +185,9 @@ desktop-file-validate \
 
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-4
+- Focus destination window after sidebar merge
+
 * Mon Dec 21 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-3
 - Fix maybe-uninitialized row in sidebar resize release
 
