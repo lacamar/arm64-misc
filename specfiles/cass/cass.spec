@@ -5,12 +5,16 @@
 
 Name:           cass
 Version:        0.12.0
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Unified TUI search over local coding agent histories
 
 License:        MIT
 URL:            https://github.com/Dicklesworthstone/coding_agent_session_search
 Source0:        %{url}/archive/v%{version}/coding_agent_session_search-%{version}.tar.gz
+
+%if 0%{?fedora} == 43
+ExcludeArch:    %{x86_64}
+%endif
 
 BuildRequires:  cargo
 BuildRequires:  cargo-rpm-macros
@@ -49,6 +53,9 @@ target/rpm/%{name} man | install -Dm0644 /dev/stdin %{buildroot}%{_mandir}/man1/
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.12.0-4
+- Skip fedora-43 on x86_64 (rust/LLVM 21 AVX512-VNNI mismatch)
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.12.0-3
 - Restored the rpcs3-git x86_64 link fix (7172747-2) that an automatic smoke check reverted
 - the curl error was transient and COPR build 11574527 of the same spec passes on all 8 chroots. Risk:
