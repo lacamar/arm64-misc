@@ -9,7 +9,7 @@ for _, s in ipairs({
 
 Name:           idescriptor
 Version:        0.6.2
-Release:        6%{?dist}
+Release:        5%{?dist}
 Summary:        Cross-platform tool for managing iDevices (iPhone, iPad, iPod)
 
 License:        AGPL-3.0-or-later
@@ -19,6 +19,7 @@ Source1:        https://github.com/uncor3/idevice/archive/%{idevice_ref}/idevice
 Source2:        https://github.com/iDescriptor/uxplay/archive/%{uxplay_ref}/uxplay-%{uxplay_ref}.tar.gz
 
 BuildRequires:  cargo
+BuildRequires:  anda-srpm-macros
 BuildRequires:  cargo-rpm-macros
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  gcc
@@ -67,10 +68,9 @@ mv idevice-*/ lib/idevice-rs
 tar xf %{SOURCE2}
 mv uxplay-*/ lib/uxplay
 
-%cargo_prep -N
-sed -i 's/^offline = true$/offline = false/' .cargo/config.toml
-
 %build
+%cargo_prep_online
+
 export IDESCRIPTOR_PACKAGE_MANAGER_MESSAGE="Please update iDescriptor with 'dnf upgrade idescriptor'."
 %cargo_build -f package_manager
 
@@ -110,9 +110,6 @@ udevadm control --reload-rules >/dev/null 2>&1 || :
 %{_udevrulesdir}/99-idevice.rules
 
 %changelog
-* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.2-6
-- Drop anda-srpm-macros build dependency
-
 * Wed Nov 18 2026 Lachlan Marie <lchlnm@pm.me> - 0.6.2-5
 - Pin idevice to v0.6.2 gitlink ef0c660
 - Submodule pins follow tag, not HEAD
