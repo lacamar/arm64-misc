@@ -13,6 +13,7 @@ specfiles/**/*.tar.*
 specfiles/**/*.zip
 specfiles/**/*.patch.new
 
+.claude/
 __pycache__/
 build/
 dist/
