@@ -1,7 +1,7 @@
-%global commit 5f4cb2d4defcc3a34302fe8e9ce444bd1a0bab0a
+%global commit 64057a4ab26d051dd271d275b10aae57d4dc215d
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
-%global tag 0.5.14
-%global bumpver 4
+%global tag 0.5.15
+%global bumpver 1
 %global debug_package %{nil}
 
 Name:           omarchy-ane
@@ -47,7 +47,7 @@ install -m755 tools/omarchy-ane-probe %{buildroot}%{_bindir}/omarchy-ane-probe
 mkdir -p %{buildroot}%{_datadir}/omarchy-ane/fixtures
 cp -r fixtures/h14-anec %{buildroot}%{_datadir}/omarchy-ane/fixtures/
 install -Dm644 libane/libane.a %{buildroot}%{_libdir}/libane.a
-install -Dm644 -t %{buildroot}%{_includedir}/libane libane/ane.h libane/ane_h15.h libane/ane_h18_resident.h libane/ane_f16.h ane/src/uapi/drm/ane_accel.h
+install -Dm644 -t %{buildroot}%{_includedir}/libane libane/ane.h libane/ane_h15.h libane/ane_h18_resident.h libane/ane_h18res.h libane/ane_f16.h ane/src/uapi/drm/ane_accel.h
 
 %check
 tools/ane-selfcheck fixtures/h14-anec
@@ -65,6 +65,10 @@ tools/ane-selfcheck fixtures/h14-anec
 %{_includedir}/libane/
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.5.15^1.git.64057a4-1
+- Update to commit 64057a4ab26d051dd271d275b10aae57d4dc215d
+- Install ane_h18res.h
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 0.5.14^4.git.5f4cb2d-1
 - Update to commit 5f4cb2d4defcc3a34302fe8e9ce444bd1a0bab0a
 
