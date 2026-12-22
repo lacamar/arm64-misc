@@ -2,7 +2,7 @@
 
 Name:           dnglab
 Version:        0.8.0
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        Camera RAW to DNG file format converter
 
 License:        LGPL-2.1-only
@@ -20,7 +20,6 @@ Patch3:         0004-adobe-dng-private-data.patch
 Patch4:         0005-adobe-dng-camera-tags.patch
 
 BuildRequires:  cargo
-BuildRequires:  anda-srpm-macros
 BuildRequires:  cargo-rpm-macros
 
 %description
@@ -30,9 +29,10 @@ operation, extracting the original raw file that is embedded in a DNG.
 
 %prep
 %autosetup -n %{name}-%{version} -p1
+%cargo_prep -N
+sed -i 's/^offline = true$/offline = false/' .cargo/config.toml
 
 %build
-%cargo_prep_online
 %cargo_build
 
 %install
@@ -54,6 +54,9 @@ install -Dm644 bin/%{name}/completions/_%{name} %{buildroot}%{zsh_completions_di
 %{zsh_completions_dir}/_%{name}
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.8.0-7
+- Drop anda-srpm-macros build dependency
+
 * Wed Sep 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.8.0-6
 - Keep camera LensModel/LensSpecification, don't substitute lens DB names
 - Write camera EXIF Make (e.g. SONY)
