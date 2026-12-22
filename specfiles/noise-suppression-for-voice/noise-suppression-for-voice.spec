@@ -1,6 +1,6 @@
 Name:           noise-suppression-for-voice
 Version:        1.22
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Real-time rnnoise noise suppression LADSPA plugin
 License:        GPL-3.0-or-later AND BSD-3-Clause
 URL:            https://github.com/werman/noise-suppression-for-voice
@@ -10,6 +10,7 @@ Source1:        60-j414-voice-isolation.conf
 BuildRequires:  cmake
 BuildRequires:  gcc
 BuildRequires:  gcc-c++
+BuildRequires:  libatomic
 
 %description
 Real-time noise suppression plugin for voice based on Xiph's RNNoise,
@@ -53,6 +54,9 @@ install -Dpm0644 %{SOURCE1} %{buildroot}%{_datadir}/pipewire/pipewire.conf.d/60-
 %{_datadir}/pipewire/pipewire.conf.d/60-j414-voice-isolation.conf
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 1.22-2
+- Add missing libatomic build dependency
+
 * Thu Nov 05 2026 Lachlan Marie <lchlnm@pm.me> - 1.22-1
 - Update to 1.22
 
