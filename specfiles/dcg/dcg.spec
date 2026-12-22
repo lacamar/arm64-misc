@@ -5,7 +5,7 @@
 
 Name:           dcg
 Version:        0.18.1
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Block destructive commands run by AI coding agents
 
 License:        MIT
@@ -13,7 +13,6 @@ URL:            https://github.com/Dicklesworthstone/destructive_command_guard
 Source0:        %{url}/archive/v%{version}/destructive_command_guard-%{version}.tar.gz
 
 BuildRequires:  cargo
-BuildRequires:  anda-srpm-macros
 BuildRequires:  cargo-rpm-macros
 BuildRequires:  gcc
 BuildRequires:  gcc-c++
@@ -25,11 +24,11 @@ other coding agents that blocks destructive shell, git and database commands.
 %prep
 %autosetup -n destructive_command_guard-%{version}
 rm rust-toolchain.toml
+%cargo_prep -N
+sed -i 's/^offline = true$/offline = false/' .cargo/config.toml
 
 %build
-%cargo_prep_online
 export CARGO_PROFILE_RPM_LTO=thin
-# aws-lc jitterentropy needs -O0 to win
 export CFLAGS="${CFLAGS//-O2/}"
 %cargo_build
 
@@ -48,6 +47,9 @@ target/rpm/%{name} completions fish | install -Dm0644 /dev/stdin %{buildroot}%{f
 %{fish_completions_dir}/%{name}.fish
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.18.1-2
+- Drop anda-srpm-macros build dependency
+
 * Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 0.18.1-1
 - Update to 0.18.1
 
