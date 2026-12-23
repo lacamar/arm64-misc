@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 57415f2d9..d47ce2c88 100644
+index e2538de4a..40bc7856e 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -48,6 +48,13 @@ if (APPLE)
@@ -87,7 +87,7 @@ index bb6621cf7..2ffafd391 100644
    char buf[128];
    size_t len = sizeof(buf);
 diff --git a/game/CMakeLists.txt b/game/CMakeLists.txt
-index 7dfca3ec..7ae82c61 100644
+index bef915073..2a2b1e591 100644
 --- a/game/CMakeLists.txt
 +++ b/game/CMakeLists.txt
 @@ -18,7 +18,7 @@ if (ARM64_ARCH)
@@ -100,10 +100,10 @@ index 7dfca3ec..7ae82c61 100644
  else ()
      set(OG_ASM_FUNCS_FILE kernel/asm_funcs_x86_64.asm)
 diff --git a/game/graphics/pipelines/opengl.cpp b/game/graphics/pipelines/opengl.cpp
-index 166b2e136..2f17c3519 100644
+index 2f2e5e5ae..0ce05546d 100644
 --- a/game/graphics/pipelines/opengl.cpp
 +++ b/game/graphics/pipelines/opengl.cpp
-@@ -435,6 +435,9 @@ void GLDisplay::draw_splash(int fb_w, int fb_h) {
+@@ -438,6 +438,9 @@ void GLDisplay::draw_splash(int fb_w, int fb_h) {
  }
  
  GLDisplay::~GLDisplay() {
@@ -113,7 +113,7 @@ index 166b2e136..2f17c3519 100644
    if (m_splash_texture)
      glDeleteTextures(1, &m_splash_texture);
    if (m_splash_program)
-@@ -460,9 +463,6 @@ GLDisplay::~GLDisplay() {
+@@ -463,9 +466,6 @@ GLDisplay::~GLDisplay() {
    }
    // now quit SDL
    SDL_Quit();
@@ -124,7 +124,7 @@ index 166b2e136..2f17c3519 100644
  
  void render_game_frame(int game_width,
 diff --git a/game/kernel/asm_funcs_arm64.s b/game/kernel/asm_funcs_arm64.s
-index 2b1a5feb5..c85e61a88 100644
+index 442e5d6c0..99161244b 100644
 --- a/game/kernel/asm_funcs_arm64.s
 +++ b/game/kernel/asm_funcs_arm64.s
 @@ -1,24 +1,24 @@
@@ -397,8 +397,8 @@ index 2b1a5feb5..c85e61a88 100644
 +  // ARM64 requires 16-byte stack pointer alignment
    stp x20, x21, [sp, #-16]!
    stp x22, x27, [sp, #-16]!
-   sub sp, sp, #128
-@@ -192,25 +192,25 @@ _call_goal_asm_arm64:
+   stp x25, x26, [sp, #-16]!
+@@ -193,25 +193,25 @@ _call_goal_asm_arm64:
    stp q12, q13, [sp, #64]
    stp q14, q15, [sp, #96]
  
@@ -436,7 +436,7 @@ index 2b1a5feb5..c85e61a88 100644
    ldp q8, q9, [sp]
    ldp q10, q11, [sp, #32]
    ldp q12, q13, [sp, #64]
-@@ -226,8 +226,8 @@ _call_goal_asm_arm64:
+@@ -228,8 +228,8 @@ _call_goal_asm_arm64:
  _call_goal8_asm_arm64:
    stp	x29, x30, [sp, #-16]!
    mov	x29, sp
@@ -446,8 +446,8 @@ index 2b1a5feb5..c85e61a88 100644
 +  // ARM64 requires 16-byte stack pointer alignment
    stp x20, x21, [sp, #-16]!
    stp x22, x27, [sp, #-16]!
-   sub sp, sp, #128
-@@ -236,37 +236,37 @@ _call_goal8_asm_arm64:
+   stp x25, x26, [sp, #-16]!
+@@ -239,37 +239,37 @@ _call_goal8_asm_arm64:
    stp q12, q13, [sp, #64]
    stp q14, q15, [sp, #96]
  
@@ -508,7 +508,7 @@ index 2b1a5feb5..c85e61a88 100644
    ldp q8, q9, [sp]
    ldp q10, q11, [sp, #32]
    ldp q12, q13, [sp, #64]
-@@ -277,22 +277,22 @@ _call_goal8_asm_arm64:
+@@ -281,22 +281,22 @@ _call_goal8_asm_arm64:
    ldp	x29, x30, [sp], #16
    ret
  
@@ -541,8 +541,8 @@ index 2b1a5feb5..c85e61a88 100644
 +  // ARM64 requires 16-byte stack pointer alignment
    stp x20, x21, [sp, #-16]!
    stp x22, x27, [sp, #-16]!
-   sub sp, sp, #128
-@@ -301,23 +301,23 @@ _call_goal_on_stack_asm_arm64:
+   stp x25, x26, [sp, #-16]!
+@@ -306,23 +306,23 @@ _call_goal_on_stack_asm_arm64:
    stp q12, q13, [sp, #64]
    stp q14, q15, [sp, #96]
  
@@ -577,10 +577,10 @@ index 2b1a5feb5..c85e61a88 100644
    mov sp, x9
    ldp q8, q9, [sp]
 diff --git a/game/main.cpp b/game/main.cpp
-index b3e83c7e1..289931cb6 100644
+index 92eeecb7e..cb3073d5a 100644
 --- a/game/main.cpp
 +++ b/game/main.cpp
-@@ -181,6 +181,7 @@ int main(int argc, char** argv) {
+@@ -180,6 +180,7 @@ int main(int argc, char** argv) {
    // Figure out if the CPU has AVX2 to enable higher performance AVX2 versions of functions.
    setup_cpu_info();
    // If the CPU doesn't have AVX, GOAL code won't work and we exit.
@@ -588,7 +588,7 @@ index b3e83c7e1..289931cb6 100644
    if (!get_cpu_info().has_avx) {
  // Check if we are on a modern enough version of macOS so that AVX can be
  // emulated via rosetta
-@@ -203,6 +204,7 @@ int main(int argc, char** argv) {
+@@ -202,6 +203,7 @@ int main(int argc, char** argv) {
      return -1;
  #endif
    }
@@ -597,7 +597,7 @@ index b3e83c7e1..289931cb6 100644
    // set up file paths for resources. This is the full repository when developing, and the data
    // directory (a subset of the full repo) in release versions
 diff --git a/game/runtime.cpp b/game/runtime.cpp
-index 7b274802d..93d04c398 100644
+index 60df755de..d2a275920 100644
 --- a/game/runtime.cpp
 +++ b/game/runtime.cpp
 @@ -8,6 +8,9 @@
