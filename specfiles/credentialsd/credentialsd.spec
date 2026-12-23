@@ -4,7 +4,7 @@
 
 Name:           credentialsd
 Version:        0.4.0
-Release:        13%{?dist}
+Release:        14%{?dist}
 Summary:        xdg-desktop-portal backend for WebAuthn credentials
 
 License:        LGPL-3.0-only
@@ -20,6 +20,7 @@ Patch2:         credentialsd-webext-all-frames.patch
 Patch3:         credentialsd-cancel-on-ui-close.patch
 Patch4:         credentialsd-portal-cancel.patch
 Patch5:         credentialsd-ui-exit-on-stuck-gui.patch
+Patch6:         credentialsd-usb-reject-backoff.patch
 
 %if 0%{?fedora} == 43
 ExcludeArch:    %{x86_64}
@@ -140,6 +141,9 @@ done
 %{_datadir}/credentialsd/
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.0-14
+- Throttle polling of rejecting USB keys
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.0-13
 - Exit UI helper when GUI thread hangs
 
