@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -200,6 +200,9 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^40.git.e94de141-3
+- Keep scratchpad open on top and overlay layer clicks
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^40.git.e94de141-2
 - Record independent offscreen draws in pre command buffer
 - Keep main render pass open during xray blur

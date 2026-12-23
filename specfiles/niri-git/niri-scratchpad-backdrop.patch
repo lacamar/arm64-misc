@@ -35,7 +35,7 @@ diff --git a/src/input/mod.rs b/src/input/mod.rs
 index 5599045..76c92e5 100644
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
-@@ -3303,6 +3303,21 @@ impl State {
+@@ -3303,6 +3303,26 @@ impl State {
  
              let is_overview_open = self.niri.layout.is_overview_open();
  
@@ -44,6 +44,11 @@ index 5599045..76c92e5 100644
 +                && !self.niri.is_locked()
 +                && !self.niri.screenshot_ui.is_open()
 +                && !self.niri.exit_confirm_dialog.is_open()
++                && !self
++                    .niri
++                    .contents_under(pointer.current_location())
++                    .layer
++                    .is_some_and(|l| matches!(l.layer(), Layer::Top | Layer::Overlay))
 +            {
 +                let under = self.niri.window_under_cursor().map(|m| &m.window);
 +                if let Some(id) = self.niri.layout.scratchpad_outside(under) {
