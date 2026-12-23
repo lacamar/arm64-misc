@@ -2,7 +2,7 @@
 
 Name:           immurok
 Version:        0.9.4
-Release:        9%{?dist}
+Release:        10%{?dist}
 Summary:        Wireless fingerprint key companion for Linux
 
 License:        Apache-2.0
@@ -14,7 +14,7 @@ Patch2:         0003-pam-skip-the-fingerprint-once-a-password-was-typed.patch
 Patch3:         0004-daemon-hold-AUTH-while-the-key-reconnects.patch
 Patch4:         0005-daemon-report-a-key-with-no-enrolled-fingerprint-sto.patch
 
-BuildRequires:  anda-srpm-macros
+BuildRequires:  cargo
 BuildRequires:  cargo-rpm-macros
 BuildRequires:  gcc
 BuildRequires:  make
@@ -37,9 +37,10 @@ wrapper for the immurok fingerprint key.
 
 %prep
 %autosetup -p1 -n app-linux-rs-%{version}
+%cargo_prep -N
+sed -i 's/^offline = true$/offline = false/' .cargo/config.toml
 
 %build
-%cargo_prep_online
 %cargo_build -- --workspace --exclude immurok-gui
 %make_build -C pam CFLAGS="%{build_cflags} -fPIC %{build_ldflags}"
 
@@ -112,6 +113,9 @@ fi
 %{_datadir}/polkit-1/actions/com.immurok.pam-helper.policy
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.4-10
+- Drop anda-srpm-macros build dependency
+
 * Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.4-9
 - Report a key with no enrolled fingerprint
 - Stop leaking BLE helper processes
