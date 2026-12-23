@@ -24,11 +24,11 @@
 # Convince rust-srpm-macros to use Cargo.lock with the Smithay commit.
 %global __cargo_common_opts %{?_smp_mflags} -Z avoid-dev-deps --locked
 
-%global bumpver 40
+%global bumpver 41
 %global tag 26.04
-%global commit e94de1414e75f4940aa8b2faf99573c44081efd7
+%global commit c8c137d15ad550a5b955b6079d8cae53525df57a
 %global shortcommit %{sub %{commit} 1 8}
-%global smithay_commit ac5991ed2ac4280bf2af99003f21279dc7a9275f
+%global smithay_commit 907cdaa774f9d7d62a2767a4de98bd4c6780df12
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
@@ -199,6 +199,12 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^41.git.c8c137d1-1
+- Update to commit c8c137d15ad550a5b955b6079d8cae53525df57a
+- Update smithay to 907cdaa7
+- Bump bumpver for upgrade ordering
+- Rebase pr4118, color-management patches
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^40.git.e94de141-1
 - Update to commit e94de1414e75f4940aa8b2faf99573c44081efd7
 - Bump bumpver for upgrade ordering

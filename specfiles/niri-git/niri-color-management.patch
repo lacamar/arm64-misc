@@ -480,10 +480,10 @@ diff --git a/src/handlers/mod.rs b/src/handlers/mod.rs
 index 1574ddc..7ff46e7 100644
 --- a/src/handlers/mod.rs
 +++ b/src/handlers/mod.rs
-@@ -83,6 +83,7 @@ use crate::input::has_bind_shadowing_xx_hotkey;
+@@ -84,6 +84,7 @@ use crate::input::has_bind_shadowing_xx_hotkey;
  use crate::layout::workspace::WorkspaceId;
  use crate::layout::{ActivateWindow, LayoutElement};
- use crate::niri::{ClientState, DndIcon, NewClient, State};
+ use crate::niri::{ClientState, DndIcon, LockState, NewClient, State};
 +use crate::protocols::color_management::{ColorManagementHandler, ColorManagementState};
  use crate::protocols::ext_workspace::{self, ExtWorkspaceHandler, ExtWorkspaceManagerState};
  use crate::protocols::foreign_toplevel::{
