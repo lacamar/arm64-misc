@@ -4,7 +4,7 @@
 
 Name:           credentialsd
 Version:        0.4.0
-Release:        12%{?dist}
+Release:        13%{?dist}
 Summary:        xdg-desktop-portal backend for WebAuthn credentials
 
 License:        LGPL-3.0-only
@@ -19,6 +19,7 @@ Patch1:         libwebauthn-hybrid-maxmsgsize.patch
 Patch2:         credentialsd-webext-all-frames.patch
 Patch3:         credentialsd-cancel-on-ui-close.patch
 Patch4:         credentialsd-portal-cancel.patch
+Patch5:         credentialsd-ui-exit-on-stuck-gui.patch
 
 %if 0%{?fedora} == 43
 ExcludeArch:    %{x86_64}
@@ -139,6 +140,9 @@ done
 %{_datadir}/credentialsd/
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.0-13
+- Exit UI helper when GUI thread hangs
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.0-12
 - Skip fedora-43 on x86_64 (blueprint-compiler too old)
 
