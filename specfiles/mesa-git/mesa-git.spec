@@ -48,11 +48,11 @@ Summary:        Mesa graphics libraries
 %global bumpver 32
 %global ver 27.0.0
 Version:        %{ver}~%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 License:        MIT AND BSD-3-Clause AND SGI-B-2.0
 URL:            https://mesa3d.org
 
-Source0:        https://gitlab.freedesktop.org/mesa/mesa/-/archive/%{commit}/mesa-%{commit}.tar.gz
+Source0:        https://gitlab.freedesktop.org/mesa/mesa/-/archive/%{commit}/mesa-%{commit}.tar.gz?commit=%{shortcommit}#/mesa-git-%{commit}.tar.gz
 # src/gallium/auxiliary/postprocess/pp_mlaa* have an ... interestingly worded license.
 # Source1 contains email correspondence clarifying the license terms.
 # Fedora opts to ignore the optional part of clause 2 and treat that code as 2 clause BSD.
@@ -615,6 +615,9 @@ ln -s libGLX_mesa.so.0 %{buildroot}%{_libdir}/libGLX_system.so.0
 %endif
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~32.git.0db4b3b3-2
+- Bypass broken GitLab archive cache
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~32.git.0db4b3b3-1
 - Update to commit 0db4b3b3d66574bfe6e977f440b9d7c4c84e541e
 
