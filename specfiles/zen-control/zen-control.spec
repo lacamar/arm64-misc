@@ -9,7 +9,7 @@
 
 Name:           zen-control
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        27%{?dist}
+Release:        28%{?dist}
 Summary:        MCP bridge and WebExtension to drive the Zen browser from Claude Code
 
 License:        LicenseRef-Not-specified
@@ -17,26 +17,7 @@ URL:            https://github.com/zjones2142/zen-control
 Source0:        %{url}/archive/%{commit}/%{name}-%{shortcommit}.tar.gz
 Source1:        zen-control.service
 
-Patch0:         0001-chrome-parity-tools.patch
-Patch1:         0002-controlled-tab-marker.patch
-Patch2:         0003-background-control.patch
-Patch3:         0004-page-robustness.patch
-Patch4:         0005-trusted-input.patch
-Patch5:         0006-iframes-claude-folder.patch
-Patch6:         0007-shadow-sessions-stale.patch
-Patch7:         0008-tabs-downloads-handoff.patch
-Patch8:         0009-input-bypass-no-focus-steal.patch
-Patch9:         0010-release-tab.patch
-Patch10:        0011-dark-canvas-capture.patch
-Patch11:        0012-screenshot-annotate-fullpage.patch
-Patch12:        0013-screenshot-path-wait-gone.patch
-Patch13:        0014-network-bodies.patch
-Patch14:        0015-background-tabs-stay-visible.patch
-Patch15:        0016-daemon-bridge.patch
-Patch16:        0017-origin-check.patch
-Patch17:        0018-error-page-reporting.patch
-Patch18:        0019-bridge-token.patch
-Patch19:        0020-ctl-disconnect-relay.patch
+Patch0:         zen-control.patch
 
 BuildArch:      noarch
 
@@ -113,6 +94,9 @@ install -Dpm0644 %{SOURCE1} %{buildroot}%{_userunitdir}/%{name}.service
 %config(noreplace) %{_sysconfdir}/zen/policies/policies.json
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.1.2^0.git.4de1d80-28
+- Squash patches into one
+
 * Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 0.1.2^0.git.4de1d80-27
 - Relay extension disconnect to /ctl clients
 

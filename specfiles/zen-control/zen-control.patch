@@ -1,0 +1,1964 @@
+diff --git a/README.md b/README.md
+index 3cf4795..172ad3e 100644
+--- a/README.md
++++ b/README.md
+@@ -44,14 +44,21 @@ claude mcp add --scope user zen-browser -- node /home/zjones/zen-control/server/
+ 
+ Tools: `tabs_list`, `tab_new`, `tab_select`, `tab_close`, `navigate`, `go_back`,
+ `go_forward`, `reload`, `read_page`, `find`, `get_text`, `click`, `hover`,
+-`type`, `press_key`, `select_option`, `scroll`, `wait_for`, `screenshot`,
+-`evaluate`, `console_logs`, `browser_status`.
++`drag`, `type`, `press_key`, `form_input`, `scroll`, `wait_for`, `screenshot`,
++`evaluate`, `console_logs`, `downloads`, `handoff`, `browser_status`.
+ 
+ Typical flow: `navigate` → `read_page` (get refs like `e12`) → `click`/`type`
+-with a ref → `screenshot` to verify.
+-
+-`type` works on React-controlled inputs (it goes through the native value
+-setter and fires `input`/`change`). Its result includes a `validation` field
++with a ref → `screenshot` to verify. Iframes (including cross-origin) are
++inlined in `read_page`/`find` with refs like `f42:e3`. Tabs from `tab_new` go
++into a "Claude · <project>" Zen folder, and each Claude session keeps its own
++current tab. `handoff` pauses Claude with a Done/Skip banner so you can do a
++login, CAPTCHA or payment yourself. After upgrading, reconnect with `/mcp` and restart Zen.
++
++Mouse, keyboard, wheel and `evaluate` go through a privileged experiment API
++(`extensions.experiments.enabled`), so events are trusted and CSP doesn't
++apply. Other extensions' key/mouse handlers on the page (Vimium C etc.) are
++skipped while Claude's input is dispatched, and pages can't use Claude's clicks
++to raise the Zen window over other apps. Without it, a degraded content-script path is used. `type`'s result includes a `validation` field
+ when the field is rejected (native constraint message, `aria-invalid`, or
+ nearby error text) — check it before assuming a form will submit.
+ 
+@@ -62,5 +69,7 @@ nearby error text) — check it before assuming a form will submit.
+ - The extension has `<all_urls>` access; Claude can read and act on any page in
+   the profile it's installed in, including logged-in sessions. Use a separate
+   Zen profile if you want isolation.
++- `extensions.experiments.enabled` lets any unsigned experiment add-on run
++  with full browser privileges.
+ - `ZEN_CONTROL_PORT` overrides the port (set it for both the server env and in
+   `background.js`).
+diff --git a/extension/background.js b/extension/background.js
+index a018451..4df5488 100644
+--- a/extension/background.js
++++ b/extension/background.js
+@@ -8,19 +8,33 @@ const MAX_SHOT_SIDE = 1568;
+ 
+ let ws = null;
+ let backoff = 1000;
+-let currentTabId = null;
++const current = new Map(); // MCP session -> tab
++const touched = new Map(); // MCP session -> Set(tab)
++const handoffs = new Map(); // tab -> {message, resolve}
++let settings = { allSites: false, allowedSites: [] };
++const controlled = new Set();
++const stopped = new Set();
++const sessionAllowed = new Set();
++const prompts = new Map(); // host -> {promise, resolve}
++const MAX_REQUESTS = 1000;
++const MAX_BODY = 32768;
++const net = new Map();     // tabId -> [request]
++const inflight = new Map(); // requestId -> request
++const UNGATED = new Set(["ping", "tabs_list", "tab_select", "tab_close", "resize_window", "downloads"]);
++const TABLESS = ["ping", "tabs_list", "tab_new", "downloads"];
++const priv = browser.zenControl;
+ 
+ /* ---------- connection ---------- */
+ 
+-function setBadge(connected) {
+-  browser.browserAction.setBadgeText({ text: connected ? "on" : "" });
+-  browser.browserAction.setBadgeBackgroundColor({ color: connected ? "#16a34a" : "#6b7280" });
++function setBadge(connected = ws?.readyState === WebSocket.OPEN) {
++  browser.browserAction.setBadgeText({ text: prompts.size ? "?" : connected ? "on" : "" });
++  browser.browserAction.setBadgeBackgroundColor({ color: prompts.size ? "#d97706" : connected ? "#16a34a" : "#6b7280" });
+   browser.browserAction.setTitle({ title: `Zen Control: ${connected ? "connected" : "disconnected"}` });
+ }
+ 
+-function connect() {
++async function connect() {
+   try {
+-    ws = new WebSocket(WS_URL);
++    ws = new WebSocket(`${WS_URL}?token=${encodeURIComponent(await browser.zenControl.token())}`);
+   } catch (e) {
+     scheduleReconnect();
+     return;
+@@ -36,14 +50,15 @@ function connect() {
+     if (!msg || msg.type !== "cmd") return;
+     let reply;
+     try {
+-      const result = await handle(msg.cmd, msg.args || {});
++      const result = await handle(msg.cmd, msg.args || {}, msg.sid);
+       reply = { type: "result", id: msg.id, ok: true, result };
++      if (!UNGATED.has(msg.cmd) && current.has(msg.sid)) mark(current.get(msg.sid));
+     } catch (e) {
+       reply = { type: "result", id: msg.id, ok: false, error: String(e && e.message || e) };
+     }
+     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(reply));
+   };
+-  ws.onclose = () => { setBadge(false); scheduleReconnect(); };
++  ws.onclose = () => { setBadge(false); unmarkAll(); scheduleReconnect(); };
+   ws.onerror = () => { /* onclose follows */ };
+ }
+ 
+@@ -57,18 +72,24 @@ function scheduleReconnect() {
+ 
+ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+ 
+-async function resolveTab(tabId) {
++function use(sid, id) {
++  current.set(sid, id);
++  if (!touched.has(sid)) touched.set(sid, new Set());
++  touched.get(sid).add(id);
++}
++
++async function resolveTab(tabId, sid) {
+   if (tabId != null) {
+     const t = await browser.tabs.get(tabId);
+-    currentTabId = t.id;
++    use(sid, t.id);
+     return t;
+   }
+-  if (currentTabId != null) {
+-    try { return await browser.tabs.get(currentTabId); } catch { currentTabId = null; }
++  if (current.has(sid)) {
++    try { return await browser.tabs.get(current.get(sid)); } catch { current.delete(sid); }
+   }
+   const [active] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+   if (!active) throw new Error("No active tab found");
+-  currentTabId = active.id;
++  use(sid, active.id);
+   return active;
+ }
+ 
+@@ -77,6 +98,19 @@ function tabInfo(t) {
+ }
+ 
+ 
++async function loadError(tab) {
++  const uri = await priv?.documentURI(tab.id).catch(() => "") ?? "";
++  if (!/^about:\w+error\?/.test(uri)) return null;
++  const t = await browser.tabs.get(tab.id).catch(() => tab);
++  return `Tab ${tab.id} shows a browser error page (${new URLSearchParams(uri.split("?")[1]).get("e") || uri.split("?")[0]}) instead of ${t.url}. The page did not load; wait and navigate again, or open a new tab.`;
++}
++
++async function loaded(tab) {
++  const err = await loadError(tab);
++  if (err) throw new Error(err);
++  return tabInfo(await browser.tabs.get(tab.id));
++}
++
+ function withTimeout(promise, ms, label) {
+   return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(`${label} timed out after ${ms}ms`)), ms))]);
+ }
+@@ -113,118 +147,433 @@ async function withLoad(tabId, trigger, timeout = PAGE_LOAD_TIMEOUT_MS) {
+   }
+ }
+ 
+-async function sendToContent(tab, cmd, args) {
++async function wake(t) {
++  if (!t.discarded) return t;
++  await withLoad(t.id, () => browser.tabs.reload(t.id));
++  return browser.tabs.get(t.id);
++}
++
++const frameOf = (ref) => +(/^f(\d+):/.exec(ref)?.[1] ?? 0);
++
++async function sendToContent(tab, cmd, args, frameId = frameOf(args.ref)) {
++  tab = await wake(tab);
+   const msg = { cmd, args };
+   let r;
+   try {
+-    r = await browser.tabs.sendMessage(tab.id, msg);
++    r = await browser.tabs.sendMessage(tab.id, msg, { frameId });
+   } catch (e) {
+     // content script missing (tab predates extension load, or page still loading) — inject and retry
+     try {
+-      await browser.tabs.executeScript(tab.id, { file: "content.js", runAt: "document_idle" });
++      await browser.tabs.executeScript(tab.id, { file: "content.js", runAt: "document_idle", frameId });
+     } catch (e2) {
++      const err = await loadError(tab);
++      if (err) throw new Error(err);
+       const t = await browser.tabs.get(tab.id).catch(() => tab);
+       throw new Error(`Cannot run page commands on ${t.url || "this tab"} (privileged or unscriptable page: ${e2.message}). Navigate to an http(s) URL first.`);
+     }
+     await sleep(100);
+-    r = await browser.tabs.sendMessage(tab.id, msg);
++    r = await browser.tabs.sendMessage(tab.id, msg, { frameId });
+   }
++  if (r?.__frame) return sendToContent(tab, cmd, args, r.__frame);
+   if (r && r.__error) throw new Error(r.__error);
+   return r;
+ }
+ 
+-async function screenshot(tab) {
+-  if (!tab.active) {
+-    await browser.tabs.update(tab.id, { active: true });
+-    await sleep(300);
++async function trusted(tab, name, data, frameId = 0) {
++  const r = await priv.send(tab.id, frameId, name, data).catch(async (e) => { throw new Error(await loadError(tab) ?? e.message); });
++  if (r.error) throw new Error(r.error);
++  return r.result;
++}
++
++const TRUSTED = {
++  async click(t, a) {
++    const p = await sendToContent(t, "point", a);
++    await trusted(t, "click", { x: p.x, y: p.y, button: a.button, count: a.count, modifiers: a.modifiers }, frameOf(a.ref));
++    return { clicked: p.target, mayNavigate: true };
++  },
++  async hover(t, a) {
++    const p = await sendToContent(t, "point", a);
++    await trusted(t, "hover", p, frameOf(a.ref));
++    return { hovered: p.target };
++  },
++  async drag(t, a) {
++    const f = frameOf(a.ref);
++    if (a.toRef && frameOf(a.toRef) !== f) throw new Error("drag across frames isn't supported");
++    const p = await sendToContent(t, "point", a);
++    const q = await sendToContent(t, "point", { ref: a.toRef, selector: a.toSelector, x: a.toX, y: a.toY, noScroll: true }, f);
++    await trusted(t, "drag", { x: p.x, y: p.y, toX: q.x, toY: q.y, modifiers: a.modifiers }, f);
++    return { dragged: p.target, to: q.target };
++  },
++  async type(t, a) {
++    const fc = await sendToContent(t, "focus", { ...a, edit: true });
++    if (fc.done) return fc.done;
++    const text = String(a.text ?? ""), f = frameOf(a.ref);
++    if (text) await trusted(t, "type", { text }, f);
++    else if (a.clear !== false) await trusted(t, "keys", { keys: "Delete" }, f);
++    if (a.submit) await trusted(t, "keys", { keys: "Enter" }, f);
++    const out = { typed: text.length, into: fc.into, submitted: !!a.submit, mayNavigate: !!a.submit };
++    return a.submit ? out : { ...out, ...await sendToContent(t, "validation", {}, f) };
++  },
++  async press_key(t, a) {
++    if (a.ref || a.selector) await sendToContent(t, "focus", a);
++    await trusted(t, "keys", { keys: a.key, repeat: a.repeat }, frameOf(a.ref));
++    return { pressed: a.key, mayNavigate: /\b(enter|return)\b/i.test(a.key) };
++  },
++  async scroll(t, a) {
++    if (a.ref || a.selector || a.direction === "top" || a.direction === "bottom") return sendToContent(t, "scroll", a);
++    return trusted(t, "wheel", a);
++  },
++};
++
++async function screenshot(tab, args = {}) {
++  tab = await wake(tab);
++  await sendToContent(tab, "hide_marker", { hide: true }).catch(() => {});
++  try { return await capture(tab, args); }
++  finally { browser.tabs.sendMessage(tab.id, { cmd: "hide_marker", args: { hide: false } }).catch(() => {}); }
++}
++
++function markUp(ctx, marks, ox, oy, k) {
++  ctx.lineWidth = 3;
++  ctx.font = "bold 14px sans-serif";
++  ctx.textBaseline = "top";
++  for (const m of marks) {
++    const c = (v, max) => Math.min(Math.max(v, 1.5), max - 1.5);
++    const x = c((m.x - ox) * k - 1.5, ctx.canvas.width), y = c((m.y - oy) * k - 1.5, ctx.canvas.height);
++    const w = c((m.x + m.width - ox) * k + 1.5, ctx.canvas.width) - x, h = c((m.y + m.height - oy) * k + 1.5, ctx.canvas.height) - y;
++    ctx.strokeStyle = ctx.fillStyle = m.color;
++    ctx.strokeRect(x, y, w, h);
++    if (!m.label) continue;
++    const ly = y >= 22 ? y - 22 : y + h + 22 <= ctx.canvas.height ? y + h + 2 : y + 2;
++    ctx.fillRect(x, ly, ctx.measureText(m.label).width + 10, 20);
++    ctx.fillStyle = "#fff";
++    ctx.fillText(m.label, x + 5, ly + 3);
+   }
+-  let dataUrl;
+-  try {
+-    // Firefox-specific: captures a specific tab, works even when it isn't focused.
+-    dataUrl = await withTimeout(browser.tabs.captureTab(tab.id, { format: "png" }), 10000, "captureTab");
+-  } catch (e) {
+-    try {
+-      dataUrl = await withTimeout(browser.tabs.captureVisibleTab(tab.windowId, { format: "png" }), 10000, "captureVisibleTab");
+-    } catch (e2) {
+-      throw new Error(`Screenshot failed: captureTab: ${e.message}; captureVisibleTab: ${e2.message}`);
++}
++
++async function capture(tab, args) {
++  const bg = await sendToContent(tab, "canvas_color", {}).catch(() => "white");
++  const shoot = (rect, scale) => withTimeout(browser.zenControl.capture(tab.id, rect, scale, bg), 10000, "capture");
++  const decode = async (dataUrl) => withTimeout(createImageBitmap(await (await fetch(dataUrl)).blob()), 10000, "decode");
++  const marks = [];
++  for (const [i, a] of (args.annotate || []).entries()) {
++    const r = await pageRect(tab, a).catch((e) => { throw new Error(`annotate[${i}]: ${e.message}`); });
++    marks.push({ ...r, label: a.label ?? String(i + 1), color: a.color || "#e11d48" });
++  }
++  if (args.ref || args.selector || args.region || args.fullPage) {
++    const rect = await pageRect(tab, args);
++    const zoom = Math.min(args.fullPage ? 1 : 4, MAX_SHOT_SIDE / Math.max(rect.width, rect.height));
++    let dataUrl = await shoot({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }, zoom);
++    if (marks.length) {
++      const bmp = await decode(dataUrl), canvas = document.createElement("canvas"), ctx = canvas.getContext("2d");
++      canvas.width = bmp.width; canvas.height = bmp.height;
++      ctx.drawImage(bmp, 0, 0);
++      markUp(ctx, marks, rect.x, rect.y, bmp.width / rect.width);
++      bmp.close();
++      dataUrl = canvas.toDataURL("image/png");
+     }
++    return { dataUrl, rect, zoom, marks: marks.length };
+   }
++  const dataUrl = await shoot();
+   // Scale the capture to CSS pixels so coordinates match what click(x, y) expects.
+-  let dpr = 1, cssW = null, cssH = null;
++  let dpr = 1, cssW = null, cssH = null, sx = 0, sy = 0;
+   try {
+-    const [m] = await withTimeout(browser.tabs.executeScript(tab.id, { code: "({dpr: window.devicePixelRatio, w: window.innerWidth, h: window.innerHeight})" }), 3000, "viewport probe");
+-    dpr = m.dpr || 1; cssW = m.w; cssH = m.h;
++    const [m] = await withTimeout(browser.tabs.executeScript(tab.id, { code: "({dpr: window.devicePixelRatio, w: window.innerWidth, h: window.innerHeight, sx: scrollX, sy: scrollY})" }), 3000, "viewport probe");
++    dpr = m.dpr || 1; cssW = m.w; cssH = m.h; sx = m.sx; sy = m.sy;
+   } catch { /* privileged page: keep raw */ }
+-  const blob = await (await fetch(dataUrl)).blob();
+-  const bmp = await withTimeout(createImageBitmap(blob), 10000, "decode");
++  const bmp = await decode(dataUrl);
+   let w = cssW || Math.round(bmp.width / dpr);
+   let h = cssH || Math.round(bmp.height / dpr);
+   const scale = Math.min(1, MAX_SHOT_SIDE / Math.max(w, h));
+   const outW = Math.round(w * scale), outH = Math.round(h * scale);
+   const canvas = document.createElement("canvas");
+   canvas.width = outW; canvas.height = outH;
+-  canvas.getContext("2d").drawImage(bmp, 0, 0, outW, outH);
++  const ctx = canvas.getContext("2d");
++  ctx.drawImage(bmp, 0, 0, outW, outH);
++  markUp(ctx, marks, sx, sy, scale);
++  const raw = { width: bmp.width, height: bmp.height };
+   bmp.close();
+-  const out = canvas.toDataURL("image/png");
+-  return { dataUrl: out, width: outW, height: outH, viewportWidth: w, viewportHeight: h, scale, raw: { width: bmp.width, height: bmp.height } };
++  return { dataUrl: canvas.toDataURL("image/png"), width: outW, height: outH, viewportWidth: w, viewportHeight: h, scale, marks: marks.length, raw };
++}
++
++async function pageRect(tab, args) {
++  const r = await sendToContent(tab, "rect", args);
++  const frames = frameOf(args.ref) && await browser.webNavigation.getAllFrames({ tabId: tab.id });
++  for (let f = frameOf(args.ref); f; ) {
++    const parent = frames.find((x) => x.frameId === f).parentFrameId;
++    const o = await sendToContent(tab, "frame_offset", { frameId: f }, parent);
++    r.x += o.x; r.y += o.y; f = parent;
++  }
++  return r;
++}
++
++async function handoff(t, args) {
++  const f = frameOf(args.ref);
++  if (args.ref || args.selector) await sendToContent(t, "highlight", args);
++  await browser.tabs.update(t.id, { active: true });
++  browser.notifications.create("handoff:" + t.id, { type: "basic", iconUrl: "icon.svg", title: "Claude needs you", message: args.message }).catch(() => {});
++  handoffs.get(t.id)?.resolve("replaced");
++  let h;
++  const user = await new Promise((resolve) => {
++    handoffs.set(t.id, (h = { message: args.message, resolve }));
++    controlled.add(t.id);
++    pushMarker(t.id);
++    setTimeout(() => resolve("timeout"), args.timeout || 300000);
++  });
++  if (handoffs.get(t.id) === h) handoffs.delete(t.id);
++  browser.notifications.clear("handoff:" + t.id).catch(() => {});
++  if (user === "closed") return { user };
++  pushMarker(t.id);
++  if (args.ref || args.selector) await sendToContent(t, "highlight", { off: true }, f).catch(() => {});
++  return { user, tab: tabInfo(await browser.tabs.get(t.id)) };
++}
++
++async function downloads(args) {
++  const search = () => browser.downloads.search({ orderBy: ["-startTime"], limit: args.limit || 5 });
++  let list = await search();
++  const end = Date.now() + (args.timeout || 60000);
++  while (args.wait && Date.now() < end && list.some((d) => d.state === "in_progress" && !d.paused)) { await sleep(500); list = await search(); }
++  return list.map((d) => ({ file: d.filename, state: d.state, error: d.error, bytes: d.bytesReceived, total: d.totalBytes, mime: d.mime, url: d.url, started: d.startTime }));
++}
++
++async function readPage(tab, args, frameId) {
++  const r = await sendToContent(tab, "read_page", args, frameId);
++  const lines = [];
++  for (const line of r.content.split("\n")) {
++    const m = /^( *)(.*) \{\{frame:(\d+)\}\}$/.exec(line);
++    if (!m) { lines.push(line); continue; }
++    lines.push(m[1] + m[2]);
++    const sub = await readPage(tab, { filter: args.filter, maxChars: args.maxChars }, +m[3]).catch(() => null);
++    if (!sub?.content) continue;
++    lines.push(...sub.content.split("\n").map((l) => m[1] + "  " + l));
++    r.elements += sub.elements;
++  }
++  return { ...r, content: lines.join("\n") };
+ }
+ 
++async function find(tab, args) {
++  const frames = await browser.webNavigation.getAllFrames({ tabId: tab.id });
++  const rs = await Promise.all(frames.map((f) => f.frameId ? sendToContent(tab, "find", args, f.frameId).catch(() => null) : sendToContent(tab, "find", args, 0)));
++  const m = rs.flatMap((r) => r?.matches || []).sort((a, b) => b[0] - a[0]).slice(0, args.limit || 20);
++  return { count: m.length, total: rs.reduce((n, r) => n + (r?.total || 0), 0), content: m.map((x) => x[1]).join("\n") };
++}
++
++/* ---------- controlled-tab markers ---------- */
++
++function markerState(tabId) {
++  return { on: controlled.has(tabId), stopped: stopped.has(tabId), handoff: handoffs.get(tabId)?.message };
++}
++function pushMarker(tabId) {
++  tapBodies(tabId);
++  browser.tabs.sendMessage(tabId, { cmd: "marker", args: markerState(tabId) }).catch(() => {});
++}
++function mark(tabId) {
++  if (controlled.has(tabId)) return;
++  controlled.add(tabId);
++  pushMarker(tabId);
++}
++function unmarkAll() {
++  for (const id of controlled) { controlled.delete(id); pushMarker(id); }
++}
++
++/* ---------- site permissions ---------- */
++
++function hostOf(url) {
++  try { const u = new URL(url); return /^(https?|wss?|file):$/.test(u.protocol) ? (u.host || "file") : null; } catch { return null; }
++}
++
++async function ensureAllowed(url) {
++  const host = hostOf(url);
++  if (!host || settings.allSites || settings.allowedSites.includes(host) || sessionAllowed.has(host)) return;
++  let p = prompts.get(host);
++  if (!p) {
++    let resolve;
++    p = { promise: new Promise((r) => { resolve = r; }), resolve };
++    prompts.set(host, p);
++    setBadge();
++    browser.notifications.create("site:" + host, { type: "basic", iconUrl: "icon.svg", title: "Zen Control", message: `Claude wants access to ${host}. Open the Zen Control toolbar button to allow or deny.` }).catch(() => {});
++    setTimeout(() => p.resolve("deny"), 120000);
++  }
++  const decision = await p.promise;
++  if (prompts.get(host) === p) {
++    prompts.delete(host);
++    setBadge();
++    browser.notifications.clear("site:" + host).catch(() => {});
++  }
++  if (decision === "always") await saveSettings({ allowedSites: [...new Set([...settings.allowedSites, host])] });
++  else if (decision === "once") sessionAllowed.add(host);
++  else throw new Error(`The user did not allow Zen Control on ${host}. They can allow it from the Zen Control toolbar button.`);
++}
++
++async function saveSettings(patch) {
++  settings = { ...settings, ...patch };
++  await browser.storage.local.set({ settings });
++}
++
++browser.runtime.onMessage.addListener((msg, sender) => {
++  if (!msg) return;
++  if (msg.type === "site_decision") { const p = prompts.get(msg.host); if (p) p.resolve(msg.decision); }
++  else if (msg.type === "handoff_done") handoffs.get(sender.tab?.id)?.resolve(msg.result);
++  else if (msg.type === "prompts_query") return Promise.resolve([...prompts.keys()]);
++  else if (msg.type === "marker_query") { const id = msg.tabId ?? sender.tab?.id; if (id != null) return Promise.resolve(markerState(id)); }
++  else if (msg.type === "release_tab") {
++    const id = msg.tabId ?? sender.tab?.id;
++    if (id == null) return;
++    forget(id);
++    pushMarker(id);
++    return Promise.resolve(markerState(id));
++  }
++  else if (msg.type === "stop_tab" || msg.type === "resume_tab") {
++    const id = msg.tabId ?? sender.tab?.id;
++    if (id == null) return;
++    if (msg.type === "stop_tab") stopped.add(id); else stopped.delete(id);
++    pushMarker(id);
++    return Promise.resolve(markerState(id));
++  }
++});
++browser.notifications.onClicked.addListener(async (id) => {
++  const m = /^handoff:(\d+)$/.exec(id);
++  if (m) await browser.windows.update((await browser.tabs.get(+m[1])).windowId, { focused: true });
++});
++browser.storage.onChanged.addListener((changes) => { if (changes.settings) settings = { ...settings, ...changes.settings.newValue }; });
++
++/* ---------- network capture ---------- */
++
++const entry = (id) => inflight.get(id) || inflight.set(id, {}).get(id);
++browser.webRequest.onBeforeRequest.addListener((d) => {
++  if (d.tabId < 0) return;
++  if (d.type === "main_frame") net.set(d.tabId, []);
++  let list = net.get(d.tabId);
++  if (!list) net.set(d.tabId, (list = []));
++  const prev = inflight.get(d.requestId), r = Object.assign(prev && !prev.start ? prev : {}, { method: d.method, url: d.url, type: d.type, start: d.timeStamp });
++  inflight.set(d.requestId, r);
++  list.push(r);
++  if (list.length > MAX_REQUESTS) list.shift();
++}, { urls: ["<all_urls>"] });
++// filterResponseData only works from a blocking listener; keep that cost off tabs Claude doesn't control
++const bodyTaps = new Map(); // tabId -> listener
++function tapBodies(tabId) {
++  const on = controlled.has(tabId);
++  if (on === bodyTaps.has(tabId)) return;
++  if (!on) return void (browser.webRequest.onBeforeRequest.removeListener(bodyTaps.get(tabId)), bodyTaps.delete(tabId));
++  const tap = (d) => {
++    const r = entry(d.requestId), b = d.requestBody;
++    if (b?.formData) r.reqBody = new URLSearchParams(Object.entries(b.formData).flatMap(([k, vs]) => vs.map((v) => [k, v]))).toString();
++    else if (b?.raw?.[0]?.bytes) r.reqBody = new TextDecoder().decode(b.raw[0].bytes).slice(0, MAX_BODY);
++    const f = browser.webRequest.filterResponseData(d.requestId), dec = new TextDecoder();
++    r.body = ""; r.size = 0;
++    f.ondata = (e) => {
++      f.write(e.data);
++      r.size += e.data.byteLength;
++      if (r.truncated) return;
++      r.body += dec.decode(e.data, { stream: true });
++      if (r.body.length > MAX_BODY) { r.body = r.body.slice(0, MAX_BODY); r.truncated = true; }
++    };
++    f.onstop = () => f.close();
++  };
++  bodyTaps.set(tabId, tap);
++  browser.webRequest.onBeforeRequest.addListener(tap, { urls: ["<all_urls>"], types: ["xmlhttprequest"], tabId }, ["requestBody", "blocking"]);
++}
++browser.webRequest.onCompleted.addListener((d) => {
++  const r = inflight.get(d.requestId);
++  if (!r) return;
++  inflight.delete(d.requestId);
++  Object.assign(r, { status: d.statusCode, fromCache: d.fromCache, ms: Math.round(d.timeStamp - r.start) });
++}, { urls: ["<all_urls>"] });
++browser.webRequest.onErrorOccurred.addListener((d) => {
++  const r = inflight.get(d.requestId);
++  if (!r) return;
++  inflight.delete(d.requestId);
++  Object.assign(r, { error: d.error, ms: Math.round(d.timeStamp - r.start) });
++}, { urls: ["<all_urls>"] });
++
+ /* ---------- command dispatch ---------- */
+ 
+-async function handle(cmd, args) {
++async function handle(cmd, args, sid) {
++  if (args.url && !/^[a-z][\w+.-]*:(?!\d)/i.test(args.url)) args.url = "https://" + args.url;
++  if (!UNGATED.has(cmd)) {
++    if (cmd === "navigate" || cmd === "tab_new") { if (args.url) await ensureAllowed(args.url); }
++    else await ensureAllowed((await resolveTab(args.tabId, sid)).url);
++  }
++  if (!TABLESS.includes(cmd)) {
++    const t = cmd === "tab_select" ? { id: args.tabId } : await resolveTab(args.tabId, sid);
++    if (stopped.has(t.id)) throw new Error(`The user stopped Claude on tab ${t.id}. Ask them before continuing; they can resume it from the Zen Control toolbar button.`);
++    if (cmd !== "tab_close") priv?.active(t.id, true).catch(() => {});
++  }
+   switch (cmd) {
+     case "ping":
+-      return { pong: true, currentTabId };
++      return { pong: true, currentTabId: current.get(sid) ?? null, version: browser.runtime.getManifest().version };
+ 
+     case "tabs_list": {
+-      const tabs = await browser.tabs.query({});
+-      return { currentTabId, tabs: tabs.map(tabInfo) };
++      const tabs = await browser.tabs.query({}), mine = touched.get(sid) || new Set(), q = args.query?.toLowerCase();
++      const pick = args.all ? tabs : q ? tabs.filter((t) => `${t.title}\n${t.url}`.toLowerCase().includes(q)) : tabs.filter((t) => mine.has(t.id) || t.active);
++      return { currentTabId: current.get(sid) ?? null, total: tabs.length, tabs: pick.map(tabInfo) };
+     }
++    case "downloads":
++      return downloads(args);
++    case "handoff":
++      return handoff(await resolveTab(args.tabId, sid), args);
+     case "tab_new": {
+-      const t = await browser.tabs.create({ url: args.url || "about:blank", active: args.active !== false });
+-      currentTabId = t.id;
++      const t = await browser.tabs.create({ url: args.url || "about:blank", active: false });
++      use(sid, t.id);
++      priv?.folder(t.id, args.folder || "Claude").catch(() => {});
+       if (args.url) await withLoad(t.id, async () => {}, args.timeout);
+-      return tabInfo(await browser.tabs.get(t.id));
++      return loaded(t);
+     }
+     case "tab_select": {
+       const t = await browser.tabs.get(args.tabId);
+-      currentTabId = t.id;
+-      await browser.tabs.update(t.id, { active: true });
+-      await browser.windows.update(t.windowId, { focused: true }).catch(() => {});
++      use(sid, t.id);
+       return tabInfo(await browser.tabs.get(t.id));
+     }
+     case "tab_close": {
+-      const t = await resolveTab(args.tabId);
++      const t = await resolveTab(args.tabId, sid);
+       await browser.tabs.remove(t.id);
+-      if (currentTabId === t.id) currentTabId = null;
+       return { closed: t.id };
+     }
+     case "navigate": {
+-      const t = await resolveTab(args.tabId);
++      const t = await resolveTab(args.tabId, sid);
+       await withLoad(t.id, () => browser.tabs.update(t.id, { url: args.url }), args.timeout);
+-      return tabInfo(await browser.tabs.get(t.id));
++      return loaded(t);
+     }
+     case "back":
+     case "forward":
+     case "reload": {
+-      const t = await resolveTab(args.tabId);
++      const t = await resolveTab(args.tabId, sid);
+       await withLoad(t.id, () => cmd === "back" ? browser.tabs.goBack(t.id) : cmd === "forward" ? browser.tabs.goForward(t.id) : browser.tabs.reload(t.id, { bypassCache: !!args.bypassCache }), args.timeout);
+-      return tabInfo(await browser.tabs.get(t.id));
++      return loaded(t);
+     }
+     case "screenshot": {
+-      const t = await resolveTab(args.tabId);
+-      return await screenshot(t);
++      const t = await resolveTab(args.tabId, sid);
++      return await screenshot(t, args);
++    }
++    case "resize_window": {
++      const t = await resolveTab(args.tabId, sid);
++      const w = await browser.windows.update(t.windowId, { state: "normal", width: args.width, height: args.height });
++      return { windowId: w.id, width: w.width, height: w.height, state: w.state };
+     }
++    case "network_requests": {
++      const t = await resolveTab(args.tabId, sid);
++      let list = net.get(t.id) || [];
++      if (args.urlPattern) list = list.filter((r) => r.url.includes(args.urlPattern));
++      if (args.failed) list = list.filter((r) => r.error || r.status >= 400);
++      const total = list.length;
++      const out = list.slice(-(args.limit || 100));
++      if (args.clear) net.set(t.id, []);
++      return { count: out.length, total, requests: out };
++    }
++    case "read_page":
++      return readPage(await resolveTab(args.tabId, sid), args);
++    case "find":
++      return find(await resolveTab(args.tabId, sid), args);
+     case "evaluate": {
+-      // Runs in the content-script sandbox (full DOM access, page-world variables via window.wrappedJSObject).
+-      const t = await resolveTab(args.tabId);
+-      return await sendToContent(t, "evaluate", args);
++      const t = await resolveTab(args.tabId, sid);
++      return priv ? { result: await trusted(await wake(t), "eval", args) } : await sendToContent(t, "evaluate", args);
+     }
+     default: {
+       // Everything else is a DOM command handled by content.js; wait for the
+       // page after actions that commonly navigate.
+-      const t = await resolveTab(args.tabId);
+-      const r = await sendToContent(t, cmd, args);
++      const t = await resolveTab(args.tabId, sid);
++      if (!priv && cmd === "drag") throw new Error("drag needs extensions.experiments.enabled=true (set by the zen-control policy)");
++      const r = priv && TRUSTED[cmd] ? await TRUSTED[cmd](await wake(t), args) : await sendToContent(t, cmd, args);
+       if (["click", "press_key", "type"].includes(cmd) && r && r.mayNavigate) {
+         await withLoad(t.id, async () => {}, 8000);
+         r.tab = tabInfo(await browser.tabs.get(t.id));
+@@ -234,6 +583,20 @@ async function handle(cmd, args) {
+   }
+ }
+ 
+-browser.tabs.onRemoved.addListener((id) => { if (id === currentTabId) currentTabId = null; });
++function forget(id) {
++  for (const [s, t] of current) if (t === id) current.delete(s);
++  for (const set of touched.values()) set.delete(id);
++  controlled.delete(id);
++  priv?.active(id, false).catch(() => {});
++  tapBodies(id);
++  stopped.delete(id);
++}
++browser.tabs.onRemoved.addListener((id) => {
++  handoffs.get(id)?.resolve("closed");
++  forget(id);
++});
+ setBadge(false);
+-connect();
++browser.storage.local.get("settings").then((st) => {
++  settings = { ...settings, ...st.settings };
++  connect();
++});
+diff --git a/extension/content.js b/extension/content.js
+index d083d19..c965a3c 100644
+--- a/extension/content.js
++++ b/extension/content.js
+@@ -34,16 +34,34 @@
+       }, window);
+     }
+   } catch { /* fine — fall back to error events only */ }
++  const dialogs = [];
++  let dialogAnswer = null;
++  try {
++    for (const kind of ["alert", "confirm", "prompt"]) {
++      const orig = window.wrappedJSObject[kind];
++      window.wrappedJSObject[kind] = exportFunction(function (...args) {
++        if (!marker.on || marker.stopped || marker.handoff) return Reflect.apply(orig, window.wrappedJSObject, args);
++        const a = dialogAnswer;
++        dialogAnswer = null;
++        const accepted = kind === "alert" || !!a?.accept;
++        dialogs.push({ kind, message: clean(String(args[0] ?? ""), 500), accepted });
++        if (kind === "confirm") return accepted;
++        if (kind === "prompt") return accepted ? String(a.text ?? args[1] ?? "") : null;
++      }, window);
++    }
++  } catch {}
+   window.addEventListener("error", (e) => pushLog("error", [`${e.message} (${e.filename}:${e.lineno})`]), true);
+   window.addEventListener("unhandledrejection", (e) => pushLog("error", ["Unhandled rejection: " + (e.reason && e.reason.message || e.reason)]), true);
+ 
+   /* ---------- element refs ---------- */
++  const FP = ((id) => (id ? `f${id}:` : ""))(browser.runtime.getFrameId(window));
+   let refs = new Map();
+   let refSeq = 0;
+   const elToRef = new WeakMap();
+   function refFor(el) {
+     let r = elToRef.get(el);
+-    if (!r) { r = "e" + (++refSeq); elToRef.set(el, r); refs.set(r, el); }
++    if (!r) { r = FP + "e" + (++refSeq); elToRef.set(el, r); }
++    refs.set(r, el);
+     return r;
+   }
+   function resolveTarget(args) {
+@@ -53,17 +71,32 @@
+       if (!el) throw new Error(`Unknown ref "${args.ref}". Call read_page or find to get fresh refs.`);
+       if (!el.isConnected) throw new Error(`Element ${args.ref} is no longer in the document. Call read_page again.`);
+     } else if (args.selector) {
+-      el = document.querySelector(args.selector);
++      el = query(args.selector);
+       if (!el) throw new Error(`No element matches selector "${args.selector}"`);
+     } else if (typeof args.x === "number" && typeof args.y === "number") {
+-      el = document.elementFromPoint(args.x, args.y);
++      el = deepAt(args.x, args.y);
+       if (!el) throw new Error(`No element at (${args.x}, ${args.y})`);
+     }
+     return el;
+   }
+ 
++  function deepAll(sel, root = document, out = []) {
++    out.push(...root.querySelectorAll(sel));
++    for (const el of root.querySelectorAll("*")) {
++      const sr = el !== host && el.openOrClosedShadowRoot;
++      if (sr) deepAll(sel, sr, out);
++    }
++    return out;
++  }
++  const query = (sel) => document.querySelector(sel) || deepAll(sel)[0];
++  function deepAt(x, y) {
++    let el = document.elementFromPoint(x, y);
++    for (let sr; el !== host && (sr = el?.openOrClosedShadowRoot); ) { const e = sr.elementFromPoint(x, y); if (!e || e === el) break; el = e; }
++    return el;
++  }
++
+   /* ---------- page reading ---------- */
+-  const INTERACTIVE = "a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[role=switch],[role=combobox],[role=textbox],[role=slider],[contenteditable=''],[contenteditable=true],[onclick],[tabindex]:not([tabindex=\"-1\"])";
++  const INTERACTIVE = "a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[role=switch],[role=combobox],[role=textbox],[role=slider],[contenteditable=''],[contenteditable=true],[onclick],[tabindex]:not([tabindex=\"-1\"]),[draggable=true]";
+ 
+   function isVisible(el) {
+     const cs = getComputedStyle(el);
+@@ -95,12 +128,13 @@
+     if (/^h[1-6]$/.test(tag)) return "heading";
+     if (tag === "img") return "image";
+     if (tag === "summary") return "button";
++    if (el.getAttribute("draggable") === "true") return "draggable";
+     if (el.hasAttribute("onclick") || (el.hasAttribute("tabindex") && el.tabIndex >= 0)) return "clickable";
+     return null;
+   }
+   function labelText(el) {
+     if (el.id) {
+-      const l = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
++      const l = el.getRootNode().querySelector(`label[for="${CSS.escape(el.id)}"]`);
+       if (l) return l.innerText;
+     }
+     const wrap = el.closest("label");
+@@ -110,7 +144,7 @@
+     const aria = el.getAttribute("aria-label");
+     if (aria) return clean(aria);
+     const lab = el.getAttribute("aria-labelledby");
+-    if (lab) { const t = lab.split(/\s+/).map((id) => document.getElementById(id)?.innerText || "").join(" "); if (t.trim()) return clean(t); }
++    if (lab) { const t = lab.split(/\s+/).map((id) => el.getRootNode().getElementById(id)?.innerText || "").join(" "); if (t.trim()) return clean(t); }
+     if (role === "image") return clean(el.getAttribute("alt") || el.getAttribute("title") || "");
+     if (["textbox", "combobox", "checkbox", "radio"].includes(role)) {
+       return clean(labelText(el) || el.getAttribute("placeholder") || el.getAttribute("name") || el.getAttribute("title") || "");
+@@ -131,7 +165,7 @@
+     if (role === "link") { const h = el.getAttribute("href"); if (h && !h.startsWith("javascript:")) parts.push("href=" + clean(h, 100)); }
+     if (role === "textbox" || role === "combobox") {
+       const v = el.value != null ? el.value : el.innerText;
+-      if (v) parts.push("value=" + JSON.stringify(clean(v, 60)));
++      if (v) parts.push("value=" + (el.type === "password" || /\b(cc-|one-time-code|(current|new)-password)/.test(el.getAttribute("autocomplete")) ? '"[redacted]"' : JSON.stringify(clean(v, 60))));
+       if (el.type && el.tagName === "INPUT" && el.type !== "text") parts.push("type=" + el.type);
+     }
+     if (role === "combobox" && el.tagName === "SELECT") {
+@@ -148,19 +182,27 @@
+   }
+ 
+   function readPage(args) {
+-    refs = new Map();
++    const root = resolveTarget(args);
++    if (!root) refs = new Map();
+     const interactiveOnly = args.filter === "interactive";
+-    const maxChars = args.maxChars || 20000;
++    const maxChars = args.maxChars || 50000;
++    const maxLevel = args.depth ?? Infinity;
+     const lines = [];
++    let n = 0;
+     const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "HEAD", "META", "LINK"]);
+-    function walk(node, depth) {
+-      if (node.nodeType !== 1 || SKIP.has(node.tagName)) return;
+-      if (!isVisible(node)) return;
++    function walk(node, depth, level = 0) {
++      if (node.nodeType !== 1 || SKIP.has(node.tagName) || level > maxLevel) return;
++      if (node !== document.body && !isVisible(node)) return;
+       const indent = "  ".repeat(Math.min(depth, 8));
++      if (node.localName === "iframe" || node.localName === "frame") {
++        const id = browser.runtime.getFrameId(node);
++        if (id > 0) lines.push(`${indent}iframe ${JSON.stringify(clean(node.title || node.name || node.src, 80))} {{frame:${id}}}`);
++        return;
++      }
+       const role = roleOf(node);
+       if (role) {
+         const d = describe(node);
+-        if (d) lines.push(indent + d);
++        if (d) { lines.push(indent + d); n++; }
+         if (role === "link" || role === "button" || role === "textbox" || role === "image" || role === "heading") return;
+       }
+       if (!interactiveOnly) {
+@@ -169,21 +211,21 @@
+         if (t) lines.push(indent + "text " + JSON.stringify(t));
+       }
+       let childDepth = depth + (role ? 1 : 0);
+-      for (const c of node.children) walk(c, childDepth);
+-      if (node.shadowRoot) for (const c of node.shadowRoot.children) walk(c, childDepth);
++      for (const c of node.children) walk(c, childDepth, level + 1);
++      if (node.openOrClosedShadowRoot) for (const c of node.openOrClosedShadowRoot.children) walk(c, childDepth, level + 1);
+     }
+-    walk(document.body || document.documentElement, 0);
++    walk(root || document.body || document.documentElement, 0);
+     let out = lines.join("\n");
+     let truncated = false;
+     if (out.length > maxChars) { out = out.slice(0, maxChars) + "\n…[truncated]"; truncated = true; }
+-    return { url: location.href, title: document.title, elements: refs.size, truncated, content: out };
++    return { url: location.href, title: document.title, elements: n, truncated, content: out };
+   }
+ 
+   function find(args) {
+     const q = (args.query || "").toLowerCase();
+     if (!q) throw new Error("query is required");
+     const scored = [];
+-    for (const el of document.querySelectorAll(INTERACTIVE + ",h1,h2,h3,h4,h5,h6,img,label")) {
++    for (const el of deepAll(INTERACTIVE + ",h1,h2,h3,h4,h5,h6,img,label")) {
+       if (!isVisible(el)) continue;
+       const role = roleOf(el);
+       if (!role) continue;
+@@ -200,8 +242,15 @@
+       scored.push({ score, el });
+     }
+     scored.sort((a, b) => b.score - a.score);
+-    const results = scored.slice(0, args.limit || 20).map((s) => describe(s.el));
+-    return { count: results.length, total: scored.length, content: results.join("\n") };
++    return { total: scored.length, matches: scored.slice(0, args.limit || 20).map((s) => [s.score, describe(s.el)]) };
++  }
++
++  function active() {
++    let el = document.activeElement;
++    while (el?.openOrClosedShadowRoot?.activeElement) el = el.openOrClosedShadowRoot.activeElement;
++    const id = el?.localName === "iframe" || el?.localName === "frame" ? browser.runtime.getFrameId(el) : 0;
++    if (id > 0) throw { frame: id };
++    return el;
+   }
+ 
+   /* ---------- actions ---------- */
+@@ -225,9 +274,9 @@
+     mouseSeq(target, x, y, ["pointerover", "mouseover", "pointermove", "mousemove", "pointerdown", "mousedown"]);
+     if (target.focus) target.focus({ preventScroll: true });
+     mouseSeq(target, x, y, ["pointerup", "mouseup"]);
+-    const detail = args.double ? 2 : 1;
++    const detail = args.count > 1 ? 2 : 1;
+     mouseSeq(target, x, y, ["click"], { detail });
+-    if (args.double) mouseSeq(target, x, y, ["dblclick"], { detail: 2 });
++    if (detail > 1) mouseSeq(target, x, y, ["dblclick"], { detail: 2 });
+     return { clicked: describe(el) || el.tagName.toLowerCase(), mayNavigate: true };
+   }
+   function hover(args) {
+@@ -249,7 +298,7 @@
+     el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+   }
+   function type(args) {
+-    const el = args.ref || args.selector ? resolveTarget(args) : document.activeElement;
++    const el = args.ref || args.selector ? resolveTarget(args) : active();
+     if (!el || el === document.body) throw new Error("No focused element; pass ref or selector");
+     const text = String(args.text ?? "");
+     el.scrollIntoView({ block: "center", behavior: "instant" });
+@@ -257,7 +306,7 @@
+     const isField = el.tagName === "INPUT" || el.tagName === "TEXTAREA";
+     if (isField) {
+       if (args.clear !== false) setNativeValue(el, "");
+-      if (el.tagName === "INPUT" && ["email", "number", "date", "time", "color", "range"].includes(el.type)) {
++      if (el.tagName === "INPUT" && ["email", ...NATIVE_TYPES].includes(el.type)) {
+         setNativeValue(el, text);
+       } else {
+         for (const ch of text) {
+@@ -288,13 +337,32 @@
+     if (validation) out.validation = validation;
+     return out;
+   }
++  const NATIVE_TYPES = ["number", "date", "time", "datetime-local", "month", "week", "color", "range"];
++  function point(args) {
++    const el = resolveTarget(args);
++    if (!el) throw new Error("Pass ref, selector, or x/y");
++    if (typeof args.x === "number") return { x: args.x, y: args.y, target: describe(el) || el.localName };
++    if (!args.noScroll) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
++    return { ...center(el), target: describe(el) || el.localName };
++  }
++  function focusEl(args) {
++    const el = args.ref || args.selector ? resolveTarget(args) : active();
++    if (!el || el === document.body) throw new Error("No focused element; pass ref or selector");
++    const field = el.tagName === "INPUT" || el.tagName === "TEXTAREA";
++    if (args.edit && !field && !el.isContentEditable) throw new Error(`Element ${describe(el) || el.tagName} is not editable`);
++    if (args.edit && el.tagName === "INPUT" && NATIVE_TYPES.includes(el.type)) return { done: type(args) };
++    el.scrollIntoView({ block: "center", behavior: "instant" });
++    el.focus();
++    if (args.edit && args.clear !== false) field ? el.select() : getSelection().selectAllChildren(el);
++    return { into: describe(el) || el.localName };
++  }
+   /* Collects native constraint errors, aria-invalid, and nearby error text for a field. */
+   function validationFor(el) {
+     const problems = [];
+     try { if (el.willValidate && !el.checkValidity()) problems.push(el.validationMessage || "fails native constraint validation"); } catch {}
+     if (el.getAttribute("aria-invalid") === "true") problems.push("aria-invalid=true");
+     const ids = ((el.getAttribute("aria-errormessage") || "") + " " + (el.getAttribute("aria-describedby") || "")).trim().split(/\s+/).filter(Boolean);
+-    for (const id of ids) { const n = document.getElementById(id); const t = n && clean(n.innerText, 200); if (t) problems.push(t); }
++    for (const id of ids) { const n = el.getRootNode().getElementById(id); const t = n && clean(n.innerText, 200); if (t) problems.push(t); }
+     // Blur so on-blur validators run, then look for an error node near the field.
+     el.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
+     el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+@@ -316,7 +384,7 @@
+     return false;
+   }
+   function pressKey(args) {
+-    const el = args.ref || args.selector ? resolveTarget(args) : document.activeElement || document.body;
++    const el = args.ref || args.selector ? resolveTarget(args) : active() || document.body;
+     const combo = String(args.key || "");
+     const parts = combo.split("+");
+     const key = parts.pop();
+@@ -346,19 +414,39 @@
+     }
+     return { scrollX: window.scrollX, scrollY: window.scrollY, pageHeight: document.documentElement.scrollHeight, viewportHeight: window.innerHeight };
+   }
+-  function selectOption(args) {
++  function formInput(args) {
+     const el = resolveTarget(args);
+-    if (el.tagName !== "SELECT") throw new Error("select_option target must be a <select>");
+-    const want = String(args.value ?? "");
+-    const opt = [...el.options].find((o) => o.value === want) || [...el.options].find((o) => o.textContent.trim().toLowerCase() === want.toLowerCase());
+-    if (!opt) throw new Error(`No option "${want}". Options: ${[...el.options].map((o) => o.textContent.trim()).join(", ")}`);
+-    el.value = opt.value;
+-    el.dispatchEvent(new Event("input", { bubbles: true }));
+-    el.dispatchEvent(new Event("change", { bubbles: true }));
+-    return { selected: opt.textContent.trim(), value: opt.value };
++    if (!el) throw new Error("Pass ref or selector");
++    const want = args.value;
++    if (el.tagName === "SELECT") {
++      const s = String(want);
++      const opt = [...el.options].find((o) => o.value === s) || [...el.options].find((o) => o.textContent.trim().toLowerCase() === s.toLowerCase());
++      if (!opt) throw new Error(`No option "${s}". Options: ${[...el.options].map((o) => o.textContent.trim()).join(", ")}`);
++      el.value = opt.value;
++      el.dispatchEvent(new Event("input", { bubbles: true }));
++      el.dispatchEvent(new Event("change", { bubbles: true }));
++      return { selected: opt.textContent.trim(), value: opt.value };
++    }
++    if (el.type === "checkbox" || el.type === "radio") {
++      if (el.checked !== (want === true || want === "true")) el.click();
++      return { set: describe(el) };
++    }
++    if (el.isContentEditable) {
++      el.focus();
++      getSelection().selectAllChildren(el);
++      document.execCommand("insertText", false, String(want));
++    } else if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
++      setNativeValue(el, String(want));
++      el.dispatchEvent(new Event("change", { bubbles: true }));
++    } else throw new Error(`${describe(el) || el.localName} is not a form field`);
++    const out = { set: describe(el) || el.localName };
++    const validation = validationFor(el);
++    if (validation) out.validation = validation;
++    return out;
+   }
+   function getText(args) {
+-    const root = args.selector ? document.querySelector(args.selector) : document.body;
++    const articles = document.querySelectorAll("article");
++    const root = args.selector ? query(args.selector) : document.querySelector("main, [role=main]") || (articles.length === 1 ? articles[0] : document.body);
+     if (!root) throw new Error(`No element matches "${args.selector}"`);
+     const max = args.maxChars || 30000;
+     let t = (root.innerText || "").replace(/\n{3,}/g, "\n\n").trim();
+@@ -369,13 +457,14 @@
+   async function waitFor(args) {
+     const timeout = args.timeout || 10000;
+     const start = Date.now();
++    if (!args.selector && !args.text) { await new Promise((r) => setTimeout(r, timeout)); return { waited: timeout }; }
++    const present = () => args.selector && (args.gone ? deepAll(args.selector).some(isVisible) : query(args.selector)) ? "selector" : args.text && (document.body?.innerText || "").includes(args.text) ? "text" : null;
+     while (Date.now() - start < timeout) {
+-      if (args.selector && document.querySelector(args.selector)) return { found: "selector", elapsed: Date.now() - start };
+-      if (args.text && (document.body?.innerText || "").includes(args.text)) return { found: "text", elapsed: Date.now() - start };
+-      if (!args.selector && !args.text) { await new Promise((r) => setTimeout(r, timeout)); return { waited: timeout }; }
++      const p = present();
++      if (args.gone ? !p : p) return { [args.gone ? "gone" : "found"]: args.gone ? true : p, elapsed: Date.now() - start };
+       await new Promise((r) => setTimeout(r, 100));
+     }
+-    throw new Error(`Timed out after ${timeout}ms waiting for ${args.selector ? `selector "${args.selector}"` : `text "${args.text}"`}`);
++    throw new Error(`Timed out after ${timeout}ms waiting for ${args.selector ? `selector "${args.selector}"` : `text "${args.text}"`}${args.gone ? " to disappear" : ""}`);
+   }
+   async function evaluate(args) {
+     // Async function body with `return` support. Runs in the content-script sandbox:
+@@ -387,18 +476,140 @@
+     try { json = JSON.parse(JSON.stringify(v === undefined ? null : v)); } catch { json = String(v); }
+     return { result: json };
+   }
++  function fileInputFor(el) {
++    if (!el) {
++      const all = deepAll("input[type=file]");
++      if (all.length !== 1) throw new Error(all.length ? `${all.length} file inputs on the page; pass ref, selector, or x/y` : "No file input on the page; pass ref/selector of a drop zone or x/y");
++      return all[0];
++    }
++    if (el.tagName === "INPUT" && el.type === "file") return el;
++    if (el.control && el.control.type === "file") return el.control;
++    return el.querySelector("input[type=file]");
++  }
++  function upload(args) {
++    const el = resolveTarget(args);
++    const files = args.files.map((f) => new File([Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0))], f.name, { type: f.mime }));
++    const dt = new DataTransfer();
++    for (const f of files) dt.items.add(f);
++    const names = files.map((f) => f.name);
++    const input = typeof args.x === "number" ? null : fileInputFor(el);
++    if (input) {
++      if (files.length > 1 && !input.multiple) throw new Error("This file input accepts a single file");
++      input.files = dt.files;
++      input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
++      input.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
++      return { uploaded: names, into: describe(input) || "input[type=file]" };
++    }
++    const { x, y } = typeof args.x === "number" ? { x: args.x, y: args.y } : center(el);
++    const target = typeof args.x === "number" ? deepAt(x, y) : el;
++    if (!target) throw new Error(`No element at (${x}, ${y})`);
++    for (const t of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, dataTransfer: dt }));
++    return { uploaded: names, droppedOn: describe(target) || target.tagName.toLowerCase() };
++  }
++  function rect(args) {
++    if (args.fullPage) { const d = document.documentElement; return { x: 0, y: 0, width: Math.max(d.scrollWidth, innerWidth), height: Math.max(d.scrollHeight, innerHeight) }; }
++    if (args.region) { const [x0, y0, x1, y1] = args.region; return { x: x0 + scrollX, y: y0 + scrollY, width: x1 - x0, height: y1 - y0 }; }
++    const el = resolveTarget(args);
++    if (!FP) {
++      const r = el.getBoundingClientRect();
++      if (!r.width || !r.height) throw new Error("Element has no size (hidden?)");
++      return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
++    }
++    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
++    const r = el.getBoundingClientRect(), x = Math.max(r.left, 0), y = Math.max(r.top, 0);
++    const width = Math.min(r.right, innerWidth) - x, height = Math.min(r.bottom, innerHeight) - y;
++    if (width <= 0 || height <= 0) throw new Error("Element has no size (hidden?)");
++    return { x, y, width, height };
++  }
++  function frameOffset({ frameId }) {
++    const f = deepAll("iframe, frame").find((e) => browser.runtime.getFrameId(e) === frameId);
++    if (!f) throw new Error(`Frame ${frameId} not found`);
++    const r = f.getBoundingClientRect(), cs = getComputedStyle(f);
++    return { x: r.left + f.clientLeft + parseFloat(cs.paddingLeft) + (FP ? 0 : scrollX), y: r.top + f.clientTop + parseFloat(cs.paddingTop) + (FP ? 0 : scrollY) };
++  }
++  let lit = null;
++  function highlight(args) {
++    if (lit) { lit.style == null ? lit.el.removeAttribute("style") : lit.el.setAttribute("style", lit.style); lit = null; }
++    if (args.off) return {};
++    const el = resolveTarget(args);
++    lit = { el, style: el.getAttribute("style") };
++    el.style.setProperty("outline", "3px solid #2563eb", "important");
++    el.style.setProperty("outline-offset", "2px", "important");
++    el.scrollIntoView({ block: "center", behavior: "instant" });
++    return { highlighted: describe(el) || el.localName };
++  }
+   function consoleLogs(args) {
+     let out = logs.slice();
+     if (args.level) out = out.filter((l) => l.level === args.level);
++    if (args.pattern) { const re = new RegExp(args.pattern, "i"); out = out.filter((l) => re.test(l.text)); }
+     if (args.clear) logs.length = 0;
+     return { count: out.length, logs: out.slice(-(args.limit || 100)) };
+   }
+ 
+-  const handlers = { ping: () => ({ pong: true, url: location.href }), read_page: readPage, find, click, hover, type, press_key: pressKey, scroll, select_option: selectOption, get_text: getText, wait_for: waitFor, evaluate, console_logs: consoleLogs };
++  /* ---------- controlled-tab marker ---------- */
++  const TITLE_MARK = "🤖 ";
++  let marker = { on: false };
++  let host = null;
++  let titleObserver = null;
++  function applyTitle() {
++    const t = document.title;
++    if (marker.on && !t.startsWith(TITLE_MARK)) document.title = TITLE_MARK + t;
++    else if (!marker.on && t.startsWith(TITLE_MARK)) document.title = t.slice(TITLE_MARK.length);
++  }
++  function buildHost() {
++    host = document.createElement("zen-control-marker");
++    const root = host.attachShadow({ mode: "closed" });
++    root.innerHTML = `<style>
++      :host { all: initial; }
++      .glow { position: fixed; inset: 0; pointer-events: none; z-index: 2147483646; box-shadow: inset 0 0 0 3px #d97757, inset 0 0 28px rgba(217,119,87,.55); }
++      .pill { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 2147483647; display: flex; gap: 10px; align-items: center;
++        font: 13px system-ui, sans-serif; color: #fff; background: #d97757; padding: 6px 8px 6px 12px; border-radius: 999px; max-width: calc(100vw - 48px); box-shadow: 0 2px 10px rgba(0,0,0,.25); }
++      .pill.stopped { background: #6b7280; }
++      .pill.handoff { background: #2563eb; }
++      button { all: unset; cursor: pointer; background: rgba(255,255,255,.22); padding: 2px 10px; border-radius: 999px; }
++      button:hover { background: rgba(255,255,255,.35); }
++      button[hidden] { display: none; }
++    </style><div class="glow"></div><div class="pill"><span></span><button class="main"></button><button class="skip">Skip</button></div>`;
++    const pill = root.querySelector(".pill"), skip = root.querySelector(".skip");
++    root.querySelector(".main").addEventListener("click", () => browser.runtime.sendMessage(marker.handoff ? { type: "handoff_done", result: "done" } : { type: marker.stopped ? "resume_tab" : "stop_tab" }));
++    skip.addEventListener("click", () => browser.runtime.sendMessage(marker.handoff ? { type: "handoff_done", result: "skipped" } : { type: "release_tab" }));
++    host.render = () => {
++      root.querySelector(".glow").hidden = marker.stopped || !!marker.handoff;
++      pill.classList.toggle("stopped", !!marker.stopped);
++      pill.classList.toggle("handoff", !!marker.handoff);
++      skip.hidden = !marker.handoff && !marker.stopped;
++      skip.textContent = marker.handoff ? "Skip" : "Remove";
++      pill.querySelector("span").textContent = marker.handoff ? `Claude needs you: ${marker.handoff}` : marker.stopped ? "Claude is stopped on this tab" : "Claude is controlling this tab";
++      pill.querySelector(".main").textContent = marker.handoff ? "Done" : marker.stopped ? "Resume" : "Stop";
++    };
++  }
++  function applyMarker(state) {
++    marker = state || { on: false };
++    if (FP) return;
++    if (marker.on) {
++      if (!host) buildHost();
++      if (!host.isConnected) document.documentElement.append(host);
++      host.render();
++    } else if (host) host.remove();
++    applyTitle();
++    if (marker.on && !titleObserver) {
++      titleObserver = new MutationObserver(applyTitle);
++      titleObserver.observe(document.documentElement, { subtree: true, childList: true, characterData: true });
++    } else if (!marker.on && titleObserver) { titleObserver.disconnect(); titleObserver = null; }
++  }
++  browser.runtime.sendMessage({ type: "marker_query" }).then(applyMarker, () => {});
++
++  function canvasColor() {
++    const d = document.createElement("div");
++    d.style.cssText = "display:none!important;background-color:Canvas!important";
++    document.documentElement.append(d);
++    try { return getComputedStyle(d).backgroundColor; } finally { d.remove(); }
++  }
++  const handlers = { ping: () => ({ pong: true, url: location.href }), read_page: readPage, find, click, hover, type, press_key: pressKey, scroll, form_input: formInput, point, focus: focusEl, validation: () => { const v = validationFor(active()); return v ? { validation: v } : {}; }, canvas_color: canvasColor, hide_marker: (a) => { if (host) host.style.display = a.hide ? "none" : ""; return {}; }, get_text: getText, wait_for: waitFor, evaluate, console_logs: consoleLogs, upload, rect, frame_offset: frameOffset, highlight, marker: applyMarker, dialog: (a) => { dialogAnswer = a; return { armed: true }; } };
+ 
+   browser.runtime.onMessage.addListener((msg) => {
+     const h = handlers[msg && msg.cmd];
+     if (!h) return Promise.resolve({ __error: "Unknown command: " + (msg && msg.cmd) });
+-    return Promise.resolve().then(() => h(msg.args || {})).catch((e) => ({ __error: String(e && e.message || e) }));
++    return Promise.resolve().then(() => h(msg.args || {})).then((r) => (dialogs.length && r ? { ...r, dialogs: dialogs.splice(0) } : r)).catch((e) => (e?.frame ? { __frame: e.frame } : { __error: String(e && e.message || e) }));
+   });
+ })();
+diff --git a/extension/manifest.json b/extension/manifest.json
+index fe1ffd9..ccde8ec 100644
+--- a/extension/manifest.json
++++ b/extension/manifest.json
+@@ -1,7 +1,7 @@
+ {
+   "manifest_version": 2,
+   "name": "Zen Control",
+-  "version": "0.1.2",
++  "version": "0.1.2.17",
+   "description": "Lets Claude Code drive this browser through a local MCP bridge (ws://127.0.0.1:17373).",
+   "browser_specific_settings": {
+     "gecko": {
+@@ -14,7 +14,11 @@
+     "activeTab",
+     "webNavigation",
+     "storage",
+-    "<all_urls>"
++    "<all_urls>",
++    "webRequest",
++    "webRequestBlocking",
++    "notifications",
++    "downloads"
+   ],
+   "background": {
+     "scripts": [
+@@ -31,15 +35,35 @@
+         "content.js"
+       ],
+       "run_at": "document_start",
+-      "all_frames": false
++      "all_frames": true, "match_about_blank": true
+     }
+   ],
+   "browser_action": {
+     "default_title": "Zen Control: disconnected",
+-    "default_icon": "icon.svg"
++    "default_icon": "icon.svg",
++    "default_popup": "popup.html"
+   },
+   "icons": {
+     "48": "icon.svg",
+     "96": "icon.svg"
++  },
++  "experiment_apis": {
++    "zenControl": {
++      "schema": "privileged/schema.json",
++      "parent": {
++        "scopes": [
++          "addon_parent"
++        ],
++        "script": "privileged/api.js",
++        "paths": [
++          [
++            "zenControl"
++          ]
++        ],
++        "events": [
++          "startup"
++        ]
++      }
++    }
+   }
+ }
+diff --git a/extension/popup.html b/extension/popup.html
+new file mode 100644
+index 0000000..aaeb96b
+--- /dev/null
++++ b/extension/popup.html
+@@ -0,0 +1,14 @@
++<!doctype html>
++<html>
++<head><meta charset="utf-8"><link rel="stylesheet" href="ui.css"></head>
++<body>
++  <h1>Zen Control</h1>
++  <div id="prompts"></div>
++  <div class="row"><span id="current"></span><button id="toggle" hidden></button></div>
++  <div class="row" id="stoppedRow" hidden><span>Claude is stopped on this tab</span><button id="resume" class="primary">Resume</button><button id="release">Remove</button></div>
++  <div class="row"><label><input type="checkbox" id="all"> Allow on all sites without asking</label></div>
++  <p class="muted">Always-allowed sites</p>
++  <ul id="sites"></ul>
++  <script src="popup.js"></script>
++</body>
++</html>
+diff --git a/extension/popup.js b/extension/popup.js
+new file mode 100644
+index 0000000..7d4f90d
+--- /dev/null
++++ b/extension/popup.js
+@@ -0,0 +1,78 @@
++let settings;
++let host = null;
++let tab = null;
++
++async function save(patch) {
++  settings = { ...settings, ...patch };
++  await browser.storage.local.set({ settings });
++  render();
++}
++
++function render() {
++  document.getElementById("all").checked = settings.allSites;
++  const toggle = document.getElementById("toggle");
++  const allowed = host && settings.allowedSites.includes(host);
++  document.getElementById("current").textContent = host ? host : "This page can't be controlled";
++  toggle.hidden = !host;
++  toggle.textContent = allowed ? "Revoke" : "Always allow";
++  toggle.className = allowed ? "" : "primary";
++  const ul = document.getElementById("sites");
++  ul.replaceChildren(...settings.allowedSites.map((h) => {
++    const li = document.createElement("li");
++    li.className = "row";
++    const name = document.createElement("span");
++    name.textContent = h;
++    const rm = document.createElement("button");
++    rm.textContent = "Remove";
++    rm.addEventListener("click", () => save({ allowedSites: settings.allowedSites.filter((x) => x !== h) }));
++    li.append(name, rm);
++    return li;
++  }));
++  if (!settings.allowedSites.length) ul.innerHTML = '<li class="muted">None</li>';
++}
++
++async function renderPrompts() {
++  const hosts = await browser.runtime.sendMessage({ type: "prompts_query" });
++  document.getElementById("prompts").replaceChildren(...hosts.map((h) => {
++    const div = document.createElement("div");
++    div.className = "prompt";
++    const q = document.createElement("p");
++    q.textContent = `Allow Claude to read and act on ${h}, including pages where you are logged in?`;
++    const row = document.createElement("div");
++    row.className = "row";
++    for (const [decision, label] of [["deny", "Deny"], ["once", "Allow once"], ["always", "Always allow"]]) {
++      const b = document.createElement("button");
++      b.textContent = label;
++      if (decision === "always") b.className = "primary";
++      b.addEventListener("click", async () => {
++        await browser.runtime.sendMessage({ type: "site_decision", host: h, decision });
++        if (decision === "always") settings = { ...settings, allowedSites: [...new Set([...settings.allowedSites, h])] };
++        div.remove();
++        render();
++      });
++      row.append(b);
++    }
++    div.append(q, row);
++    return div;
++  }));
++}
++
++(async () => {
++  renderPrompts();
++  settings = { allSites: false, allowedSites: [], ...(await browser.storage.local.get("settings")).settings };
++  [tab] = await browser.tabs.query({ active: true, currentWindow: true });
++  const state = await browser.runtime.sendMessage({ type: "marker_query", tabId: tab.id });
++  document.getElementById("stoppedRow").hidden = !state?.stopped;
++  document.getElementById("resume").addEventListener("click", async () => {
++    await browser.runtime.sendMessage({ type: "resume_tab", tabId: tab.id });
++    document.getElementById("stoppedRow").hidden = true;
++  });
++  document.getElementById("release").addEventListener("click", async () => {
++    await browser.runtime.sendMessage({ type: "release_tab", tabId: tab.id });
++    document.getElementById("stoppedRow").hidden = true;
++  });
++  try { const u = new URL(tab.url); if (/^(https?|file):$/.test(u.protocol)) host = u.host || "file"; } catch {}
++  document.getElementById("toggle").addEventListener("click", () => save({ allowedSites: settings.allowedSites.includes(host) ? settings.allowedSites.filter((x) => x !== host) : [...settings.allowedSites, host] }));
++  document.getElementById("all").addEventListener("change", (e) => save({ allSites: e.target.checked }));
++  render();
++})();
+diff --git a/extension/privileged/actor.sys.mjs b/extension/privileged/actor.sys.mjs
+new file mode 100644
+index 0000000..0a61a23
+--- /dev/null
++++ b/extension/privileged/actor.sys.mjs
+@@ -0,0 +1,197 @@
++const { Reflect } = ChromeUtils.importESModule("moz-src:///toolkit/components/reflect/reflect.sys.mjs");
++
++export class ZenControlParent extends JSWindowActorParent {}
++
++const KEYS = { return: "Enter", enter: "Enter", esc: "Escape", escape: "Escape", space: " ", spacebar: " ", tab: "Tab", backspace: "Backspace", delete: "Delete", del: "Delete", insert: "Insert", home: "Home", end: "End", pageup: "PageUp", pagedown: "PageDown", up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", arrowup: "ArrowUp", arrowdown: "ArrowDown", arrowleft: "ArrowLeft", arrowright: "ArrowRight", contextmenu: "ContextMenu", menu: "ContextMenu" };
++const MODS = { ctrl: "ctrlKey", control: "ctrlKey", shift: "shiftKey", alt: "altKey", option: "altKey", meta: "metaKey", cmd: "metaKey", command: "metaKey", super: "metaKey", win: "metaKey" };
++
++const INPUT = /^(key|mouse|pointer|wheel$|click$|dblclick$|auxclick$|contextmenu$)/;
++const fromExtension = (fn) => { try { return !!Cu.getSandboxMetadata(Cu.getGlobalForObject(fn))?.addonId; } catch { return false; } };
++
++function modsOf(parts) {
++  const mods = {};
++  for (const p of parts) {
++    const m = MODS[p.toLowerCase()];
++    if (!m) throw new Error(`Unknown modifier "${p}"`);
++    mods[m] = true;
++  }
++  return mods;
++}
++
++function chord(combo) {
++  const parts = combo.split("+");
++  let key = parts.pop();
++  if (!key && parts.length) { parts.pop(); key = "+"; }
++  const mods = modsOf(parts);
++  key = KEYS[key.toLowerCase()] || (/^f\d{1,2}$/i.test(key) ? key.toUpperCase() : key);
++  return { key: key.length > 1 ? "KEY_" + key : key, mods };
++}
++
++function asyncWrap(code) {
++  const head = "(async () => {\n", src = `${head}${code}\n})()`;
++  const body = Reflect.parse(src, { loc: true }).body[0].expression.callee.body.body;
++  const last = body.at(-1);
++  if (last?.type !== "ExpressionStatement") return src;
++  const lines = src.split("\n");
++  const off = ({ line, column }) => lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + column - 1;
++  const a = body.length > 1 ? off(body.at(-2).loc.end) : head.length, b = off(last.loc.end);
++  return `${src.slice(0, a)}\nreturn (\n${src.slice(a, b).replace(/^\s*;|;\s*$/g, "")}\n);${src.slice(b)}`;
++}
++
++const SERIALIZE = `(v) => {
++  if (typeof v === "string") return v;
++  const seen = new WeakSet();
++  const s = JSON.stringify(v, (k, x) => {
++    if (typeof x === "bigint") return x + "n";
++    if (typeof x === "function") return "[Function " + (x.name || "anonymous") + "]";
++    if (x instanceof Node) return x.nodeType === 1 ? "<" + x.localName + (x.id ? "#" + x.id : "") + ">" : x.nodeName;
++    if (x && typeof x === "object") { if (seen.has(x)) return "[Circular]"; seen.add(x); }
++    return x;
++  }, 2);
++  return s === undefined ? String(v) : s;
++}`;
++
++export class ZenControlChild extends JSWindowActorChild {
++  get eu() {
++    const win = this.contentWindow;
++    if (this._eu?.window !== win) {
++      this._eu = { window: win, parent: win, WheelEvent: win.WheelEvent, _EU_Ci: Ci, _EU_Cc: Cc };
++      Services.scriptloader.loadSubScript("chrome://remote/content/external/EventUtils.js", this._eu);
++    }
++    return this._eu;
++  }
++
++  mouse(x, y, ev) {
++    this.eu.synthesizeMouseAtPoint(x, y, ev, this.contentWindow);
++  }
++
++  deepAt(x, y) {
++    let el = this.document.elementFromPoint(x, y);
++    for (let sr; (sr = el?.openOrClosedShadowRoot); ) { const e = sr.elementFromPoint(x, y); if (!e || e === el) break; el = e; }
++    return el;
++  }
++
++  withoutMarker(fn) {
++    const m = this.document.querySelector("zen-control-marker");
++    m?.style.setProperty("display", "none", "important");
++    try { return fn(); } finally { m?.style.removeProperty("display"); }
++  }
++
++  click({ x, y, button = 0, count = 1, modifiers = "" }) {
++    modifiers = modsOf(modifiers.split("+").filter(Boolean));
++    this.withoutMarker(() => {
++      this.mouse(x, y, { type: "mousemove", ...modifiers });
++      for (let i = 1; i <= count; i++) {
++        this.mouse(x, y, { type: "mousedown", button, clickCount: i, ...modifiers });
++        this.mouse(x, y, { type: "mouseup", button, clickCount: i, ...modifiers });
++      }
++    });
++  }
++
++  hover({ x, y }) {
++    this.withoutMarker(() => this.mouse(x, y, { type: "mousemove" }));
++  }
++
++  async drag({ x, y, toX, toY, modifiers = "" }) {
++    modifiers = modsOf(modifiers.split("+").filter(Boolean));
++    const win = this.contentWindow, eu = this.eu, tick = () => new Promise((r) => win.setTimeout(r, 0));
++    const m = this.document.querySelector("zen-control-marker");
++    m?.style.setProperty("display", "none", "important");
++    try {
++      this.mouse(x, y, { type: "mousemove", ...modifiers });
++      this.mouse(x, y, { type: "mousedown", ...modifiers });
++      for (let i = 1; i <= 10; i++) {
++        await tick();
++        this.mouse(x + ((toX - x) * i) / 10, y + ((toY - y) * i) / 10, { type: "mousemove", buttons: 1, allowToHandleDragDrop: true, ...modifiers });
++      }
++      await tick();
++      const ds = win.windowUtils.dragSession;
++      if (!ds) return this.mouse(toX, toY, { type: "mouseup", ...modifiers });
++      const target = this.deepAt(toX, toY);
++      const send = (type) => eu.sendDragEvent(eu.createDragEventObject(type, target, win, ds.dataTransfer, { clientX: toX, clientY: toY, ...modifiers }), target, win);
++      if (target && !send("dragover")) send("drop");
++      ds.endDragSession(true, 0);
++    } finally {
++      m?.style.removeProperty("display");
++    }
++  }
++
++  wheel({ x, y, direction = "down", amount }) {
++    const win = this.contentWindow, doc = this.document;
++    x ??= win.innerWidth / 2;
++    y ??= win.innerHeight / 2;
++    const horiz = direction === "left" || direction === "right";
++    amount = (direction === "up" || direction === "left" ? -1 : 1) * (amount ?? Math.round((horiz ? win.innerWidth : win.innerHeight) * 0.8));
++    const deltaX = horiz ? amount : 0, deltaY = horiz ? 0 : amount;
++    const can = (e, d, axis) => d && /auto|scroll/.test(win.getComputedStyle(e)[`overflow${axis}`]) && (axis === "Y" ? (d > 0 ? e.scrollTop + e.clientHeight < e.scrollHeight : e.scrollTop > 0) : d > 0 ? e.scrollLeft + e.clientWidth < e.scrollWidth : e.scrollLeft > 0);
++    let el = this.withoutMarker(() => this.deepAt(x, y));
++    while (el && el !== doc.body && el !== doc.documentElement && !can(el, deltaY, "Y") && !can(el, deltaX, "X")) el = el.parentElement || el.getRootNode().host;
++    const target = el && el !== doc.body && el !== doc.documentElement ? el : win;
++    let prevented = true;
++    // the browser's own wheel scroll is smooth and stalls in background tabs
++    const onWheel = (e) => {
++      if (e.defaultPrevented) return;
++      prevented = false;
++      e.preventDefault();
++      target.scrollBy({ left: deltaX, top: deltaY, behavior: "instant" });
++    };
++    win.addEventListener("wheel", onWheel, { mozSystemGroup: true, passive: false });
++    try { this.withoutMarker(() => this.eu.synthesizeWheelAtPoint(x, y, { deltaX, deltaY, deltaMode: 0 }, win)); } finally { win.removeEventListener("wheel", onWheel, { mozSystemGroup: true }); }
++    return target === win ? { prevented, scrollX: win.scrollX, scrollY: win.scrollY } : { prevented, element: target.localName + (target.id ? "#" + target.id : ""), scrollLeft: target.scrollLeft, scrollTop: target.scrollTop };
++  }
++
++  keys({ keys, repeat = 1 }) {
++    const seq = String(keys).trim().split(/\s+/).map(chord);
++    for (let i = 0; i < repeat; i++) for (const { key, mods } of seq) this.eu.synthesizeKey(key, mods, this.contentWindow);
++  }
++
++  type({ text }) {
++    const win = this.contentWindow;
++    String(text).split("\n").forEach((line, i) => {
++      if (i) this.eu.synthesizeKey("KEY_Enter", {}, win);
++      this.eu.sendString(line, win);
++    });
++  }
++
++  async eval({ code }) {
++    const sb = Cu.Sandbox(this.contentWindow, { sandboxPrototype: this.contentWindow, wantXrays: false, sandboxName: "zen-control evaluate" });
++    const run = (src) => Cu.evalInSandbox(src, sb, null, "zen-control-eval", 1);
++    let v;
++    try { v = run(code); } catch (e) {
++      if (e?.name !== "SyntaxError") throw e;
++      v = run(asyncWrap(code));
++    }
++    return run(SERIALIZE)(await v);
++  }
++
++  async bypassExtensions(fn) {
++    const off = [this.contentWindow, this.document].flatMap((t) => Services.els.getListenerInfoFor(t)).filter((l) => INPUT.test(l.type) && fromExtension(l.listenerObject) && l.enabled);
++    for (const l of off) l.enabled = false;
++    try { return await fn(); } finally { for (const l of off) l.enabled = true; }
++  }
++
++  redirect(name, data) {
++    if (name === "keys" || name === "type") {
++      let a = this.document.activeElement;
++      while (a?.openOrClosedShadowRoot?.activeElement) a = a.openOrClosedShadowRoot.activeElement;
++      const bc = a?.browsingContext;
++      return bc && { frameId: bc.id, data };
++    }
++    if (name !== "click" && name !== "hover") return null;
++    const el = this.withoutMarker(() => this.deepAt(data.x, data.y));
++    if (!el?.browsingContext) return null;
++    const r = el.getBoundingClientRect(), cs = this.contentWindow.getComputedStyle(el);
++    return { frameId: el.browsingContext.id, data: { ...data, x: data.x - r.left - el.clientLeft - parseFloat(cs.paddingLeft), y: data.y - r.top - el.clientTop - parseFloat(cs.paddingTop) } };
++  }
++
++  async receiveMessage({ name, data }) {
++    try {
++      if (!["click", "hover", "drag", "wheel", "keys", "type", "eval"].includes(name)) throw new Error("Unknown command " + name);
++      const redirect = this.redirect(name, data || {});
++      const run = () => this[name](data || {});
++      return redirect ? { redirect } : { result: await (name === "eval" ? run() : this.bypassExtensions(run)) };
++    } catch (e) {
++      return { error: String(e?.message ?? e) };
++    }
++  }
++}
+diff --git a/extension/privileged/api.js b/extension/privileged/api.js
+new file mode 100644
+index 0000000..5a6243e
+--- /dev/null
++++ b/extension/privileged/api.js
+@@ -0,0 +1,107 @@
++"use strict";
++const resProto = Services.io.getProtocolHandler("resource").QueryInterface(Ci.nsIResProtocolHandler);
++const guarded = new WeakMap(), hooked = new WeakSet();
++
++// trusted input grants 5s of user activation, letting pages window.focus() and raise Zen
++function guard(browser) {
++  guarded.set(browser, Date.now() + 6000);
++  const win = browser.documentGlobal;
++  if (hooked.has(win)) return;
++  hooked.add(win);
++  win.addEventListener("framefocusrequested", (e) => {
++    if (!(guarded.get(e.target) > Date.now()) || (Services.focus.activeWindow === win && win.gBrowser.selectedBrowser === e.target)) return;
++    e.preventDefault();
++    e.stopImmediatePropagation();
++  }, true);
++}
++
++this.zenControl = class extends ExtensionAPI {
++  onStartup() {
++    resProto.setSubstitution("zencontrol", Services.io.newURI("privileged/", null, this.extension.rootURI));
++    const esModuleURI = "resource://zencontrol/actor.sys.mjs";
++    ChromeUtils.registerWindowActor("ZenControl", { parent: { esModuleURI }, child: { esModuleURI }, allFrames: true, safeForUntrustedWebProcess: true, matches: ["http://*/*", "https://*/*", "file:///*"] });
++  }
++  onShutdown(isAppShutdown) {
++    if (isAppShutdown) return;
++    ChromeUtils.unregisterWindowActor("ZenControl");
++    resProto.setSubstitution("zencontrol", null);
++  }
++  getAPI(context) {
++    return {
++      zenControl: {
++        async token() {
++          try {
++            return (await IOUtils.readUTF8(PathUtils.join(Services.env.get("XDG_RUNTIME_DIR"), "zen-control", "token"))).trim();
++          } catch (e) {
++            throw new ExtensionUtils.ExtensionError(String(e?.message || e));
++          }
++        },
++        async send(tabId, frameId, name, data) {
++          const browser = context.extension.tabManager.get(tabId).nativeTab.linkedBrowser;
++          try {
++            guard(browser);
++            const top = browser.browsingContext;
++            for (;;) {
++              const bc = frameId ? top.getAllBrowsingContextsInSubtree().find((b) => b.id === frameId) : top;
++              if (!bc?.currentWindowGlobal) throw new Error(`Frame ${frameId} is gone`);
++              const r = await bc.currentWindowGlobal.getActor("ZenControl").sendQuery(name, data);
++              if (!r.redirect) return r;
++              ({ frameId, data } = r.redirect);
++            }
++          } catch (e) {
++            throw new ExtensionUtils.ExtensionError(String(e?.message || e));
++          } finally {
++            guard(browser);
++          }
++        },
++        // captureTab paints transparent roots onto white; Zen's transparent browser shows its backdrop
++        async capture(tabId, rect, scale, bg) {
++          try {
++            const browser = context.extension.tabManager.get(tabId).nativeTab.linkedBrowser, win = browser.documentGlobal;
++            if (!browser.getBoundingClientRect().width) throw new Error("Cannot capture invisible tab");
++            const zoom = win.ZoomManager.getZoomForBrowser(browser);
++            const image = await browser.browsingContext.currentWindowGlobal.drawSnapshot(rect && win.DOMRect.fromRect(rect), (scale || win.devicePixelRatio) * zoom, bg);
++            const canvas = new win.OffscreenCanvas(image.width, image.height);
++            canvas.getContext("bitmaprenderer", { alpha: false }).transferFromImageBitmap(image);
++            const blob = await canvas.convertToBlob({ type: "image/png" });
++            return await new Promise((resolve, reject) => {
++              const r = new win.FileReader();
++              r.onload = () => resolve(r.result);
++              r.onerror = () => reject(r.error);
++              r.readAsDataURL(blob);
++            });
++          } catch (e) {
++            throw new ExtensionUtils.ExtensionError(String(e?.message || e));
++          }
++        },
++        // page sees itself visible (rAF, timers, popovers) without the tab being shown;
++        // set docShellIsActive directly, never _printPreviewBrowsers: a layerless background
++        // tab left in that set wedges AsyncTabSwitcher in STATE_LOADING and freezes tab switching
++        active(tabId, on) {
++          try {
++            const tab = context.extension.tabManager.get(tabId).nativeTab, gb = tab.documentGlobal.gBrowser, b = tab.linkedBrowser;
++            b.docShellIsActive = on || gb.shouldActivateDocShell(b);
++          } catch (e) {
++            throw new ExtensionUtils.ExtensionError(String(e?.message || e));
++          }
++        },
++        documentURI(tabId) {
++          return context.extension.tabManager.get(tabId).nativeTab.linkedBrowser.browsingContext?.currentWindowGlobal?.documentURI?.spec ?? "";
++        },
++        folder(tabId, label) {
++          try {
++            const tab = context.extension.tabManager.get(tabId).nativeTab, win = tab.documentGlobal;
++            if (!win.gZenFolders || tab.group) return;
++            const ws = tab.getAttribute("zen-workspace-id");
++            const f = [...win.document.querySelectorAll("zen-folder")].find((g) => g.label === label && g.getAttribute("zen-workspace-id") === ws);
++            if (!f) return void win.gZenFolders.createFolder([tab], { label, workspaceId: ws });
++            win.gBrowser.pinTab(tab);
++            f.addTabs([tab]);
++          } catch (e) {
++            throw new ExtensionUtils.ExtensionError(String(e?.message || e));
++          }
++        },
++      },
++    };
++  }
++};
+diff --git a/extension/privileged/schema.json b/extension/privileged/schema.json
+new file mode 100644
+index 0000000..c6ba438
+--- /dev/null
++++ b/extension/privileged/schema.json
+@@ -0,0 +1 @@
++[{"namespace": "zenControl", "functions": [{"name": "token", "type": "function", "async": true, "parameters": []}, {"name": "send", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "frameId", "type": "integer"}, {"name": "name", "type": "string"}, {"name": "data", "type": "any", "optional": true}]}, {"name": "active", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "on", "type": "boolean"}]}, {"name": "documentURI", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}]}, {"name": "folder", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "label", "type": "string"}]}, {"name": "capture", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "rect", "type": "object", "additionalProperties": {"type": "number"}, "optional": true}, {"name": "scale", "type": "number", "optional": true}, {"name": "bg", "type": "string"}]}]}]
+diff --git a/extension/ui.css b/extension/ui.css
+new file mode 100644
+index 0000000..3fc743d
+--- /dev/null
++++ b/extension/ui.css
+@@ -0,0 +1,10 @@
++:root { color-scheme: light dark; font: 14px system-ui, sans-serif; }
++body { margin: 0; padding: 16px; min-width: 300px; }
++h1 { font-size: 15px; margin: 0 0 12px; }
++p { margin: 0 0 12px; }
++button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #8886; background: #8881; cursor: pointer; }
++button.primary { background: #16a34a; border-color: #16a34a; color: #fff; }
++.row { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 6px 0; }
++.muted { opacity: .7; font-size: 12px; }
++ul { list-style: none; padding: 0; margin: 0 0 12px; max-height: 200px; overflow: auto; }
++.prompt { border: 1px solid #d97706; border-radius: 6px; padding: 8px; margin: 0 0 12px; }
+diff --git a/server/index.js b/server/index.js
+index d71610a..74c71c7 100644
+--- a/server/index.js
++++ b/server/index.js
+@@ -9,11 +9,48 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+ import { WebSocketServer, WebSocket } from "ws";
+ import { z } from "zod";
++import { readFile, stat, writeFile } from "node:fs/promises";
++import { statSync, readFileSync, writeFileSync, mkdirSync, linkSync, unlinkSync } from "node:fs";
++import { randomBytes, timingSafeEqual } from "node:crypto";
++import { fileURLToPath } from "node:url";
++import { homedir } from "node:os";
++import { basename, extname, resolve } from "node:path";
++import { execFile } from "node:child_process";
+ 
+ const PORT = Number(process.env.ZEN_CONTROL_PORT || 17373);
+ const HOST = "127.0.0.1";
+ const CMD_TIMEOUT_MS = 45000;
++const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+ const log = (...a) => console.error("[zen-control]", ...a);
++const SID = String(process.pid);
++const FOLDER = `Claude · ${basename(process.cwd()) || "/"}`;
++const SELF = fileURLToPath(import.meta.url), BUILT = statSync(SELF).mtimeMs;
++
++const DAEMON = process.argv.includes("--daemon");
++// A systemd --user daemon owns the port when the unit is installed; MCP processes then only ever proxy.
++const MANAGED = (() => { try { return statSync("/usr/lib/systemd/user/zen-control.service").isFile(); } catch { return false; } })();
++const MAX_BUFFER = 64 * 1024 * 1024; // drop a stuck relay peer rather than buffer a heavy page forever
++const TOKEN_DIR = process.env.XDG_RUNTIME_DIR && resolve(process.env.XDG_RUNTIME_DIR, "zen-control");
++
++function readToken() {
++  if (!TOKEN_DIR) throw new Error("XDG_RUNTIME_DIR is not set");
++  return readFileSync(`${TOKEN_DIR}/token`, "utf8").trim();
++}
++
++function ensureToken() {
++  try { return readToken(); } catch (e) { if (e.code !== "ENOENT") throw e; }
++  mkdirSync(TOKEN_DIR, { recursive: true, mode: 0o700 });
++  const staged = `${TOKEN_DIR}/token.${process.pid}`;
++  writeFileSync(staged, randomBytes(32).toString("hex"), { mode: 0o600 });
++  try { linkSync(staged, `${TOKEN_DIR}/token`); } catch (e) { if (e.code !== "EEXIST") throw e; } finally { unlinkSync(staged); }
++  return readToken();
++}
++
++function hasToken(url, token) {
++  const given = Buffer.from(new URL(url || "/", "ws://localhost").searchParams.get("token") || "");
++  const want = Buffer.from(token);
++  return want.length > 0 && given.length === want.length && timingSafeEqual(given, want);
++}
+ 
+ /* ---------- transport to the extension (owner or proxy) ---------- */
+ 
+@@ -44,16 +81,26 @@ function sendCommand(cmd, args, timeout = CMD_TIMEOUT_MS) {
+   return new Promise((resolve, reject) => {
+     const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Timed out after ${timeout}ms waiting for the browser (${cmd})`)); }, timeout + 1000);
+     pending.set(id, { resolve, reject, timer });
+-    target.send(JSON.stringify({ type: "cmd", id, cmd, args }));
++    target.send(JSON.stringify({ type: "cmd", id, cmd, args, sid: SID }));
+   });
+ }
+ 
++function relay(sock, data) {
++  if (!sock || sock.readyState !== WebSocket.OPEN) return;
++  if (sock.bufferedAmount > MAX_BUFFER) { sock.close(); return; } // stuck peer: drop it, it reconnects
++  sock.send(data);
++}
++
+ function startOwner() {
+-  const wss = new WebSocketServer({ host: HOST, port: PORT });
++  const token = ensureToken();
++  const wss = new WebSocketServer({ host: HOST, port: PORT, verifyClient: ({ origin, req }) => (!origin || origin.startsWith("moz-extension://")) && hasToken(req.url, token) });
+   wss.on("listening", () => { mode = "owner"; log(`listening on ws://${HOST}:${PORT}`); });
+   wss.on("error", (e) => {
+-    if (e.code === "EADDRINUSE") { wss.close(); startProxy(); }
+-    else log("ws server error", e);
++    if (e.code !== "EADDRINUSE") return log("ws server error", e);
++    wss.close();
++    // A stale owner (e.g. a wedged session) may still hold the port; as the daemon we wait and reclaim it.
++    if (DAEMON) return void setTimeout(startOwner, 1000);
++    startProxy();
+   });
+   wss.on("connection", (sock, req) => {
+     const path = (req.url || "/").split("?")[0];
+@@ -66,9 +113,9 @@ function startOwner() {
+         if (msg.type !== "result") return;
+         // route: our own request, or one from a ctl client (id prefixed with its pid)
+         if (pending.has(msg.id)) return settle(msg);
+-        for (const c of ctlClients) if (c.ids.has(msg.id)) { c.ids.delete(msg.id); c.sock.send(JSON.stringify(msg)); return; }
++        for (const c of ctlClients) if (c.ids.has(msg.id)) { c.ids.delete(msg.id); relay(c.sock, JSON.stringify(msg)); return; }
+       });
+-      sock.on("close", () => { if (ext === sock) { ext = null; log("extension disconnected"); } for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error("Extension disconnected")); } pending.clear(); });
++      sock.on("close", () => { if (ext === sock) { ext = null; log("extension disconnected"); } for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error("Extension disconnected")); } pending.clear(); for (const c of ctlClients) { for (const id of c.ids) relay(c.sock, JSON.stringify({ type: "result", id, ok: false, error: "Extension disconnected" })); c.ids.clear(); } });
+     } else if (path === "/ctl") {
+       const c = { sock, ids: new Set() };
+       ctlClients.add(c);
+@@ -77,7 +124,7 @@ function startOwner() {
+         if (msg.type !== "cmd") return;
+         if (!ext || ext.readyState !== WebSocket.OPEN) return sock.send(JSON.stringify({ type: "result", id: msg.id, ok: false, error: "The Zen Control extension is not connected. Make sure Zen is running with the extension installed." }));
+         c.ids.add(msg.id);
+-        ext.send(JSON.stringify(msg));
++        relay(ext, JSON.stringify(msg));
+       });
+       sock.on("close", () => ctlClients.delete(c));
+     } else {
+@@ -88,20 +135,44 @@ function startOwner() {
+ 
+ function startProxy() {
+   mode = "proxy";
+-  const sock = new WebSocket(`ws://${HOST}:${PORT}/ctl`);
+-  sock.on("open", () => { upstream = sock; log("proxying through existing bridge"); });
++  let token;
++  try { token = readToken(); } catch (e) { log("no bridge token", e.message); return void setTimeout(connectBridge, 1000); }
++  const sock = new WebSocket(`ws://${HOST}:${PORT}/ctl?token=${token}`, { handshakeTimeout: 4000 });
++  sock.on("open", () => { upstream = sock; log("proxying through bridge"); });
+   sock.on("message", (data) => { let msg; try { msg = JSON.parse(data); } catch { return; } if (msg.type === "result") settle(msg); });
+   const retry = () => {
+     if (upstream === sock) upstream = null;
+     for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error("Bridge connection lost")); }
+     pending.clear();
+-    setTimeout(startOwner, 500); // owner may have exited: try to take over the port
++    setTimeout(connectBridge, 500);
+   };
+   sock.on("close", retry);
+   sock.on("error", () => { /* close follows */ });
+ }
+ 
+-startOwner();
++function connectBridge() {
++  // With the systemd daemon installed, always proxy to it and start it on demand; never own the port.
++  if (MANAGED) execFile("systemctl", ["--user", "start", "zen-control.service"], () => startProxy());
++  else startOwner(); // legacy in-process election when no daemon is installed
++}
++
++/* ---------- helpers ---------- */
++
++const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf", ".txt": "text/plain", ".csv": "text/csv", ".json": "application/json", ".zip": "application/zip", ".doc": "application/msword", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".mp4": "video/mp4", ".mp3": "audio/mpeg" };
++
++async function loadFiles(paths) {
++  let total = 0;
++  const files = [];
++  for (const p of paths) {
++    const full = resolve(p.replace(/^~(?=$|\/)/, homedir()));
++    const s = await stat(full);
++    if (!s.isFile()) throw new Error(`${full} is not a file`);
++    total += s.size;
++    if (total > MAX_UPLOAD_BYTES) throw new Error(`Uploads are limited to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB in total`);
++    files.push({ name: basename(full), mime: MIME[extname(full).toLowerCase()] || "application/octet-stream", b64: (await readFile(full)).toString("base64") });
++  }
++  return files;
++}
+ 
+ /* ---------- MCP surface ---------- */
+ 
+@@ -109,7 +180,7 @@ const server = new McpServer({ name: "zen-browser", version: "0.1.0" });
+ 
+ const tabId = z.number().int().optional().describe("Tab id (from tabs_list). Defaults to the tab Claude last used, else the active tab.");
+ const targetShape = {
+-  ref: z.string().optional().describe("Element ref from read_page/find, e.g. \"e12\""),
++  ref: z.string().optional().describe("Element ref from read_page/find, e.g. \"e12\" or \"f42:e3\" (inside an iframe)"),
+   selector: z.string().optional().describe("CSS selector (alternative to ref)"),
+   tabId,
+ };
+@@ -117,58 +188,135 @@ const targetShape = {
+ function text(obj) {
+   return { content: [{ type: "text", text: typeof obj === "string" ? obj : JSON.stringify(obj, null, 2) }] };
+ }
++const runs = new Map();
+ function tool(name, description, shape, run) {
++  runs.set(name, run);
+   server.registerTool(name, { description, inputSchema: shape }, async (args) => {
+-    try { return await run(args); }
++    try {
++      if (statSync(SELF, { throwIfNoEntry: false })?.mtimeMs !== BUILT) throw new Error("zen-control was upgraded after this session started; reconnect zen-browser with /mcp");
++      return await run(args);
++    }
+     catch (e) { return { isError: true, content: [{ type: "text", text: `Error: ${e.message || e}` }] }; }
+   });
+ }
+ 
+-tool("tabs_list", "List open Zen browser tabs (id, url, title) and which tab is current.", {}, async () => text(await sendCommand("tabs_list", {})));
+-tool("tab_new", "Open a new tab, optionally at a URL, and make it the current tab.", { url: z.string().url().optional(), active: z.boolean().optional().describe("Focus the tab (default true)") }, async (a) => text(await sendCommand("tab_new", a)));
+-tool("tab_select", "Make a tab current and bring it to the front.", { tabId: z.number().int() }, async (a) => text(await sendCommand("tab_select", a)));
++async function runActions(actions, stopOnError) {
++  const content = [];
++  let failed = 0;
++  for (const [i, a] of actions.entries()) {
++    const run = a.tool !== "browser_batch" && runs.get(a.tool);
++    let r;
++    if (!run) r = { isError: true, content: [{ type: "text", text: `Error: unknown or disallowed tool "${a.tool}"` }] };
++    else { try { r = await run(a.args || {}); } catch (e) { r = { isError: true, content: [{ type: "text", text: `Error: ${e.message || e}` }] }; } }
++    content.push({ type: "text", text: `--- ${i + 1}. ${a.tool}${r.isError ? " (failed)" : ""}` }, ...r.content);
++    if (r.isError) { failed++; if (stopOnError) { content.push({ type: "text", text: `Stopped after action ${i + 1}; ${actions.length - i - 1} not run.` }); break; } }
++  }
++  return failed ? { isError: stopOnError, content } : { content };
++}
++
++const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + "…" : s || "");
++tool("tabs_list", "List Zen tabs, one per line (* = current). By default only tabs this session used plus each window's active tab; query searches all tabs by title/URL; all=true lists every tab.",
++  { query: z.string().optional(), all: z.boolean().optional() }, async (a) => {
++    const r = await sendCommand("tabs_list", a);
++    const lines = r.tabs.map((t) => `${t.id === r.currentTabId ? "*" : " "} ${t.id}${t.active ? " (active)" : ""} ${clip(t.title, 80)} — ${clip(t.url, 150)}`);
++    return text(`${lines.join("\n")}\n(${r.tabs.length} of ${r.total} tabs${r.tabs.length < r.total ? "; pass query or all=true for others" : ""})`);
++  });
++tool("tab_new", "Open a new background tab, optionally at a URL, and make it the current tab. All tools work on background tabs and pages behave as if visible; the user's view never changes.", { url: z.string().optional() }, async (a) => text(await sendCommand("tab_new", { ...a, folder: FOLDER })));
++tool("tab_select", "Make a tab the current target without showing it; all tools work on background tabs. Pages behave as if visible, so never try to bring a tab to the front; use handoff when the user must see it.", { tabId: z.number().int() }, async (a) => text(await sendCommand("tab_select", a)));
+ tool("tab_close", "Close a tab (default: the current one).", { tabId }, async (a) => text(await sendCommand("tab_close", a)));
+-tool("navigate", "Navigate the current tab to a URL and wait for the page to load.", { url: z.string().describe("Absolute URL"), tabId }, async (a) => text(await sendCommand("navigate", a)));
++tool("navigate", "Navigate the current tab to a URL and wait for the page to load.", { url: z.string().describe("URL; https:// is assumed without a scheme"), tabId }, async (a) => text(await sendCommand("navigate", a)));
+ tool("go_back", "Go back in history and wait for load.", { tabId }, async (a) => text(await sendCommand("back", a)));
+ tool("go_forward", "Go forward in history and wait for load.", { tabId }, async (a) => text(await sendCommand("forward", a)));
+ tool("reload", "Reload the page and wait for load.", { tabId, bypassCache: z.boolean().optional() }, async (a) => text(await sendCommand("reload", a)));
++tool("resize_window", "Resize the browser window containing the tab (CSS px). Tiling window managers may ignore or override the size; the result reports the actual size.",
++  { width: z.number().int().positive(), height: z.number().int().positive(), tabId }, async (a) => text(await sendCommand("resize_window", a)));
+ 
+-tool("read_page", "Get a compact outline of the visible page: headings, text, and every interactive element with a ref (e.g. [e7] button \"Sign in\") that click/type/hover accept. Call this before interacting; refs go stale after navigation.",
+-  { filter: z.enum(["all", "interactive"]).optional().describe("'interactive' omits plain text (default 'all')"), maxChars: z.number().int().optional().describe("Truncate output (default 20000)"), tabId },
++tool("read_page", "Get a compact outline of the visible page: headings, text, and every interactive element with a ref (e.g. [e7] button \"Sign in\") that click/type/hover accept. Iframe contents are inlined with frame-prefixed refs. Call this before interacting; ref/selector limits it to a subtree; refs go stale after navigation. Password and payment field values are redacted.",
++  { filter: z.enum(["all", "interactive"]).optional().describe("'interactive' omits plain text (default 'all')"), ...targetShape, depth: z.number().int().optional().describe("Max DOM depth below the root"), maxChars: z.number().int().optional().describe("Truncate output (default 50000)") },
+   async (a) => { const r = await sendCommand("read_page", a); return text(`${r.title}\n${r.url}\n${r.elements} elements${r.truncated ? " (truncated)" : ""}\n\n${r.content}`); });
+ tool("find", "Search visible interactive elements/headings/images whose name, href, placeholder, id, or label contains the query (case-insensitive). Returns refs.",
+   { query: z.string(), limit: z.number().int().optional(), tabId }, async (a) => { const r = await sendCommand("find", a); return text(r.count ? r.content : `No elements matched "${a.query}"`); });
+-tool("get_text", "Get the page's visible text (innerText), optionally scoped to a CSS selector.", { selector: z.string().optional(), maxChars: z.number().int().optional().describe("default 30000"), tabId },
++tool("get_text", "Get the page's visible text (innerText) of the main content (main, [role=main], or a sole article; else body), or of a CSS selector (selector='body' for everything).", { selector: z.string().optional(), maxChars: z.number().int().optional().describe("default 30000"), tabId },
+   async (a) => { const r = await sendCommand("get_text", a); return text(`${r.title}\n${r.url}\n\n${r.text}`); });
+ 
+-tool("click", "Click an element by ref, selector, or viewport coordinates (CSS px, matching screenshot coordinates). Waits for navigation if one starts.",
+-  { ...targetShape, x: z.number().optional(), y: z.number().optional(), double: z.boolean().optional() }, async (a) => text(await sendCommand("click", a)));
+-tool("hover", "Hover over an element (fires mouseover/mouseenter) to reveal menus or tooltips.", targetShape, async (a) => text(await sendCommand("hover", a)));
+-tool("type", "Type text into an input, textarea, or contenteditable (by ref/selector, or the focused element). Clears existing content unless clear=false. submit=true presses Enter afterwards.",
++const modifiers = z.string().optional().describe("Held modifiers, e.g. \"ctrl\" or \"ctrl+shift\"");
++tool("click", "Click an element by ref, selector, or viewport coordinates (CSS px, matching screenshot coordinates) with real (trusted) mouse events. Waits for navigation if one starts.",
++  { ...targetShape, x: z.number().optional(), y: z.number().optional(), button: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional().describe("0 left (default), 1 middle, 2 right"), count: z.number().int().min(1).max(3).optional().describe("2 double-click, 3 triple-click"), modifiers },
++  async (a) => text(await sendCommand("click", a)));
++tool("hover", "Move the mouse over an element or x/y to reveal menus or tooltips.", { ...targetShape, x: z.number().optional(), y: z.number().optional() }, async (a) => text(await sendCommand("hover", a)));
++tool("drag", "Drag with the left mouse button from an element or x/y to another element or toX/toY (both must be in the viewport). Works for mouse-driven drags and HTML5 drag and drop.",
++  { ...targetShape, x: z.number().optional(), y: z.number().optional(), toRef: z.string().optional(), toSelector: z.string().optional(), toX: z.number().optional(), toY: z.number().optional(), modifiers },
++  async (a) => text(await sendCommand("drag", a)));
++tool("type", "Type text with real keystrokes into an input, textarea, or contenteditable (by ref/selector, or the focused element). Replaces existing content unless clear=false. submit=true presses Enter afterwards.",
+   { text: z.string(), ...targetShape, clear: z.boolean().optional(), submit: z.boolean().optional() }, async (a) => text(await sendCommand("type", a)));
+-tool("press_key", "Press a key on the focused element (or ref/selector). Examples: Enter, Escape, Tab, ArrowDown, Backspace, ctrl+a, shift+Tab.",
+-  { key: z.string(), ...targetShape }, async (a) => text(await sendCommand("press_key", a)));
+-tool("select_option", "Choose an option in a <select> by value or visible label.", { value: z.string(), ...targetShape }, async (a) => text(await sendCommand("select_option", a)));
+-tool("scroll", "Scroll the page by direction (up/down/left/right/top/bottom, default down ~80% of viewport) or scroll an element (ref/selector) into view.",
+-  { direction: z.enum(["up", "down", "left", "right", "top", "bottom"]).optional(), amount: z.number().optional().describe("pixels"), ...targetShape }, async (a) => text(await sendCommand("scroll", a)));
+-tool("wait_for", "Wait until a CSS selector exists or text appears on the page (or just sleep if neither given). timeout in ms (default 10000).",
+-  { selector: z.string().optional(), text: z.string().optional(), timeout: z.number().int().optional(), tabId }, async (a) => text(await sendCommand("wait_for", a, (a.timeout || 10000) + 2000)));
+-
+-tool("screenshot", "Capture the visible viewport of the current tab as a PNG (scaled to CSS pixels so click x/y match).", { tabId }, async (a) => {
++tool("press_key", "Press keys on the focused element (or focus ref/selector first). Space-separated sequence of keys or chords, e.g. \"Enter\", \"ctrl+a Backspace\", \"shift+Tab\", \"ArrowDown ArrowDown Enter\".",
++  { key: z.string(), repeat: z.number().int().min(1).max(100).optional().describe("Repeat the whole sequence"), ...targetShape }, async (a) => text(await sendCommand("press_key", a)));
++tool("form_input", "Set a form field by ref/selector without typing: <select> option (value or label), checkbox/radio (true/false), date/range/color/number, text fields.",
++  { value: z.union([z.string(), z.number(), z.boolean()]), ...targetShape }, async (a) => text(await sendCommand("form_input", a)));
++tool("scroll", "Scroll with the mouse wheel at x/y (default viewport center; scrolls whatever is under that point) by direction (default down ~80% of viewport), jump to top/bottom, or scroll an element (ref/selector) into view.",
++  { direction: z.enum(["up", "down", "left", "right", "top", "bottom"]).optional(), amount: z.number().optional().describe("pixels"), x: z.number().optional(), y: z.number().optional(), ...targetShape }, async (a) => text(await sendCommand("scroll", a)));
++tool("wait_for", "Wait until a CSS selector exists or text appears on the page, or with gone=true until neither is visible (e.g. a spinner); just sleeps if neither given. timeout in ms (default 10000).",
++  { selector: z.string().optional(), text: z.string().optional(), gone: z.boolean().optional(), timeout: z.number().int().optional(), tabId }, async (a) => text(await sendCommand("wait_for", a, (a.timeout || 10000) + 2000)));
++
++tool("file_upload", "Upload local files, or a fresh screenshot of a tab (screenshot=true), into a page: sets an <input type=file> (ref/selector, a label/button wrapping one, or the page's only file input) or drops the files onto a drop zone (ref/selector or x/y). Max 50 MB total.",
++  { paths: z.array(z.string()).optional().describe("Absolute or ~ paths"), screenshot: z.boolean().optional(), screenshotTabId: z.number().int().optional().describe("Tab to screenshot (default: the target tab)"), ...targetShape, x: z.number().optional().describe("Drop at viewport x (with y) instead of a ref/selector"), y: z.number().optional() },
++  async ({ paths, screenshot, screenshotTabId, ...a }) => {
++    if (!paths?.length && !screenshot) throw new Error("Pass paths or screenshot=true");
++    const files = paths?.length ? await loadFiles(paths) : [];
++    if (screenshot) files.push({ name: "screenshot.png", mime: "image/png", b64: (await sendCommand("screenshot", { tabId: screenshotTabId ?? a.tabId })).dataUrl.split(",")[1] });
++    return text(await sendCommand("upload", { ...a, files }, 60000));
++  });
++const region = z.array(z.number()).length(4);
++tool("screenshot", "Capture the visible viewport of the current tab as a PNG (scaled to CSS pixels so click x/y match), or zoom into one element (ref/selector, even if scrolled off-screen or inside an iframe) or a viewport region, or the whole scrollable page (fullPage). annotate draws labeled boxes on the image, e.g. numbered callouts for a walkthrough.",
++  { ...targetShape, region: region.optional().describe("[x0, y0, x1, y1] viewport CSS px to zoom into"),
++    fullPage: z.boolean().optional().describe("Whole document, scaled to fit"),
++    annotate: z.array(z.object({ ref: z.string().optional(), selector: z.string().optional(), region: region.optional(), label: z.string().optional().describe("Default: its 1-based number; \"\" for none"), color: z.string().optional().describe("CSS color, default red") })).optional().describe("Boxes to draw, each by ref, selector or viewport region"),
++    path: z.string().optional().describe("Save the PNG to this absolute or ~ path instead of returning it") }, async ({ path, ...a }) => {
+   const r = await sendCommand("screenshot", a);
+   const b64 = r.dataUrl.replace(/^data:image\/png;base64,/, "");
+-  return { content: [{ type: "text", text: `Viewport ${r.viewportWidth}x${r.viewportHeight} CSS px; image ${r.width}x${r.height}${r.scale < 1 ? ` (scaled ${r.scale.toFixed(2)}; divide image coords by scale for click)` : ""}` }, { type: "image", data: b64, mimeType: "image/png" }] };
++  const marks = r.marks ? `; ${r.marks} annotations` : "";
++  const info = r.rect
++    ? `Area ${Math.round(r.rect.width)}x${Math.round(r.rect.height)} CSS px at page (${Math.round(r.rect.x)}, ${Math.round(r.rect.y)}); image zoom ${r.zoom.toFixed(2)}x${marks}`
++    : `Viewport ${r.viewportWidth}x${r.viewportHeight} CSS px; image ${r.width}x${r.height}${r.scale < 1 ? ` (scaled ${r.scale.toFixed(2)}; divide image coords by scale for click)` : ""}${marks}`;
++  if (!path) return { content: [{ type: "text", text: info }, { type: "image", data: b64, mimeType: "image/png" }] };
++  const full = resolve(path.replace(/^~(?=$|\/)/, homedir()));
++  await writeFile(full, Buffer.from(b64, "base64"));
++  return text(`${info}; saved to ${full}`);
+ });
+-tool("evaluate", "Run JavaScript in the page (async function body; use `return` for a result, which is JSON-serialized). Runs in the extension's content-script sandbox with full DOM access; the page's own JS globals are reachable via window.wrappedJSObject.",
++tool("evaluate", "Run JavaScript in the page's own context (page globals, bypasses CSP). The value of the last expression is returned (JSON for objects); top-level await and `return` work.",
+   { code: z.string(), tabId }, async (a) => text((await sendCommand("evaluate", a)).result));
++tool("handle_dialog", "Answer the next alert/confirm/prompt on the tab. Without this, dialogs in Claude-controlled tabs are auto-dismissed (confirm=false, prompt=null); either way they're reported in the next result's `dialogs` field.",
++  { accept: z.boolean(), text: z.string().optional().describe("prompt() answer (default: its default value)"), tabId }, async (a) => text(await sendCommand("dialog", a)));
+ tool("console_logs", "Read console output and uncaught errors captured on the current page since it loaded.",
+-  { level: z.enum(["log", "info", "warn", "error", "debug"]).optional(), limit: z.number().int().optional(), clear: z.boolean().optional(), tabId },
++  { level: z.enum(["log", "info", "warn", "error", "debug"]).optional(), pattern: z.string().optional().describe("Case-insensitive regex on the message"), limit: z.number().int().optional(), clear: z.boolean().optional(), tabId },
+   async (a) => { const r = await sendCommand("console_logs", a); return text(r.count ? r.logs.map((l) => `[${new Date(l.t).toISOString().slice(11, 19)}] ${l.level}: ${l.text}`).join("\n") : "No console output captured."); });
++tool("network_requests", "List HTTP requests made by a tab since its last top-level navigation (method, status, type, duration, URL), oldest first. bodies=true adds request/response bodies of fetch/XHR made while the tab was under control (first 32 KB).",
++  { urlPattern: z.string().optional().describe("Only URLs containing this substring"), bodies: z.boolean().optional(), failed: z.boolean().optional().describe("Only errors and HTTP >= 400"), limit: z.number().int().optional().describe("default 100, most recent"), clear: z.boolean().optional(), tabId },
++  async (a) => {
++    const r = await sendCommand("network_requests", a);
++    if (!r.count) return text("No requests captured for this tab.");
++    return text(r.requests.map((q) => `${q.method} ${q.error ? `ERR ${q.error}` : q.status ?? "pending"} ${q.type}${q.fromCache ? " (cache)" : ""}${q.ms != null ? ` ${q.ms}ms` : ""} ${q.url}${a.bodies && q.reqBody ? `\n  > ${q.reqBody}` : ""}${a.bodies && q.body != null ? `\n  < ${q.size} bytes${q.truncated ? " (truncated)" : ""}: ${q.body}` : ""}`).join("\n") + (r.total > r.count ? `\n(${r.total - r.count} earlier omitted)` : ""));
++  });
++tool("downloads", "List recent downloads, newest first, with their local file path and state. wait=true waits (up to timeout ms, default 60000) until in-progress ones finish — call it after a click that starts a download.",
++  { wait: z.boolean().optional(), timeout: z.number().int().optional(), limit: z.number().int().optional().describe("default 5") },
++  async (a) => text(await sendCommand("downloads", a, (a.timeout || 60000) + 2000)));
++tool("handoff", "Hand the tab to the user for a step you must not or cannot do (login, password, 2FA, CAPTCHA, payment, personal data): brings the tab to front, shows your message with Done/Skip buttons, optionally highlights ref/selector, and waits until they answer (timeout ms, default 300000). Returns user: done | skipped | timeout | closed, and the tab's URL.",
++  { message: z.string().describe("What the user should do, e.g. \"Log in, then click Done\""), ...targetShape, timeout: z.number().int().optional() },
++  async (a) => text(await sendCommand("handoff", a, (a.timeout || 300000) + 2000)));
++tool("browser_batch", "Run several tools in one call, in order. Each action is {tool, args} using the tool names above (e.g. navigate, click, type, screenshot). Stops at the first error unless stopOnError=false.",
++  { actions: z.array(z.object({ tool: z.string(), args: z.record(z.string(), z.any()).optional() })).min(1), stopOnError: z.boolean().optional() },
++  async (a) => runActions(a.actions, a.stopOnError !== false));
+ tool("browser_status", "Check whether the Zen Control extension is connected to this bridge.", {}, async () => {
+-  try { const r = await sendCommand("ping", {}, 3000); return text({ connected: true, mode, currentTabId: r.currentTabId }); }
++  try { const r = await sendCommand("ping", {}, 3000); return text({ connected: true, mode, extension: r.version, currentTabId: r.currentTabId }); }
+   catch (e) { return text({ connected: false, mode, error: e.message }); }
+ });
+ 
+-const transport = new StdioServerTransport();
+-await server.connect(transport);
+-log("MCP server ready");
++if (DAEMON) {
++  startOwner();
++  log(`daemon owning ws://${HOST}:${PORT}`);
++} else {
++  connectBridge();
++  const transport = new StdioServerTransport();
++  await server.connect(transport);
++  log("MCP server ready");
++}
