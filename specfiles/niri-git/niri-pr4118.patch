@@ -110,15 +110,15 @@ diff --git a/src/handlers/mod.rs b/src/handlers/mod.rs
 index b7b6d34..1574ddc 100644
 --- a/src/handlers/mod.rs
 +++ b/src/handlers/mod.rs
-@@ -27,6 +27,7 @@ use smithay::input::{keyboard, Seat, SeatHandler, SeatState};
+@@ -26,6 +26,7 @@ use smithay::input::tablet::TabletSeatHandler;
+ use smithay::input::{keyboard, Seat, SeatHandler, SeatState};
  use smithay::output::Output;
  use smithay::reexports::rustix::fs::{fcntl_setfl, OFlags};
- use smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1::ExtSessionLockV1;
 +use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel;
  use smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1;
  use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
  use smithay::reexports::wayland_server::protocol::wl_pointer::WlPointer;
-@@ -75,6 +76,7 @@ use smithay::wayland::virtual_pointer::{VirtualPointerBackend, VirtualPointerHan
+@@ -74,6 +75,7 @@ use smithay::wayland::virtual_pointer::{VirtualPointerBackend, VirtualPointerHan
  use smithay::wayland::xdg_activation::{
      XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
  };
@@ -126,7 +126,7 @@ index b7b6d34..1574ddc 100644
  
  pub use crate::handlers::xdg_shell::KdeDecorationsModeState;
  use crate::input::click_grab::ClickGrab;
-@@ -1014,6 +1016,16 @@ impl XdgActivationHandler for State {
+@@ -984,6 +986,16 @@ impl XdgActivationHandler for State {
      }
  }
  
