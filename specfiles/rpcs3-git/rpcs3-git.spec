@@ -1,7 +1,7 @@
-%global bumpver 5
+%global bumpver 6
 
 %global tag 0.0.44
-%global commit 717274790b958e4383e6311b86243d21d65ba390
+%global commit 127867be7ace3eb40b2bdc0ac0b2e75bfedce18b
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:       rpcs3-git
@@ -37,7 +37,7 @@ local externals = {
  { name="pugixml", ref="c8033ce", owner="zeux", path="pugixml", version="1.16",  license="MIT" },
  { name="rtmidi", ref="7e31b5b", owner="thestk", path="rtmidi", version="6.0.0",  license="MIT" },
  { name="stb", ref="013ac3b", owner="nothings", path="stblib/stb", license="MIT" },
- { name="wolfssl", ref="3c5eead", owner="wolfSSL", path="wolfssl/wolfssl", version="5.9.2",  license="GPLv3" },
+ { name="wolfssl", ref="e45c9bb", owner="wolfSSL", path="wolfssl/wolfssl", version="5.9.2",  license="GPLv3" },
  { name="yaml-cpp", ref="51a5d62", owner="RPCS3", path="yaml-cpp/yaml-cpp", version="0.9.0",  license="MIT" },
 }
 
@@ -166,6 +166,9 @@ cmake -B build -G Ninja \
 
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.0.44^6.git.127867b-2
+- Update to commit 127867be7ace3eb40b2bdc0ac0b2e75bfedce18b
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.0.44^5.git.7172747-2
 - Fix x86_64 link without libLLVMIntelJITEvents
 
