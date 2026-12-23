@@ -1,5 +1,5 @@
 %global tag 0.3.9
-%global bumpver 6
+%global bumpver 7
 %global commit a3a0167149ed0b48945cda9fb169e970c46b4e9b
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
@@ -72,7 +72,7 @@ echo v%{tag} > %{buildroot}%{_libdir}/%{name}/VERSION
 %{_libdir}/%{name}
 
 %changelog
-* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.3.9^6.git.a3a0167-1
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.3.9^7.git.a3a0167-1
 - Update to commit a3a0167149ed0b48945cda9fb169e970c46b4e9b
 - Rebase native-linux-aarch64 patch
 
