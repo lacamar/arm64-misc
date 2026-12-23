@@ -1,5 +1,5 @@
 diff --git a/lib/app/layouts/conversation_details/dialogs/timeframe_picker.dart b/lib/app/layouts/conversation_details/dialogs/timeframe_picker.dart
-index cf5ded6..e2248f7 100644
+index e9abbc0..7d27455 100644
 --- a/lib/app/layouts/conversation_details/dialogs/timeframe_picker.dart
 +++ b/lib/app/layouts/conversation_details/dialogs/timeframe_picker.dart
 @@ -100,7 +100,7 @@ Future<DateTime?> showTimeframePicker(String title, BuildContext context,
@@ -8,6 +8,6 @@ index cf5ded6..e2248f7 100644
                  initialDate: DateTime.now().toLocal(),
 -                firstDate: DateTime.now().toLocal().subtract(const Duration(days: 365)),
 +                firstDate: DateTime(2000),
-                 lastDate: DateTime.now().toLocal().add(const Duration(days: 365)));
+                 lastDate: DateTime.now().toLocal().add(const Duration(days: 365)),
+                 initialEntryMode: kIsDesktop ? DatePickerEntryMode.input : DatePickerEntryMode.calendar);
  
-             // If the user selected a date and the time picker is enabled, show the time picker

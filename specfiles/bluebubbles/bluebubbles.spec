@@ -3,16 +3,16 @@
 %global __provides_exclude_from ^%{_libexecdir}/%{name}/.*$
 
 %global appid app.bluebubbles.BlueBubbles
-%global flutter_version 3.47.4
+%global flutter_version 3.47.8
 
-%global tag 2.1.3.93
+%global tag 2.1.6.96
 %global appver %(echo %{tag} | sed -E 's/\\.[0-9]+$//')
 %global build_num %(echo %{tag} | sed -E 's/^.*\\.//')
 %global dirtag %(echo %{tag} | sed -E 's/\\.([0-9]+)$/-desktop.\\1/')
 
 Name:       bluebubbles
 Version:    %{tag}
-Release:    5%{?dist}
+Release:    1%{?dist}
 Summary:    iMessage client for Linux, part of the BlueBubbles ecosystem
 
 License:    Apache-2.0
@@ -113,6 +113,11 @@ install -Dpm0644 flatpak/%{appid}.metainfo.xml \
 %{_metainfodir}/%{appid}.metainfo.xml
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 2.1.6.96-1
+- Update to 2.1.6.96
+- Flutter 3.47.8
+- Rebase date range patch
+
 * Fri Oct 23 2026 Lachlan Marie <lchlnm@pm.me> - 2.1.3.93-5
 - Allow custom dates back to 2000
 
