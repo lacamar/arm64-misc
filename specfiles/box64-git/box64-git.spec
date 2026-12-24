@@ -2,12 +2,12 @@
 %global _name box64
 %global tag 0.4.5.1
 
-%global commit 526c317621afb3b3eecda2cf57cef76706a341c7
+%global commit 37a6acf7ad84c411861ce776d7dd145f2c53784d
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           %{_name}-git
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Conflicts:      %{_name}
 Provides:       %{_name} = %{version}-%{release}
 Summary:        Linux userspace x86_64 emulator with a twist, targeted at ARM64
@@ -157,6 +157,9 @@ fi
 %{_binfmtdir}/box64.conf
 
 %changelog
+* Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.5.1^71.git.37a6acf-1
+- Update to commit 37a6acf7ad84c411861ce776d7dd145f2c53784d
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.5.1^71.git.526c317-2
 - Restored the idescriptor 0.6.2-6 fix (no anda-srpm-macros)
 - COPR 11574459 passed all 8 chroots. Reran the rpcs3-git smoke test: the installed-version check stil
