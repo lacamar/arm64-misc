@@ -1,6 +1,6 @@
-%global tag 2.12.1
+%global tag 2.13.0
 %global bumpver 1
-%global commit 966f42561324f25e0513677ab8e5b2c9fe52c674
+%global commit 77d43f4c79fde37a34e47641858adb9aa388bcdd
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 %global debug_package %{nil}
@@ -109,6 +109,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 %{_datadir}/icons/hicolor/*/apps/*.png
 
 %changelog
+* Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 2.13.0^1.git.77d43f4-1
+- Update to 2.13.0
+
 * Wed Dec 16 2026 Lachlan Marie <lchlnm@pm.me> - 2.12.1^1.git.966f425-1
 - Update to 2.12.1
 - Rebase aarch64 patch
