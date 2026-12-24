@@ -3,7 +3,7 @@
 
 Name:           webhid
 Version:        3.3.4
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        WebHID for Firefox via a native-messaging bridge and hidraw daemon
 
 License:        MIT
@@ -11,6 +11,7 @@ URL:            https://github.com/OpenPolyfill/WebHID
 Source0:        %{url}/archive/v%{version}/WebHID-%{version}.tar.gz
 Source1:        %{url}/releases/download/v%{version}/webhid-addon-v%{version}.xpi
 Patch0:         webhid-allow-same-uid.patch
+Patch1:         webhid-closed-stderr.patch
 
 BuildRequires:  cargo
 BuildRequires:  gcc
@@ -27,6 +28,9 @@ providing navigator.hid in Gecko browsers.
 
 %build
 cargo build --release --locked -p webhid-daemon -p webhid-native-messaging --manifest-path crates/Cargo.toml
+
+%check
+cargo test --release --locked -p webhid --manifest-path crates/Cargo.toml
 
 %install
 install -Dm755 crates/target/release/webhid-daemon %{buildroot}%{_bindir}/webhid-daemon
@@ -68,6 +72,9 @@ udevadm trigger --subsystem-match=hidraw >/dev/null 2>&1 || :
 %{_datadir}/webhid/
 
 %changelog
+* Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 3.3.4-3
+- Fix native-messaging abort on closed stderr
+
 * Tue Dec 01 2026 Lachlan Marie <lchlnm@pm.me> - 3.3.4-2
 - Add NM manifests in /usr/lib64/mozilla
 

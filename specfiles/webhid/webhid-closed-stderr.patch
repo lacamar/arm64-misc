@@ -1,0 +1,59 @@
+diff --git a/crates/webhid/src/logging.rs b/crates/webhid/src/logging.rs
+index 03b2bed..37b0400 100644
+--- a/crates/webhid/src/logging.rs
++++ b/crates/webhid/src/logging.rs
+@@ -107,7 +107,10 @@ fn open_log_file(path: &str) -> Option<std::fs::File> {
+     {
+         Ok(f) => Some(f),
+         Err(e) => {
+-            eprintln!("[logger] cannot open log file '{path}': {e}; continuing without file log");
++            let _ = writeln!(
++                std::io::stderr(),
++                "[logger] cannot open log file '{path}': {e}; continuing without file log"
++            );
+             None
+         }
+     }
+@@ -144,7 +147,7 @@ impl log::Log for SimpleLogger {
+             record.target(),
+             record.args()
+         );
+-        eprint!("{line}");
++        let _ = std::io::stderr().write_all(line.as_bytes());
+         let mut file = self.file.lock().unwrap_or_else(|e| e.into_inner());
+         if let Some(f) = file.as_mut() {
+             let _ = f.write_all(line.as_bytes());
+diff --git a/crates/webhid/src/tests/logging.rs b/crates/webhid/src/tests/logging.rs
+index e211241..bb5e34f 100644
+--- a/crates/webhid/src/tests/logging.rs
++++ b/crates/webhid/src/tests/logging.rs
+@@ -43,3 +43,29 @@ fn test_prune_old_logs_only_touches_stale_webhid_files() {
+ 
+     let _ = std::fs::remove_dir_all(&dir);
+ }
++
++#[test]
++fn log_survives_closed_stderr() {
++    use std::process::{Command, Stdio};
++    const CHILD: &str = "WEBHID_CLOSED_STDERR_CHILD";
++    if std::env::var_os(CHILD).is_some() {
++        std::io::stdin().read_line(&mut String::new()).unwrap();
++        init_logger();
++        log::error!("written after stderr closed");
++        return;
++    }
++    let mut child = Command::new(std::env::current_exe().unwrap())
++        .args([
++            "--exact",
++            "logging::tests::log_survives_closed_stderr",
++            "--nocapture",
++        ])
++        .env(CHILD, "1")
++        .stdin(Stdio::piped())
++        .stderr(Stdio::piped())
++        .spawn()
++        .unwrap();
++    drop(child.stderr.take());
++    drop(child.stdin.take());
++    assert!(child.wait().unwrap().success());
++}
