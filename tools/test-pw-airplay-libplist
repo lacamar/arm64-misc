@@ -4,5 +4,5 @@ spec=$(dirname "$0")/../specfiles/pw-airplay/pw-airplay.spec
 prep_sed() { rpmspec -P --define "fedora $1" "$spec" | command grep '^sed -i .*plist_new_unix_date' | sed 's/^sed -i //; s/ owntone\/src.*//'; }
 out=$(echo 'plist_new_unix_date(now.tv_sec)' | eval "sed $(prep_sed 43)")
 [ "$out" = 'plist_new_date((int32_t)(now.tv_sec - 978307200), 0)' ]
-! prep_sed 44 | command grep -q .
+if prep_sed 44 | command grep -q .; then exit 1; fi
 echo ok
