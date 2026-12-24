@@ -3,12 +3,12 @@
 %global bumpver 18
 %global _name yazi
 %global tag 26.9.1
-%global commit cc02615c7cfba9371273e16b911bfa0776f55a16
+%global commit 1c46bfbb6a39db1364c96661c47e79a1b739abf0
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name: %{_name}-git
 Version: %{tag}^%{bumpver}.git.%{shortcommit}
-Release: 3%{?dist}
+Release: 1%{?dist}
 Conflicts: %{_name}
 Provides: %{_name} = %{version}-%{release}
 
@@ -58,6 +58,9 @@ install -Dm644 assets/yazi.desktop \
 
 
 %changelog
+* Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^18.git.1c46bfb-1
+- Update to commit 1c46bfbb6a39db1364c96661c47e79a1b739abf0
+
 * Mon Dec 21 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^18.git.cc02615-3
 - Drop anda-srpm-macros build dependency
 
