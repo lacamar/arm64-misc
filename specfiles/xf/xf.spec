@@ -5,7 +5,7 @@
 
 Name:           xf
 Version:        0.5.1
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Search and query X (Twitter) data archives
 
 License:        MIT
@@ -13,7 +13,6 @@ URL:            https://github.com/Dicklesworthstone/xf
 Source0:        %{url}/archive/v%{version}/xf-%{version}.tar.gz
 
 BuildRequires:  cargo
-BuildRequires:  anda-srpm-macros
 BuildRequires:  cargo-rpm-macros
 BuildRequires:  gcc
 BuildRequires:  gcc-c++
@@ -27,9 +26,10 @@ lexical and semantic search.
 %prep
 %autosetup -n xf-%{version}
 rm rust-toolchain.toml
+%cargo_prep -N
+sed -i 's/^offline = true$/offline = false/' .cargo/config.toml
 
 %build
-%cargo_prep_online
 export CARGO_PROFILE_RPM_LTO=thin
 %cargo_build
 
@@ -48,6 +48,9 @@ target/rpm/%{name} completions fish | install -Dm0644 /dev/stdin %{buildroot}%{f
 %{fish_completions_dir}/%{name}.fish
 
 %changelog
+* Thu Dec 24 2026 arm64-misc maintainer - 0.5.1-2
+- Drop anda-srpm-macros build dependency
+
 * Tue Nov 24 2026 Lachlan Marie <lchlnm@pm.me> - 0.5.1-1
 - Update to 0.5.1
 
