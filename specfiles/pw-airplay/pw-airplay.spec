@@ -8,7 +8,7 @@
 
 Name:           pw-airplay
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        AirPlay 2 output for PipeWire
 License:        GPL-2.0-or-later
 URL:            https://github.com/superlemon57/pw-airplay
@@ -60,6 +60,9 @@ the sender engine and airptpd as PTP clock.
 mkdir owntone
 tar -xzf %{SOURCE1} -C owntone --strip-components=1
 patch -p1 -d owntone <engine/owntone-%{owntone_version}.patch
+%if 0%{?fedora} == 43
+sed -i 's/plist_new_unix_date(now.tv_sec)/plist_new_date((int32_t)(now.tv_sec - 978307200), 0)/' owntone/src/outputs/airplay.c
+%endif
 
 %build
 cd owntone
@@ -111,6 +114,9 @@ sed -e 's|/usr/local/sbin/airptpd|%{engine}/sbin/airptpd|' -e '/^After=/a Confli
 %config(noreplace) %{_sysconfdir}/pipewire/pipewire.conf.d/50-pw-airplay-no-raop.conf
 
 %changelog
+* Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 0^2.git.af3f63d-2
+- Fix fedora-43 build with libplist 2.6
+
 * Fri Nov 27 2026 Lachlan Marie <lchlnm@pm.me> - 0^2.git.af3f63d-1
 - Update to commit af3f63d119334d9178daf19542a11de2caa26f9f
 
