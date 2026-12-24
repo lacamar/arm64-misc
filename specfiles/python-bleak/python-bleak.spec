@@ -1,6 +1,7 @@
+# copr-exclude-chroots: fedora-43-aarch64 fedora-43-x86_64
 Name:           python-bleak
 Version:        3.1.0
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        Cross-platform Bluetooth Low Energy client
 
 License:        MIT
@@ -40,6 +41,9 @@ sed -i 's/"uv_build>=[^"]*"/"uv_build>=0.10.9"/' pyproject.toml
 %files -n python3-bleak -f %{pyproject_files}
 
 %changelog
+* Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 3.1.0-8
+- Exclude f43 COPR chroots (dbus-fast < 4)
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 3.1.0-7
 - Re-enable f43/f44 aarch64 COPR chroots
 
