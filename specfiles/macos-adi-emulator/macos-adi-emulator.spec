@@ -51,6 +51,10 @@ cd macOS-ADI-emulator
 %{_bindir}/macos-adi-emulator
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 0.1.0^1.git.d4d2a83-3
+- Add Epoch 1 and bump Release to 3 in macos-adi-emulator and python-anisette
+- add upgrade-order test
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1:0.1.0^1.git.d4d2a83-3
 - Add Epoch so dated snapshots upgrade
 
