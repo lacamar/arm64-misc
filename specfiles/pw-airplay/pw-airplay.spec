@@ -115,6 +115,12 @@ sed -e 's|/usr/local/sbin/airptpd|%{engine}/sbin/airptpd|' -e '/^After=/a Confli
 %config(noreplace) %{_sysconfdir}/pipewire/pipewire.conf.d/50-pw-airplay-no-raop.conf
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 0^2.git.af3f63d-3
+- Folded four tab fixes into foot-tabs.patch and foot-merge-focus into foot-merge-menu.patch, because 
+- 16 patches became 11 and the patched source tree is identical
+- Add Epoch 1 to pw-airplay (release 3) so dnf upgrade replaces installed dated snapshots, plus an upg
+- expected version is 1:0^2.git.af3f63d-3. Follow-up arm64-misc-kiw8 filed for two specs with the same
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1:0^2.git.af3f63d-3
 - Add Epoch so dated snapshots upgrade
 
