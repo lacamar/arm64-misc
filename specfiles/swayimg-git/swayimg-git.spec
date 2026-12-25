@@ -1,8 +1,8 @@
 %global _name swayimg
 %global tag 5.7
-%global bumpver 3
+%global bumpver 4
 
-%global commit 65fd18e93245ac731105c19e12b30a0690ac5c2e
+%global commit 9d4724fe3d3bd9a5e5952d2334983982f1c5678a
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           %{_name}-git
@@ -114,6 +114,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/swayimg.desktop
 
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^4.git.9d4724f-1
+- Update to commit 9d4724fe3d3bd9a5e5952d2334983982f1c5678a
+- Rebase color-managed GPU HDR patch
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^3.git.65fd18e-1
 - Update to commit 65fd18e93245ac731105c19e12b30a0690ac5c2e
 

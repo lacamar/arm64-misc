@@ -40,8 +40,8 @@ diff --git a/meson.build b/meson.build
  # DRM support
  drm = dependency('libdrm', required: get_option('drm'))
  
-@@ -197,6 +206,7 @@ conf = configuration_data()
- conf.set('HAVE_COMPOSITOR', wlcln.found() and get_option('compositor').allowed())
+@@ -200,6 +209,7 @@ conf.set(
+ )
  conf.set('HAVE_WAYLAND', wlcln.found())
  conf.set('HAVE_DRM', drm.found())
 +conf.set('HAVE_GPU', gpu)
