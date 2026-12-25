@@ -7,7 +7,7 @@
 
 Name:           %{_name}-git
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Conflicts:      %{_name}
 Provides:       %{_name} = %{version}-%{release}
 Summary:        Lightweight image viewer for Wayland display servers
@@ -114,6 +114,15 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/swayimg.desktop
 
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^4.git.9d4724f-2
+- uwsm spec: numeric Release 4%{?dist} replaces %autorelease -b3
+- added tools/test-release-number
+- lint and test pass
+- commit ad4d232
+- Updated swayimg-git to 9d4724f and rebased the meson.build context in 0003 patch
+- all patches apply with fuzz=0, lint and test pass
+- not compiled (luajit-devel missing, mock dnf step failed)
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^4.git.9d4724f-1
 - Update to commit 9d4724fe3d3bd9a5e5952d2334983982f1c5678a
 - Rebase color-managed GPU HDR patch
