@@ -1,0 +1,9 @@
+#!/bin/sh
+specs="$(dirname "$0")/../specfiles"
+exclusive_arch() { rpmspec -q --srpm --qf '[%{EXCLUSIVEARCH} ]' "$specs/$1/$1.spec"; }
+wasistlos=$(exclusive_arch wasistlos) || exit 1
+whisper=$(exclusive_arch whisper-cpp) || exit 1
+if [ "$wasistlos" != "$whisper" ]; then
+    echo "FAIL: wasistlos builds on '$wasistlos', whisper-cpp-devel exists on '$whisper'" >&2
+    exit 1
+fi

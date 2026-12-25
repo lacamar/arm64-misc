@@ -1,6 +1,6 @@
 Name: wasistlos
 Version: 1.7.0
-Release: 17%{?dist}
+Release: 18%{?dist}
 Summary: An unofficial WhatsApp desktop application for Linux.
 
 License: GNU GPL v3
@@ -9,6 +9,8 @@ Source0: %{url}/archive/v%{version}/wasistlos-%{version}.tar.gz
 Patch0:  0001-paste-image-clipboard.patch
 Patch1:  0002-chat-export.patch
 Patch2:  0003-webkit-media-env.patch
+
+ExclusiveArch: aarch64
 
 BuildRequires: cmake
 BuildRequires: pkgconfig
@@ -58,6 +60,9 @@ An unofficial WhatsApp desktop application for Linux.
 
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.7.0-18
+- Build only on aarch64, like whisper-cpp
+
 * Sun Nov 15 2026 Lachlan Marie <lchlnm@pm.me> - 1.7.0-17
 - Normalize spec for mx-rpm -U
 
