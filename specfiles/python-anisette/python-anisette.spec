@@ -4,8 +4,9 @@
 %global bumpver 1
 
 Name:           python-anisette
+Epoch:          1
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Apple anisette data provider
 
 License:        MIT
@@ -47,6 +48,9 @@ rm -f %{buildroot}%{_bindir}/ani*
 %files -n python3-anisette -f %{pyproject_files}
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1:1.2.4^1.git.a61cddf-3
+- Add Epoch so dated snapshots upgrade
+
 * Sun Nov 15 2026 Lachlan Marie <lchlnm@pm.me> - 1.2.4^1.git.a61cddf-2
 - Drop unused fs dependency
 

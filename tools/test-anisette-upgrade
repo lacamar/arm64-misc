@@ -1,0 +1,13 @@
+#!/bin/bash
+set -eu
+specs=$(dirname "$0")/../specfiles
+while read -r pkg old; do
+  new=$(rpmspec -q --srpm --qf '%{EPOCHNUM}:%{VERSION}-%{RELEASE}' "$specs/$pkg/$pkg.spec")
+  [ "$(rpm --eval "%{lua:print(rpm.vercmp('$new', '$old'))}")" = 1 ] || { echo "FAIL $pkg $new does not upgrade $old" >&2; exit 1; }
+done <<'OLD'
+macos-adi-emulator 0:0.1.0^20261021git374d838-2.fc45
+macos-adi-emulator 0:0.1.0^20261021gitd4d2a83-2.fc45
+python-anisette 0:1.2.4^20261021git627c9c6-4.fc45
+python-anisette 0:1.2.4^20261021gita61cddf-4.fc45
+OLD
+echo "ok   anisette packages upgrade dated snapshots"

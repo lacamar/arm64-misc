@@ -4,8 +4,9 @@
 %global bumpver 1
 
 Name:           macos-adi-emulator
+Epoch:          1
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Unicorn emulator for Apple's macOS ADI library
 
 License:        MIT
@@ -50,6 +51,9 @@ cd macOS-ADI-emulator
 %{_bindir}/macos-adi-emulator
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1:0.1.0^1.git.d4d2a83-3
+- Add Epoch so dated snapshots upgrade
+
 * Sun Nov 15 2026 Lachlan Marie <lchlnm@pm.me> - 0.1.0^1.git.d4d2a83-2
 - Replace date snapshot with bumpver
 
