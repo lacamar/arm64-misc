@@ -7,8 +7,9 @@
 %global engine %{_libexecdir}/pw-airplay
 
 Name:           pw-airplay
+Epoch:          1
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        AirPlay 2 output for PipeWire
 License:        GPL-2.0-or-later
 URL:            https://github.com/superlemon57/pw-airplay
@@ -114,6 +115,9 @@ sed -e 's|/usr/local/sbin/airptpd|%{engine}/sbin/airptpd|' -e '/^After=/a Confli
 %config(noreplace) %{_sysconfdir}/pipewire/pipewire.conf.d/50-pw-airplay-no-raop.conf
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1:0^2.git.af3f63d-3
+- Add Epoch so dated snapshots upgrade
+
 * Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 0^2.git.af3f63d-2
 - Fix fedora-43 build with libplist 2.6
 

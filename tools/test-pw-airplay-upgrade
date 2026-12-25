@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eu
+spec=$(dirname "$0")/../specfiles/pw-airplay/pw-airplay.spec
+new=$(rpmspec -q --srpm --qf '%{EPOCHNUM}:%{VERSION}-%{RELEASE}' "$spec")
+for old in '0:0^20261017gitff12df8-4.fc45' '0:0^20261017git7f276d3-5.fc45' '0:0^20261017git37e3e0d-5.fc45'; do
+  [ "$(rpm --eval "%{lua:print(rpm.vercmp('$new', '$old'))}")" = 1 ] || { echo "FAIL $new does not upgrade $old" >&2; exit 1; }
+done
+echo "ok   pw-airplay upgrades dated snapshots"
