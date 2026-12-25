@@ -1,16 +1,16 @@
 # copr-exclude-chroots: fedora-43-aarch64
-%global lwa_commit 9ce86238e19a07e96f43457872bce76836f046ef
+%global lwa_version 0.11.0
 %global portalconfdir %{_sysconfdir}/xdg/xdg-desktop-portal
 
 Name:           credentialsd
 Version:        0.4.0
-Release:        14%{?dist}
+Release:        15%{?dist}
 Summary:        xdg-desktop-portal backend for WebAuthn credentials
 
 License:        LGPL-3.0-only
 URL:            https://github.com/linux-credentials/credentialsd
 Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
-Source1:        https://github.com/linux-credentials/libwebauthn/archive/%{lwa_commit}/libwebauthn-%{lwa_commit}.tar.gz
+Source1:        https://static.crates.io/crates/libwebauthn/libwebauthn-%{lwa_version}.crate
 Source2:        credentialsd.portal
 Source3:        portals.conf
 Source4:        bind-portal.conf
@@ -71,16 +71,17 @@ Routes WebAuthn calls from Firefox-based browsers to credentialsd.
 %autopatch -p1 -M 0
 %autopatch -p1 -m 2
 tar -xf %{SOURCE1}
-%patch -P 1 -p1 -d libwebauthn-%{lwa_commit}
+%patch -P 1 -p2 -d libwebauthn-%{lwa_version}
 cat >> Cargo.toml <<EOF
 
-[patch."https://github.com/linux-credentials/libwebauthn.git"]
-libwebauthn = { path = "libwebauthn-%{lwa_commit}/libwebauthn" }
+[patch.crates-io]
+libwebauthn = { path = "libwebauthn-%{lwa_version}" }
 EOF
 
 %build
 %meson -Dfeature_demo_client=disabled
 %meson_build
+if grep -F '[[patch.unused]]' Cargo.lock; then exit 1; fi
 
 %install
 %meson_install
@@ -141,6 +142,10 @@ done
 %{_datadir}/credentialsd/
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.0-15
+- Build in libwebauthn maxMsgSize patch
+- Fail build on unused cargo patch
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.0-14
 - Throttle polling of rejecting USB keys
 
