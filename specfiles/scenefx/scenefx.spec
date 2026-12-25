@@ -1,9 +1,9 @@
-# copr-exclude-chroots: fedora-43-aarch64
+# copr-exclude-chroots: fedora-43-aarch64 fedora-43-x86_64
 %global apiver  0.5
 
 Name:           scenefx
 Version:        0.5
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        A drop-in wlroots replacement that allows eye-candy effects
 License:        MIT
 URL:            https://github.com/wlrfx/scenefx
@@ -57,6 +57,9 @@ This package provides all the necessary files for development with %{name}
 %{_libdir}/pkgconfig/scenefx-%{apiver}.pc
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 0.5-4
+- Exclude fedora-43-x86_64 COPR chroot (wlroots 0.20 unavailable)
+
 * Mon Nov 16 2026 Lachlan Marie <lchlnm@pm.me> - 0.5-3
 - Exclude f43 COPR chroot (deps unavailable)
 
