@@ -1,12 +1,12 @@
-%global commit 64057a4ab26d051dd271d275b10aae57d4dc215d
+%global commit 4c9dc54a9b51d05a983058024c523c158bc37c2e
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 %global tag 0.5.15
-%global bumpver 1
+%global bumpver 2
 %global debug_package %{nil}
 
 Name:           omarchy-ane
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Summary:        Apple Neural Engine userspace: libane, runner, smoke test, firmware fetch
 License:        MIT
 URL:            https://github.com/joshuaswarren/omarchy-ane
@@ -65,6 +65,9 @@ tools/ane-selfcheck fixtures/h14-anec
 %{_includedir}/libane/
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 0.5.15^2.git.4c9dc54-1
+- Update to commit 4c9dc54a9b51d05a983058024c523c158bc37c2e
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.5.15^1.git.64057a4-2
 - omarchy-ane updated to 64057a4 (0.5.15)
 - ane_h18res.h added to the -devel headers
