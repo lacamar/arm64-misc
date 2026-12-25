@@ -48,6 +48,10 @@ rm -f %{buildroot}%{_bindir}/ani*
 %files -n python3-anisette -f %{pyproject_files}
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.2.4^1.git.a61cddf-3
+- Add Epoch 1 and bump Release to 3 in macos-adi-emulator and python-anisette
+- add upgrade-order test
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1:1.2.4^1.git.a61cddf-3
 - Add Epoch so dated snapshots upgrade
 
