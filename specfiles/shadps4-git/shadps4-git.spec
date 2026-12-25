@@ -2,7 +2,7 @@
 %global _name shadps4
 %global tag 0.22.0
 # Upstream shadps4-emu/shadPS4 commit the aarch64 patch series is based on
-%global commit b485cad3dd86951fae0f336c22655fc5d8cfd539
+%global commit f48aa836763b72cea6f7cd86a4557204e43343ea
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 # Prebuilt FFmpeg release matching externals/ffmpeg-core
 %global ffmpeg_sha 94dde08
@@ -170,6 +170,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/net.shadps4.shadPS4.d
 %{_datadir}/icons/hicolor/512x512/apps/net.shadps4.shadPS4.png
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 0.22.0^23.git.f48aa83-1
+- Update to commit f48aa836763b72cea6f7cd86a4557204e43343ea
+
 * Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 0.22.0^23.git.b485cad-1
 - Update to 0.22.0
 
