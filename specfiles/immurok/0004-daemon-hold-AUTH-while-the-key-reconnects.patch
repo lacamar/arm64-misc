@@ -6,15 +6,15 @@ Subject: [PATCH] daemon: hold AUTH while the key reconnects and take the wake
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- crates/immurok-daemon/src/ble.rs    |  24 ++++-
- crates/immurok-daemon/src/socket.rs | 131 ++++++++++++++++++++++++++--
- 2 files changed, 146 insertions(+), 9 deletions(-)
+ crates/immurok-daemon/src/ble.rs    |  27 ++++++-
+ crates/immurok-daemon/src/socket.rs | 144 +++++++++++++++++++++++++++++++++---
+ 2 files changed, 161 insertions(+), 10 deletions(-)
 
 diff --git a/crates/immurok-daemon/src/ble.rs b/crates/immurok-daemon/src/ble.rs
-index 3a812c4..c270e54 100644
+index 4d26894..f6ad045 100644
 --- a/crates/immurok-daemon/src/ble.rs
 +++ b/crates/immurok-daemon/src/ble.rs
-@@ -895,6 +895,10 @@ async fn connect_and_serve(
+@@ -929,6 +929,10 @@ async fn connect_and_serve(
              });
              device_reported_paired = Some(paired);
              info!("Device status: bitmap=0x{:02x} paired={} battery={}", bitmap, paired, battery);
@@ -25,7 +25,7 @@ index 3a812c4..c270e54 100644
          }
      }
  
-@@ -1320,6 +1324,12 @@ async fn handle_fp_match_signed(
+@@ -1394,6 +1398,12 @@ async fn handle_fp_match_signed(
      }
  }
  
@@ -38,13 +38,17 @@ index 3a812c4..c270e54 100644
  async fn send_ack(helper: &mut HelperIO) {
      if let Err(e) = helper.cmd_write(&[CMD_FP_MATCH_ACK, 0x00]).await {
          warn!("ACK failed: {}", e);
-@@ -2275,7 +2285,19 @@ fn find_helper_script() -> String {
+@@ -2389,9 +2399,24 @@ fn find_helper_script() -> String {
  
  #[cfg(test)]
  mod tests {
--    use super::{classify_session_end, is_link_lost_error, LinkVerdict};
-+    use super::{classify_session_end, held_fp_match, is_link_lost_error, LinkVerdict};
-+
+-    use super::{classify_session_end, is_challenge_not_paired, is_link_lost_error, LinkVerdict};
++    use super::{
++        classify_session_end, held_fp_match, is_challenge_not_paired, is_link_lost_error,
++        LinkVerdict,
++    };
+     use immurok_common::protocol::{CMD_CHALLENGE, RSP_OK};
+ 
 +    #[test]
 +    fn held_fp_match_is_read_from_the_status_tail() {
 +        let mut status = vec![0u8; 21];
@@ -56,14 +60,15 @@ index 3a812c4..c270e54 100644
 +        status[10] = 0;
 +        assert_eq!(held_fp_match(&status), None);
 +    }
- 
++
      #[test]
-     fn link_lost_errors_are_recognised() {
+     fn challenge_not_paired_reply_is_recognised() {
+         assert!(is_challenge_not_paired(&[CMD_CHALLENGE, 0xFF]));
 diff --git a/crates/immurok-daemon/src/socket.rs b/crates/immurok-daemon/src/socket.rs
-index e72ac63..e21af8b 100644
+index 7551e7f..2e6394c 100644
 --- a/crates/immurok-daemon/src/socket.rs
 +++ b/crates/immurok-daemon/src/socket.rs
-@@ -586,6 +586,44 @@ fn is_service_allowed(settings: &crate::settings::Settings, service: &str) -> bo
+@@ -753,6 +753,44 @@ fn is_service_allowed(settings: &crate::settings::Settings, service: &str) -> bo
      settings.unlock_sudo
  }
  
@@ -108,7 +113,7 @@ index e72ac63..e21af8b 100644
  async fn handle_auth(
      coord: &Arc<Coordinator>,
      user: &str,
-@@ -647,14 +685,39 @@ async fn handle_auth(
+@@ -814,15 +852,6 @@ async fn handle_auth(
          return Response::Ok("PRE_AUTH".into());
      }
  
@@ -120,6 +125,14 @@ index e72ac63..e21af8b 100644
 -    if !coord.is_device_verified.load(Ordering::Relaxed) {
 -        warn!("AUTH denied: device not verified");
 -        return Response::Deny("NOT_VERIFIED".into());
+-    }
+     // Without pairing data `is_device_verified` is set just so pairing can
+     // run; nothing has proven the peer, so its bare RSP_OK must not approve.
+     if coord.pairing.read().await.is_none() {
+@@ -830,6 +859,41 @@ async fn handle_auth(
+         return Response::Deny("NOT_PAIRED".into());
+     }
+ 
 +    if !link_ready(coord) {
 +        let (wake_tx, mut wake_rx) = tokio::sync::oneshot::channel::<bool>();
 +        if !coord.try_set_pending_pam(wake_tx).await {
@@ -153,10 +166,12 @@ index e72ac63..e21af8b 100644
 +            }
 +            Wake::Ready => {}
 +        }
-     }
- 
++    }
++
      // 4. Race between BLE AUTH_REQUEST and proactive FP match (0x21).
-@@ -2121,3 +2184,55 @@ mod request_line_tests {
+     //    GDM sends PAM auth immediately on lock — if the user touches the sensor,
+     //    the 0x21 notification arrives via on_fp_match() which can approve the
+@@ -2371,3 +2435,65 @@ mod request_line_tests {
          ));
      }
  }
@@ -183,6 +198,16 @@ index e72ac63..e21af8b 100644
 +        });
 +        let woke = wait_for_link(&coord, &mut rx, &mut ours, Duration::from_secs(5)).await;
 +        assert_eq!(woke, Wake::Approved);
++    }
++
++    #[tokio::test]
++    async fn unpaired_auth_is_refused_without_waiting_for_the_link() {
++        let coord = coordinator();
++        let (mut ours, _peer) = UnixStream::pair().unwrap();
++        let user = std::env::var("USER").unwrap_or_else(|_| "root".into());
++        let auth = handle_auth(&coord, &user, "sudo", &mut ours);
++        let response = tokio::time::timeout(Duration::from_secs(5), auth).await.unwrap();
++        assert!(matches!(response, Response::Deny(reason) if reason == "NOT_PAIRED"));
 +    }
 +
 +    #[tokio::test]

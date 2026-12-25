@@ -1,8 +1,8 @@
 %global debug_package %{nil}
 
 Name:           immurok
-Version:        0.9.4
-Release:        10%{?dist}
+Version:        0.9.6
+Release:        1%{?dist}
 Summary:        Wireless fingerprint key companion for Linux
 
 License:        Apache-2.0
@@ -113,6 +113,10 @@ fi
 %{_datadir}/polkit-1/actions/com.immurok.pam-helper.policy
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.6-1
+- Update to 0.9.6
+- Rebase reconnect AUTH patch
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.4-10
 - Drop anda-srpm-macros build dependency
 
