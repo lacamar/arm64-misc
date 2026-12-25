@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -u
+root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel) || exit 1
+pkg="$root/specfiles/bluebubbles"
+tag=$(sed -n 's/^%global tag //p' "$pkg/bluebubbles.spec")
+tarball="${BLUEBUBBLES_SOURCES:-$HOME/.local/rpm/sources/bluebubbles}/v${tag%.*}+desktop.${tag##*.}.tar.gz"
+if [[ ! -f $tarball ]]; then
+  echo "SKIP bluebubbles-patches: $tarball missing"
+  exit 0
+fi
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+fails=0
+fail() { echo "FAIL $*"; fails=1; }
+
+mkdir -p "$tmp/SOURCES" || exit 1
+cp "$tarball" "$pkg"/*.patch "$tmp/SOURCES/" || exit 1
+rpmbuild -bp --nodeps --define "_topdir $tmp" "$pkg/bluebubbles.spec" >"$tmp/log" 2>&1 || {
+  tail -20 "$tmp/log"
+  echo "FAIL prep"
+  exit 1
+}
+src=$(find "$tmp/BUILD" -maxdepth 2 -type d -name 'bluebubbles-app-*')
+has() { tr -s ' \n' ' ' <"$src/lib/$1" | grep -qF -- "$2" || fail "$1: $2"; }
+
+actions=services/backend/actions/contact_v2_actions.dart
+service=services/ui/contact_service_v2.dart
+has services/network/api/contact_api.dart '"avatar"} : {}), options: Options(receiveTimeout: _svc.dio.options.receiveTimeout! * 12)'
+has $actions '_syncCompleter?.completeError(e, stack); rethrow;'
+has $actions 'networkContacts.isEmpty ? <ContactV2>[]'
+has $actions 'if (networkContactIds.contains(contact.nativeContactId)) continue; affectedHandleIds.addAll'
+has $actions '!storedNetworkContactIds.contains(rawContact.nativeContactId)'
+has $actions 'changedAvatarIds.contains(contactId)'
+has $service "matching contacts', error: e, trace: stack); rethrow;"
+has $service 'Timer.periodic(_desktopRefreshInterval, (_) => SyncSvc.performContactSyncToHandles())'
+has $service 'width: size, height: size).evict()'
+has app/components/avatars/contact_avatar_widget.dart 'key: ValueKey(avatarRevision)'
+
+[[ $fails == 0 ]] && echo "PASS bluebubbles-patches"
+exit $fails

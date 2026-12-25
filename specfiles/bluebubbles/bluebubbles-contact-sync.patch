@@ -1,0 +1,312 @@
+diff --git a/lib/app/components/avatars/contact_avatar_widget.dart b/lib/app/components/avatars/contact_avatar_widget.dart
+index 0c51f31..2e03758 100644
+--- a/lib/app/components/avatars/contact_avatar_widget.dart
++++ b/lib/app/components/avatars/contact_avatar_widget.dart
+@@ -178,8 +178,11 @@ class _ContactAvatarWidgetState extends State<ContactAvatarWidget> with ThemeHel
+       final colors = colorStr != null
+           ? [HexColor(colorStr).lightenAmount(0.02), HexColor(colorStr)]
+           : toColorGradient(widget.handle?.address);
+-      final cachedAvatarPath = _handleState?.avatarPath.value ?? contactV2?.avatarPath;
+-      final cachedInitials = _handleState?.initials.value ?? contactV2?.initials ?? widget.handle?.initials;
++      final fallbackContact = _handleState == null ? contactV2 : widget.contact;
++      final fallbackHandle = _handleState == null ? widget.handle : null;
++      final cachedAvatarPath = _handleState?.avatarPath.value ?? fallbackContact?.avatarPath;
++      final cachedInitials = _handleState?.initials.value ?? fallbackContact?.initials ?? fallbackHandle?.initials;
++      final avatarRevision = _handleState?.avatarRevision.value;
+       final hideContactInfo = SettingsSvc.settings.redactedMode.value && SettingsSvc.settings.hideContactInfo.value;
+       final genAvatars = SettingsSvc.settings.redactedMode.value && SettingsSvc.settings.generateFakeAvatars.value;
+       final iOS = SettingsSvc.settings.skin.value == Skins.iOS;
+@@ -261,6 +264,7 @@ class _ContactAvatarWidgetState extends State<ContactAvatarWidget> with ThemeHel
+                 return SizedBox.expand(
+                   child: Image.file(
+                     File(contactV2Avatar),
++                    key: ValueKey(avatarRevision),
+                     cacheHeight: ContactAvatarWidget.avatarDecodeSize,
+                     cacheWidth: ContactAvatarWidget.avatarDecodeSize,
+                     // Bilinear so the canonical 256px decode downscales cleanly
+diff --git a/lib/app/state/handle_state.dart b/lib/app/state/handle_state.dart
+index acf0e36..ca7edce 100644
+--- a/lib/app/state/handle_state.dart
++++ b/lib/app/state/handle_state.dart
+@@ -49,6 +49,8 @@ class HandleState {
+   /// Null when no avatar is set or when [generateFakeAvatars] is active.
+   final RxnString avatarPath;
+ 
++  final RxInt avatarRevision = 0.obs;
++
+   /// Hex-string color override for avatar gradient and colorful bubbles.
+   /// Null means the default address-derived gradient is used.
+   final RxnString color;
+diff --git a/lib/services/backend/actions/contact_v2_actions.dart b/lib/services/backend/actions/contact_v2_actions.dart
+index 20e45d4..56ee1b3 100644
+--- a/lib/services/backend/actions/contact_v2_actions.dart
++++ b/lib/services/backend/actions/contact_v2_actions.dart
+@@ -98,6 +98,7 @@ class ContactV2Actions {
+ 
+     // Create a new completer for this sync operation
+     _syncCompleter = Completer<_ContactSyncStats>();
++    _syncCompleter!.future.ignore();
+ 
+     // Optional account filter — set via the Contacts Management page. Null
+     // means "all accounts" (the default, unfiltered behavior).
+@@ -115,6 +116,7 @@ class ContactV2Actions {
+       List<fc.Contact> deviceContacts = [];
+       List<ContactV2> networkContacts = [];
+       final avatarPaths = <String, String?>{};
++      final changedAvatarIds = <String>{};
+ 
+       if (kIsDesktop) {
+         // Step 1: Fetch contacts from server
+@@ -134,7 +136,8 @@ class ContactV2Actions {
+             final contactId = (map['id'] ?? displayName).toString();
+             if (!isNullOrEmpty(map['avatar'])) {
+               try {
+-                final savedPath = await _saveContactAvatar(contactId, base64Decode(map['avatar'].toString()));
++                final savedPath = await _saveContactAvatar(contactId, base64Decode(map['avatar'].toString()),
++                    changedIds: changedAvatarIds);
+                 // A null path means the disk write failed — leave the key unset so
+                 // the existing avatarPath is preserved instead of being wiped.
+                 if (savedPath != null) avatarPaths[contactId] = savedPath;
+@@ -188,7 +191,7 @@ class ContactV2Actions {
+             final avatarData = contactWithPhoto?.photo?.fullSize ?? contactWithPhoto?.photo?.thumbnail;
+ 
+             if (avatarData != null && avatarData.isNotEmpty) {
+-              final savedPath = await _saveContactAvatar(rawContact.id!, avatarData);
++              final savedPath = await _saveContactAvatar(rawContact.id!, avatarData, changedIds: changedAvatarIds);
+               // A null path means the disk write failed — leave the key unset so
+               // the existing avatarPath is preserved instead of being wiped.
+               if (savedPath != null) avatarPaths[rawContact.id!] = savedPath;
+@@ -207,6 +210,16 @@ class ContactV2Actions {
+         final contactsBox = Database.contactsV2;
+         final handlesBox = Database.handles;
+         final allHandles = handlesBox.getAll();
++        final networkContactIds = networkContacts.map((c) => c.nativeContactId).toSet();
++        final storedNetworkContacts =
++            networkContacts.isEmpty ? <ContactV2>[] : contactsBox.getAll().where((c) => !c.isNative).toList();
++        final storedNetworkContactIds = storedNetworkContacts.map((c) => c.nativeContactId).toSet();
++
++        for (final contact in storedNetworkContacts) {
++          if (networkContactIds.contains(contact.nativeContactId)) continue;
++          affectedHandleIds.addAll(contact.handles.map((h) => h.id).whereType<int>());
++          contactsBox.remove(contact.id);
++        }
+ 
+         final emailHandleMap = <String, List<Handle>>{};
+         final phoneHandleMap = <String, List<Handle>>{};
+@@ -282,7 +295,10 @@ class ContactV2Actions {
+             }
+           }
+ 
+-          if (normalizedAddresses.isEmpty) continue;
++          if (normalizedAddresses.isEmpty &&
++              (rawContact is! ContactV2 || !storedNetworkContactIds.contains(rawContact.nativeContactId))) {
++            continue;
++          }
+ 
+           String contactId = "";
+           String displayName = "";
+@@ -368,8 +384,9 @@ class ContactV2Actions {
+             // Track existing handles to detect changes
+             existingHandleIds = contact.handles.map((h) => h.id).whereType<int>().toSet();
+ 
+-            if (oldComputedName != contact.computedDisplayName || oldAvatarPath != contact.avatarPath) {
+-              // Mark all existing handles for this contact as affected (computed name or avatar changed)
++            if (oldComputedName != contact.computedDisplayName ||
++                oldAvatarPath != contact.avatarPath ||
++                changedAvatarIds.contains(contactId)) {
+               affectedHandleIds.addAll(existingHandleIds);
+             }
+           } else {
+@@ -483,17 +500,11 @@ class ContactV2Actions {
+       _syncCompleter?.complete(stats);
+       return stats;
+     } catch (e, stack) {
+-      // Logged with the exception's runtimeType called out explicitly so this is
+-      // distinguishable in exported logs from the "0 contacts, no exception" case
+-      // logged above — both currently end in an empty sync result, but only one
+-      // of them is an actual failure.
+       Logger.error('[ContactV2] Error fetching and matching contacts (${e.runtimeType}): $e',
+           error: e, trace: stack);
+ 
+-      // Complete the completer with an empty result on error
+-      const stats = _ContactSyncStats(affectedHandleIds: [], deviceContactCount: 0, matchedContactCount: 0);
+-      _syncCompleter?.complete(stats);
+-      return stats;
++      _syncCompleter?.completeError(e, stack);
++      rethrow;
+     }
+   }
+ 
+@@ -593,7 +604,7 @@ class ContactV2Actions {
+   /// - Only writes if avatar doesn't exist or has changed
+   /// - Uses file size comparison first (fast)
+   /// - Falls back to hash comparison if sizes match
+-  static Future<String?> _saveContactAvatar(String contactId, Uint8List avatarData) async {
++  static Future<String?> _saveContactAvatar(String contactId, Uint8List avatarData, {Set<String>? changedIds}) async {
+     try {
+       final avatarsDir = Directory(FilesystemSvc.contactAvatarsPath);
+ 
+@@ -627,6 +638,7 @@ class ContactV2Actions {
+ 
+       // Avatar is new or has changed, write it to disk
+       await avatarFile.writeAsBytes(avatarData);
++      changedIds?.add(contactId);
+ 
+       return avatarFile.path;
+     } catch (e, stack) {
+diff --git a/lib/services/backend/sync/full_sync_manager.dart b/lib/services/backend/sync/full_sync_manager.dart
+index 58db3ab..18e3f60 100644
+--- a/lib/services/backend/sync/full_sync_manager.dart
++++ b/lib/services/backend/sync/full_sync_manager.dart
+@@ -277,7 +277,9 @@ class FullSyncManager extends SyncManager {
+   @override
+   Future<void> complete() async {
+     addToOutput("Reloading your contacts...");
+-    await ContactsSvcV2.syncContactsToHandles();
++    if (!await SyncSvc.performContactSyncToHandles()) {
++      addToOutput("Failed to reload your contacts!", level: LogLevel.ERROR);
++    }
+     addToOutput("Reloading your chats...");
+ 
+     ChatsSvc.reset();
+diff --git a/lib/services/backend/sync/sync_service.dart b/lib/services/backend/sync/sync_service.dart
+index bd500c2..fa2f2b8 100644
+--- a/lib/services/backend/sync/sync_service.dart
++++ b/lib/services/backend/sync/sync_service.dart
+@@ -189,6 +189,8 @@ class SyncService {
+       _lastIncrementalSyncTimestamp = null;
+     }
+ 
++    isIncrementalSyncing.value = false;
++
+     final contactSyncResult = await performContactSyncToHandles();
+     final contactUploadResult = await performContactSyncToServer();
+ 
+@@ -204,8 +206,6 @@ class SyncService {
+     } else if (SettingsSvc.settings.showIncrementalSync.value) {
+       await showToast('Incremental sync complete');
+     }
+-
+-    isIncrementalSyncing.value = false;
+   }
+ 
+   Future<bool> performContactSyncToHandles() async {
+diff --git a/lib/services/network/api/contact_api.dart b/lib/services/network/api/contact_api.dart
+index 54d7eae..cc23236 100644
+--- a/lib/services/network/api/contact_api.dart
++++ b/lib/services/network/api/contact_api.dart
+@@ -12,6 +12,7 @@ class ContactApi {
+       final response = await _svc.dio.get(
+         "${_svc.apiRoot}/contact",
+         queryParameters: _svc.buildQueryParams(withAvatars ? {"extraProperties": "avatar"} : {}),
++        options: Options(receiveTimeout: _svc.dio.options.receiveTimeout! * 12),
+         cancelToken: cancelToken,
+       );
+       return _svc.returnSuccessOrError(response);
+diff --git a/lib/services/ui/contact_service_v2.dart b/lib/services/ui/contact_service_v2.dart
+index ea35948..2346d95 100644
+--- a/lib/services/ui/contact_service_v2.dart
++++ b/lib/services/ui/contact_service_v2.dart
+@@ -1,6 +1,7 @@
+ import 'dart:async';
+ import 'dart:convert';
+ 
++import 'package:bluebubbles/app/components/avatars/contact_avatar_widget.dart';
+ import 'package:bluebubbles/database/database.dart';
+ import 'package:bluebubbles/database/models.dart';
+ import 'package:bluebubbles/helpers/helpers.dart';
+@@ -8,6 +9,7 @@ import 'package:bluebubbles/services/backend/interfaces/contact_v2_interface.dar
+ import 'package:bluebubbles/services/services.dart';
+ import 'package:bluebubbles/utils/logger/logger.dart';
+ import 'package:flutter/foundation.dart';
++import 'package:flutter/painting.dart' show FileImage, ResizeImage;
+ import 'package:flutter_contacts/flutter_contacts.dart' as fc;
+ import 'package:get_it/get_it.dart';
+ import 'package:permission_handler/permission_handler.dart';
+@@ -35,6 +37,8 @@ class ContactServiceV2 {
+   /// via system Settings and switches back).
+   static const Duration _permissionRecheckThrottle = Duration(minutes: 15);
+ 
++  static const Duration _desktopRefreshInterval = Duration(minutes: 15);
++
+   /// Last known permission status, used to decide whether
+   /// [refreshPermissionStatusOnResume] should throttle its re-check.
+   PermissionStatus? _lastKnownPermissionStatus;
+@@ -45,6 +49,7 @@ class ContactServiceV2 {
+   void Function(void)? _contactChangeListener;
+   StreamSubscription<void>? _contactChangeSubscription;
+   Timer? _contactChangeDebounceTimer;
++  Timer? _desktopRefreshTimer;
+ 
+   /// Set when contact change events arrive while the app is backgrounded;
+   /// consumed by [runPendingContactSync] on the next app resume.
+@@ -150,6 +155,7 @@ class ContactServiceV2 {
+       final raw = await ContactV2Interface.syncContactsToHandlesWithStats();
+       final affectedHandleIds = (raw['affectedHandleIds'] as List).cast<int>();
+       notifyHandlesUpdated(affectedHandleIds);
++      await _reloadAvatars(affectedHandleIds);
+       return {
+         'affectedHandleIds': affectedHandleIds,
+         'deviceContactCount': raw['deviceContactCount'] as int? ?? 0,
+@@ -175,7 +181,10 @@ class ContactServiceV2 {
+       Logger.info('[ContactServiceV2] Contact access: $_hasContactAccess');
+       await syncContactsToHandles(wait: false);
+ 
+-      // Subscribe to device contact change events (mobile only)
++      if (kIsDesktop) {
++        _desktopRefreshTimer = Timer.periodic(_desktopRefreshInterval, (_) => SyncSvc.performContactSyncToHandles());
++      }
++
+       if (!kIsDesktop && !kIsWeb) {
+         _contactChangeListener = (_) => _onContactsDbChanged();
+         _contactChangeSubscription = fc.FlutterContacts.onDatabaseChange.listen(_contactChangeListener!);
+@@ -242,12 +251,13 @@ class ContactServiceV2 {
+       if (wait) {
+         affectedHandleIds = await ContactV2Interface.syncContactsToHandles();
+         notifyHandlesUpdated(affectedHandleIds);
++        await _reloadAvatars(affectedHandleIds);
+       } else {
+-        // Fire and forget
+-        ContactV2Interface.syncContactsToHandles().then((affectedHandleIds) {
++        ContactV2Interface.syncContactsToHandles().then((affectedHandleIds) async {
+           Logger.info(
+               '[ContactServiceV2] Completed contact sync, notifying UI of ${affectedHandleIds.length} affected handles');
+           notifyHandlesUpdated(affectedHandleIds);
++          await _reloadAvatars(affectedHandleIds);
+         }).catchError((e, stack) {
+           Logger.error('[ContactServiceV2] Error in async contact fetch and match', error: e, trace: stack);
+         });
+@@ -257,7 +267,7 @@ class ContactServiceV2 {
+       return affectedHandleIds;
+     } catch (e, stack) {
+       Logger.error('[ContactServiceV2] Error fetching and matching contacts', error: e, trace: stack);
+-      return [];
++      rethrow;
+     }
+   }
+ 
+@@ -313,6 +323,16 @@ class ContactServiceV2 {
+     }
+   }
+ 
++  Future<void> _reloadAvatars(List<int> handleIds) async {
++    const size = ContactAvatarWidget.avatarDecodeSize;
++    for (final handle in Database.handles.getMany(handleIds).nonNulls) {
++      for (final path in handle.contactsV2.map((c) => c.avatarPath).nonNulls) {
++        await ResizeImage(FileImage(File(path)), width: size, height: size).evict();
++      }
++      HandleSvc.getHandleState(handle.id!)?.avatarRevision.value++;
++    }
++  }
++
+   /// Update chats that contain the affected handles
+   void _updateChatsForHandles(List<int> handleIds) {
+     try {
+@@ -453,6 +473,7 @@ class ContactServiceV2 {
+   void dispose() {
+     _contactChangeDebounceTimer?.cancel();
+     _contactChangeDebounceTimer = null;
++    _desktopRefreshTimer?.cancel();
+     if (_contactChangeListener != null) {
+       _contactChangeSubscription?.cancel();
+       _contactChangeListener = null;

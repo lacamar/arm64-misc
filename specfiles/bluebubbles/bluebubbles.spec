@@ -12,7 +12,7 @@
 
 Name:       bluebubbles
 Version:    %{tag}
-Release:    1%{?dist}
+Release:    2%{?dist}
 Summary:    iMessage client for Linux, part of the BlueBubbles ecosystem
 
 License:    Apache-2.0
@@ -20,6 +20,7 @@ URL:        https://bluebubbles.app
 Source0:    https://github.com/BlueBubblesApp/bluebubbles-app/archive/refs/tags/v%{appver}+desktop.%{build_num}.tar.gz
 Patch0:     bluebubbles-pdf-export-hang.patch
 Patch1:     bluebubbles-unlimited-date-range.patch
+Patch2:     bluebubbles-contact-sync.patch
 
 ExclusiveArch:  aarch64
 
@@ -113,6 +114,13 @@ install -Dpm0644 flatpak/%{appid}.metainfo.xml \
 %{_metainfodir}/%{appid}.metainfo.xml
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 2.1.6.96-2
+- Refresh contacts every 15 minutes
+- Longer contact fetch timeout
+- Report failed contact refresh
+- Remove deleted contacts
+- Repaint replaced contact photos
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 2.1.6.96-1
 - Update to 2.1.6.96
 - Flutter 3.47.8
