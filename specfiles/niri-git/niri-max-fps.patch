@@ -1,8 +1,8 @@
 diff --git a/niri-config/src/lib.rs b/niri-config/src/lib.rs
-index 1af1a1b..b898890 100644
+index 8a51858..685486c 100644
 --- a/niri-config/src/lib.rs
 +++ b/niri-config/src/lib.rs
-@@ -1813,6 +1813,7 @@ mod tests {
+@@ -1791,6 +1791,7 @@ mod tests {
                          focus_at_startup: true,
                          wide_gamut: false,
                          hdr: None,
@@ -10,7 +10,7 @@ index 1af1a1b..b898890 100644
                          background_color: Some(
                              Color {
                                  r: 0.09803922,
-@@ -1858,6 +1859,7 @@ mod tests {
+@@ -1836,6 +1837,7 @@ mod tests {
                          focus_at_startup: false,
                          wide_gamut: false,
                          hdr: None,
@@ -18,7 +18,7 @@ index 1af1a1b..b898890 100644
                          background_color: None,
                          backdrop_color: None,
                          hot_corners: None,
-@@ -1891,6 +1893,7 @@ mod tests {
+@@ -1869,6 +1871,7 @@ mod tests {
                          focus_at_startup: false,
                          wide_gamut: false,
                          hdr: None,
@@ -27,7 +27,7 @@ index 1af1a1b..b898890 100644
                          backdrop_color: None,
                          hot_corners: None,
 diff --git a/niri-config/src/output.rs b/niri-config/src/output.rs
-index 06bab56..4dddacd 100644
+index e492fcd..ab36bbe 100644
 --- a/niri-config/src/output.rs
 +++ b/niri-config/src/output.rs
 @@ -75,6 +75,8 @@ pub struct Output {
@@ -47,7 +47,7 @@ index 06bab56..4dddacd 100644
              name: String::new(),
              scale: None,
              transform: Transform::Normal,
-@@ -563,6 +566,21 @@ mod tests {
+@@ -558,6 +561,21 @@ mod tests {
  
      use super::*;
  
@@ -70,10 +70,10 @@ index 06bab56..4dddacd 100644
      fn parse_mode() {
          assert_eq!(
 diff --git a/src/backend/tty.rs b/src/backend/tty.rs
-index fcf97ab..1f68060 100644
+index 115b869..a153895 100644
 --- a/src/backend/tty.rs
 +++ b/src/backend/tty.rs
-@@ -1901,13 +1901,19 @@ impl Tty {
+@@ -1886,13 +1886,19 @@ impl Tty {
          output_state.last_drm_sequence = Some(meta.sequence);
  
          output_state.frame_clock.presented(presentation_time);
@@ -95,10 +95,10 @@ index fcf97ab..1f68060 100644
          } else {
              let monitors_active = niri.monitors_active && self.is_active();
 diff --git a/src/niri.rs b/src/niri.rs
-index 5d25949..cfc2d2d 100644
+index f82650c..68684f8 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
-@@ -559,6 +559,7 @@ pub struct OutputState {
+@@ -564,6 +564,7 @@ pub struct OutputState {
      /// Last sequence received in a vblank event.
      pub last_drm_sequence: Option<u32>,
      pub vblank_throttle: VBlankThrottle,
@@ -106,15 +106,15 @@ index 5d25949..cfc2d2d 100644
      /// Sequence for frame callback throttling.
      ///
      /// We want to send frame callbacks for each surface at most once per monitor refresh cycle.
-@@ -3470,6 +3471,7 @@ impl Niri {
+@@ -3558,6 +3559,7 @@ impl Niri {
              frame_clock: FrameClock::new(refresh_interval, vrr),
              last_drm_sequence: None,
              vblank_throttle: VBlankThrottle::new(self.event_loop.clone(), name.connector.clone()),
 +            last_vblank: None,
              frame_callback_sequence: 0,
-             frame_callback_timer_pending: false,
              backdrop_buffer: SolidColorBuffer::new(size, backdrop_color),
-@@ -4356,13 +4358,20 @@ impl Niri {
+             xray: Xray::new(),
+@@ -4443,13 +4445,20 @@ impl Niri {
  
      /// Schedules an immediate redraw on all outputs if one is not already scheduled.
      pub fn queue_redraw_all(&mut self) {
@@ -137,7 +137,7 @@ index 5d25949..cfc2d2d 100644
          let state = self.output_state.get_mut(output).unwrap();
          state.redraw_state = mem::take(&mut state.redraw_state).queue_redraw();
      }
-@@ -5545,6 +5554,31 @@ impl Niri {
+@@ -5646,6 +5655,31 @@ impl Niri {
          });
      }
  
@@ -169,8 +169,8 @@ index 5d25949..cfc2d2d 100644
      fn queue_estimated_vblank_timer(&mut self, output: Output, target_presentation_time: Duration) {
          let output_state = self.output_state.get_mut(&output).unwrap();
          match mem::take(&mut output_state.redraw_state) {
-@@ -8355,6 +8389,18 @@ fn frame_callback_wait(last: Option<Duration>, now: Duration, rate: u16) -> Opti
-         .filter(|remaining| !remaining.is_zero())
+@@ -8508,6 +8542,18 @@ niri_render_elements! {
+     }
  }
  
 +fn next_capped_redraw_time(
@@ -188,8 +188,8 @@ index 5d25949..cfc2d2d 100644
  fn signal_fifo_barrier(surface: &WlSurface, states: &SurfaceData, tx: &Sender<Client>) {
      let barrier = states
          .cached_state
-@@ -8395,3 +8441,19 @@ mod frame_callback_wait_tests {
-         );
+@@ -8522,3 +8568,19 @@ fn signal_fifo_barrier(surface: &WlSurface, states: &SurfaceData, tx: &Sender<Cl
+         }
      }
  }
 +

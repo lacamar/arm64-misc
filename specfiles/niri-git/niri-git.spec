@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -65,13 +65,10 @@ Patch:          niri-wp-protocols.patch
 Patch:          niri-pr4118.patch
 Patch:          niri-smithay-apple-planes.patch
 Patch:          niri-gestures.patch
-Patch:          niri-frame-callback-rate.patch
 Patch:          niri-color-management.patch
 Patch:          niri-xdg-toplevel-icon.patch
 Patch:          niri-smithay-toplevel-icon-dead-client.patch
 Patch:          niri-vulkan.patch
-# HDR on Apple internal panels via extended-range FP16 (EDR)
-Patch:          niri-edr.patch
 # move-column-to-index --id without focus shift; niri msg action --no-animation
 Patch:          niri-move-column-by-id.patch
 # wlr-output-power-management-v1
@@ -79,16 +76,13 @@ Patch:          niri-output-power.patch
 # scratchpad windows as tray items
 Patch:          niri-scratchpad-tray.patch
 Patch:          niri-scratchpad-backdrop.patch
-Patch:          niri-scratchpad-hide-anim.patch
 Patch:          niri-fifo-orphan-surfaces.patch
-Patch:          niri-frame-callback-rate-layers.patch
 Patch:          niri-power-include.patch
-Patch:          niri-hdr-on-demand.patch
 Patch:          niri-vulkan-staging-pool.patch
 Patch:          niri-max-fps.patch
-Patch:          niri-frame-callback-rate-fixes.patch
+Patch:          niri-frame-callback-rate.patch
 Patch:          niri-vulkan-damage-render-area.patch
-Patch:          niri-edr-on-demand.patch
+Patch:          niri-edr.patch
 Patch:          niri-vulkan-offscreen-pre.patch
 
 BuildRequires:  cargo-rpm-macros >= 26
@@ -200,6 +194,11 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^41.git.7ad955d7-2
+- Fold frame-callback-rate follow-up patches
+- Fold HDR on-demand patches into edr patch
+- Fold scratchpad hide animation into backdrop patch
+
 * Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^41.git.7ad955d7-1
 - Update to commit 7ad955d730e45ebe9eb1401e8101018522630cbb
 

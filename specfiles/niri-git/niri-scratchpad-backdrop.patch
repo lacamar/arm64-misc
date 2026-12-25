@@ -16,10 +16,10 @@ index 943a98e..eed97cc 100644
  
  #[derive(knuffel::Decode, Debug, Clone, Copy, PartialEq)]
 diff --git a/niri-config/src/lib.rs b/niri-config/src/lib.rs
-index ac53bc7..19a2ec6 100644
+index d5a204c..222067b 100644
 --- a/niri-config/src/lib.rs
 +++ b/niri-config/src/lib.rs
-@@ -2019,6 +2019,11 @@ mod tests {
+@@ -2011,6 +2011,11 @@ mod tests {
                      width: None,
                      height: None,
                      hide_on_workspace_switch: false,
@@ -32,10 +32,46 @@ index ac53bc7..19a2ec6 100644
              },
              prefer_no_csd: true,
 diff --git a/src/input/mod.rs b/src/input/mod.rs
-index 5599045..76c92e5 100644
+index 9d87ce8..1e598a9 100644
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
-@@ -3303,6 +3303,26 @@ impl State {
+@@ -2710,7 +2710,7 @@ impl State {
+                 self.niri.queue_redraw_all();
+             }
+             Action::MoveWindowToScratchpad => {
+-                self.niri.layout.move_window_to_scratchpad(None);
++                self.with_scratchpad_hide_animation(|l| l.move_window_to_scratchpad(None));
+                 self.maybe_warp_cursor_to_focus();
+                 // FIXME: granular
+                 self.niri.queue_redraw_all();
+@@ -2719,13 +2719,15 @@ impl State {
+                 let window = self.niri.layout.windows().find(|(_, m)| m.id().get() == id);
+                 let window = window.map(|(_, m)| m.window.clone());
+                 if let Some(window) = window {
+-                    self.niri.layout.move_window_to_scratchpad(Some(&window));
++                    self.with_scratchpad_hide_animation(|l| {
++                        l.move_window_to_scratchpad(Some(&window))
++                    });
+                     // FIXME: granular
+                     self.niri.queue_redraw_all();
+                 }
+             }
+             Action::ToggleScratchpad => {
+-                self.niri.layout.toggle_scratchpad(None);
++                self.with_scratchpad_hide_animation(|l| l.toggle_scratchpad(None));
+                 self.maybe_warp_cursor_to_focus();
+                 // FIXME: granular
+                 self.niri.queue_redraw_all();
+@@ -2737,7 +2739,7 @@ impl State {
+                     .find_window_and_output_by(|m, _| m.id().get() == id)
+                     .map(|(m, _)| m.window.clone());
+                 if let Some(window) = window {
+-                    self.niri.layout.toggle_scratchpad(Some(&window));
++                    self.with_scratchpad_hide_animation(|l| l.toggle_scratchpad(Some(&window)));
+                     self.maybe_warp_cursor_to_focus();
+                     // FIXME: granular
+                     self.niri.queue_redraw_all();
+@@ -3596,6 +3598,26 @@ impl State {
  
              let is_overview_open = self.niri.layout.is_overview_open();
  
@@ -52,7 +88,7 @@ index 5599045..76c92e5 100644
 +            {
 +                let under = self.niri.window_under_cursor().map(|m| &m.window);
 +                if let Some(id) = self.niri.layout.scratchpad_outside(under) {
-+                    self.niri.layout.toggle_scratchpad(Some(&id));
++                    self.with_scratchpad_hide_animation(|l| l.toggle_scratchpad(Some(&id)));
 +                    self.niri.suppressed_buttons.insert(button_code);
 +                    self.niri.queue_redraw_all();
 +                    return;
@@ -63,7 +99,7 @@ index 5599045..76c92e5 100644
                  if let Some((output, ws)) = self.niri.workspace_under_cursor(true) {
                      let ws_id = ws.id();
 diff --git a/src/layout/floating.rs b/src/layout/floating.rs
-index 1baa972..848a663 100644
+index 60e9ccb..3c12e69 100644
 --- a/src/layout/floating.rs
 +++ b/src/layout/floating.rs
 @@ -3,9 +3,10 @@ use std::iter::zip;
@@ -90,13 +126,14 @@ index 1baa972..848a663 100644
  use crate::render_helpers::xray::XrayPos;
  use crate::render_helpers::RenderCtx;
  use crate::utils::transaction::TransactionBlocker;
-@@ -68,11 +73,16 @@ pub struct FloatingSpace<W: LayoutElement> {
+@@ -68,11 +73,17 @@ pub struct FloatingSpace<W: LayoutElement> {
  
      /// Configurable properties of the layout.
      options: Rc<Options>,
 +
 +    scratchpad_dim: SolidColorBuffer,
 +    scratchpad_blur: BackgroundEffect,
++    scratchpad_backdrop_anim: Option<Animation>,
  }
  
  niri_render_elements! {
@@ -107,16 +144,58 @@ index 1baa972..848a663 100644
          ClosingWindow = ClosingWindowRenderElement,
      }
  }
-@@ -219,6 +229,8 @@ impl<W: LayoutElement> FloatingSpace<W> {
+@@ -219,6 +230,9 @@ impl<W: LayoutElement> FloatingSpace<W> {
              scale,
              clock,
              options,
 +            scratchpad_dim: SolidColorBuffer::new((0., 0.), [0., 0., 0., 0.]),
 +            scratchpad_blur: BackgroundEffect::new(),
++            scratchpad_backdrop_anim: None,
          }
      }
  
-@@ -286,6 +298,19 @@ impl<W: LayoutElement> FloatingSpace<W> {
+@@ -256,10 +270,39 @@ impl<W: LayoutElement> FloatingSpace<W> {
+             closing.advance_animations();
+             closing.are_animations_ongoing()
+         });
++
++        if self
++            .scratchpad_backdrop_anim
++            .as_ref()
++            .is_some_and(Animation::is_done)
++        {
++            self.scratchpad_backdrop_anim = None;
++        }
+     }
+ 
+     pub fn are_animations_ongoing(&self) -> bool {
+-        self.tiles.iter().any(Tile::are_animations_ongoing) || !self.closing_windows.is_empty()
++        self.tiles.iter().any(Tile::are_animations_ongoing)
++            || !self.closing_windows.is_empty()
++            || self.scratchpad_backdrop_anim.is_some()
++    }
++
++    fn scratchpad_backdrop_alpha(&self) -> f64 {
++        self.scratchpad_backdrop_anim
++            .as_ref()
++            .map_or(1., |anim| anim.clamped_value().clamp(0., 1.))
++    }
++
++    fn start_scratchpad_backdrop_anim(&mut self, to: f64, config: niri_config::Animation) {
++        let from = self
++            .scratchpad_backdrop_anim
++            .as_ref()
++            .map_or(1. - to, |_| self.scratchpad_backdrop_alpha());
++        self.scratchpad_backdrop_anim =
++            Some(Animation::new(self.clock.clone(), from, to, 0., config));
++    }
++
++    pub fn fade_out_scratchpad_backdrop(&mut self) {
++        self.start_scratchpad_backdrop_anim(0., self.options.animations.window_close.anim);
+     }
+ 
+     pub fn are_transitions_ongoing(&self) -> bool {
+@@ -286,6 +329,19 @@ impl<W: LayoutElement> FloatingSpace<W> {
              tile_view_rect.loc -= offset + tile.render_offset();
              tile.update_render_elements(is_active, tile_view_rect);
          }
@@ -136,7 +215,45 @@ index 1baa972..848a663 100644
      }
  
      pub fn tiles(&self) -> impl Iterator<Item = &Tile<W>> + '_ {
-@@ -1113,10 +1138,31 @@ impl<W: LayoutElement> FloatingSpace<W> {
+@@ -567,8 +623,12 @@ impl<W: LayoutElement> FloatingSpace<W> {
+         };
+ 
+         let tile_size = tile.tile_size();
++        let is_scratchpad = tile.is_scratchpad;
+ 
+         self.start_close_animation_for_tile(renderer, snapshot, tile_size, tile_pos, blocker);
++        if is_scratchpad {
++            self.fade_out_scratchpad_backdrop();
++        }
+     }
+ 
+     pub fn activate_window_without_raising(&mut self, id: &W::Id) -> bool {
+@@ -695,6 +755,9 @@ impl<W: LayoutElement> FloatingSpace<W> {
+         };
+ 
+         self.tiles[idx].start_open_animation();
++        if self.tiles[idx].is_scratchpad {
++            self.start_scratchpad_backdrop_anim(1., self.options.animations.window_open.anim);
++        }
+         true
+     }
+ 
+@@ -1085,6 +1148,14 @@ impl<W: LayoutElement> FloatingSpace<W> {
+                     push(elem.into());
+                 }
+             }
++
++            let fading_out = self
++                .scratchpad_backdrop_anim
++                .as_ref()
++                .is_some_and(|anim| anim.to() == 0.);
++            if fading_out && !self.tiles.iter().any(|tile| tile.is_scratchpad) {
++                self.render_scratchpad_backdrop(ctx.as_gles(), xray_pos, view_rect, push);
++            }
+         }
+ 
+         let active = self.active_window_id.clone();
+@@ -1097,13 +1168,45 @@ impl<W: LayoutElement> FloatingSpace<W> {
              // For the active tile, draw the focus ring.
              let focus_ring = focus_ring && Some(tile.window().id()) == active.as_ref();
  
@@ -148,33 +265,47 @@ index 1baa972..848a663 100644
              });
 +
 +            if tile.is_scratchpad && layer.is_normal() {
-+                let elem = SolidColorRenderElement::from_buffer(
-+                    &self.scratchpad_dim,
-+                    view_rect.loc,
-+                    1.,
-+                    Kind::Unspecified,
-+                );
-+                push(elem.into());
-+
-+                let params = RenderParams {
-+                    geometry: view_rect,
-+                    subregion: None,
-+                    clip: None,
-+                    scale: self.scale,
-+                };
-+                self.scratchpad_blur
-+                    .render(ctx.as_gles(), None, params, xray_pos, &mut |elem| {
-+                        push(elem.into())
-+                    });
++                self.render_scratchpad_backdrop(ctx.as_gles(), xray_pos, view_rect, push);
 +            }
          }
      }
  
++    fn render_scratchpad_backdrop<R: NiriRenderer>(
++        &self,
++        ctx: RenderCtx<BaseRenderer>,
++        xray_pos: XrayPos,
++        view_rect: Rectangle<f64, Logical>,
++        push: &mut dyn FnMut(FloatingSpaceRenderElement<R>),
++    ) {
++        let alpha = self.scratchpad_backdrop_alpha() as f32;
++        let elem = SolidColorRenderElement::from_buffer(
++            &self.scratchpad_dim,
++            view_rect.loc,
++            alpha,
++            Kind::Unspecified,
++        );
++        push(elem.into());
++
++        let params = RenderParams {
++            geometry: view_rect,
++            subregion: None,
++            clip: None,
++            scale: self.scale,
++        };
++        self.scratchpad_blur
++            .render(ctx, None, params, xray_pos, &mut |elem| {
++                push(elem.with_alpha(alpha).into())
++            });
++    }
++
+     pub fn interactive_resize_begin(&mut self, window: W::Id, edges: ResizeEdge) -> bool {
+         if self.interactive_resize.is_some() {
+             return false;
 diff --git a/src/layout/mod.rs b/src/layout/mod.rs
-index a9582b6..3818bc1 100644
+index 8b2eba9..e0fc58f 100644
 --- a/src/layout/mod.rs
 +++ b/src/layout/mod.rs
-@@ -3520,6 +3520,29 @@ impl<W: LayoutElement> Layout<W> {
+@@ -3572,6 +3572,74 @@ impl<W: LayoutElement> Layout<W> {
              .collect()
      }
  
@@ -201,14 +332,59 @@ index a9582b6..3818bc1 100644
 +        Some(sp.id().clone())
 +    }
 +
++    pub fn scratchpads_on_screen(
++        &self,
++    ) -> Vec<(Option<Output>, WorkspaceId, W::Id, Point<f64, Logical>)> {
++        self.workspaces()
++            .filter(|(_, _, ws)| ws.is_floating_visible())
++            .flat_map(|(mon, _, ws)| {
++                let output = mon.map(|mon| mon.output().clone());
++                ws.tiles_with_render_positions()
++                    .filter(|(tile, _, _)| {
++                        tile.is_scratchpad && ws.is_floating(tile.window().id())
++                    })
++                    .map(move |(tile, pos, _)| {
++                        (output.clone(), ws.id(), tile.window().id().clone(), pos)
++                    })
++            })
++            .collect()
++    }
++
++    pub fn start_scratchpad_hide_animation(
++        &mut self,
++        renderer: &mut BaseRenderer,
++        ws_id: WorkspaceId,
++        window: &W::Id,
++        tile_pos: Point<f64, Logical>,
++    ) {
++        let Some(idx) = self.scratchpad_idx(window) else {
++            return;
++        };
++        let tile = &mut self.scratchpad[idx].tile;
++        let Some(snapshot) = tile.take_unmap_snapshot() else {
++            return;
++        };
++        let tile_size = tile.tile_size();
++        if let Some(ws) = self.workspaces_mut().find(|ws| ws.id() == ws_id) {
++            ws.start_close_animation_for_tile(
++                renderer,
++                snapshot,
++                tile_size,
++                tile_pos,
++                TransactionBlocker::completed(),
++            );
++            ws.fade_out_scratchpad_backdrop();
++        }
++    }
++
      pub fn toggle_scratchpad(&mut self, window: Option<&W::Id>) {
          let Some(active_ws) = self.active_workspace() else {
              return;
 diff --git a/src/layout/tests.rs b/src/layout/tests.rs
-index db2d5d2..31dfcbb 100644
+index 9b084de..f9a0095 100644
 --- a/src/layout/tests.rs
 +++ b/src/layout/tests.rs
-@@ -3389,6 +3389,33 @@ fn scratchpad_shows_one_at_a_time() {
+@@ -3688,6 +3688,33 @@ fn scratchpad_shows_one_at_a_time() {
      layout.verify_invariants();
  }
  
@@ -242,11 +418,52 @@ index db2d5d2..31dfcbb 100644
  #[test]
  fn scratchpad_hide_on_workspace_switch() {
      let ops = [
+diff --git a/src/layout/workspace.rs b/src/layout/workspace.rs
+index 09320af..aa0ee40 100644
+--- a/src/layout/workspace.rs
++++ b/src/layout/workspace.rs
+@@ -1802,6 +1802,10 @@ impl<W: LayoutElement> Workspace<W> {
+             .start_close_animation_for_tile(renderer, snapshot, tile_size, tile_pos, blocker);
+     }
+ 
++    pub fn fade_out_scratchpad_backdrop(&mut self) {
++        self.floating.fade_out_scratchpad_backdrop();
++    }
++
+     pub fn start_open_animation(&mut self, id: &W::Id) -> bool {
+         self.scrolling.start_open_animation(id) || self.floating.start_open_animation(id)
+     }
 diff --git a/src/niri.rs b/src/niri.rs
-index 628ea5a..4ec090f 100644
+index 195504c..40b371f 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
-@@ -7612,6 +7612,11 @@ impl Niri {
+@@ -2505,6 +2505,25 @@ impl State {
+         });
+     }
+ 
++    pub fn with_scratchpad_hide_animation(&mut self, f: impl FnOnce(&mut Layout<Mapped>)) {
++        let shown = self.niri.layout.scratchpads_on_screen();
++        for (output, _, window, _) in &shown {
++            self.store_unmap_snapshot(window, output.as_ref());
++        }
++        f(&mut self.niri.layout);
++        for (_, ws_id, window, pos) in shown {
++            if self.niri.layout.is_in_scratchpad(&window) {
++                self.backend.with_primary_renderer(|renderer| {
++                    self.niri
++                        .layout
++                        .start_scratchpad_hide_animation(renderer, ws_id, &window, pos);
++                });
++            } else {
++                self.niri.layout.clear_unmap_snapshot(&window);
++            }
++        }
++    }
++
+     #[cfg(not(feature = "xdp-gnome-screencast"))]
+     pub fn set_dynamic_cast_target(&mut self, _target: CastTarget) {}
+ 
+@@ -8046,6 +8065,11 @@ impl Niri {
              return;
          }
  
@@ -258,3 +475,134 @@ index 628ea5a..4ec090f 100644
          // Recompute the current pointer focus because we don't update it during animations.
          let current_focus = self.contents_under(prev_location);
  
+diff --git a/src/render_helpers/background_effect.rs b/src/render_helpers/background_effect.rs
+index 57af143..60a52e4 100644
+--- a/src/render_helpers/background_effect.rs
++++ b/src/render_helpers/background_effect.rs
+@@ -81,6 +81,16 @@ niri_render_elements! {
+     }
+ }
+ 
++impl BackgroundEffectElement {
++    pub fn with_alpha(self, alpha: f32) -> Self {
++        match self {
++            Self::FramebufferEffect(elem) => Self::FramebufferEffect(elem.with_alpha(alpha)),
++            Self::Xray(elem) => Self::Xray(elem.with_alpha(alpha)),
++            elem => elem,
++        }
++    }
++}
++
+ impl BackgroundEffect {
+     pub fn new() -> Self {
+         Self {
+diff --git a/src/render_helpers/framebuffer_effect.rs b/src/render_helpers/framebuffer_effect.rs
+index aa83250..45f333b 100644
+--- a/src/render_helpers/framebuffer_effect.rs
++++ b/src/render_helpers/framebuffer_effect.rs
+@@ -40,6 +40,7 @@ pub struct FramebufferEffectElement {
+     blur_options: Option<BlurOptions>,
+     noise: f32,
+     saturation: f32,
++    alpha: f32,
+ }
+ 
+ #[derive(Debug)]
+@@ -91,11 +92,17 @@ impl FramebufferEffect {
+             blur_options,
+             noise,
+             saturation,
++            alpha: 1.,
+         }
+     }
+ }
+ 
+ impl FramebufferEffectElement {
++    pub fn with_alpha(mut self, alpha: f32) -> Self {
++        self.alpha = alpha;
++        self
++    }
++
+     fn compute_uniforms(
+         &self,
+         crop: Rectangle<f64, Logical>,
+@@ -135,6 +142,10 @@ impl Element for FramebufferEffectElement {
+         &self.id
+     }
+ 
++    fn alpha(&self) -> f32 {
++        self.alpha
++    }
++
+     fn current_commit(&self) -> CommitCounter {
+         self.commit
+     }
+@@ -370,7 +381,7 @@ impl RenderElement<BaseRenderer> for FramebufferEffectElement {
+             &[],
+             // The intermediate texture has the same transform as the frame.
+             frame.transformation().invert(),
+-            1.,
++            self.alpha,
+             program.as_ref(),
+             uniforms,
+         )
+diff --git a/src/render_helpers/xray.rs b/src/render_helpers/xray.rs
+index f4f24bf..ae97841 100644
+--- a/src/render_helpers/xray.rs
++++ b/src/render_helpers/xray.rs
+@@ -81,6 +81,7 @@ pub struct XrayElement {
+     saturation: f32,
+     bg_color: Color32F,
+     program: Option<BaseTexProgram>,
++    alpha: f32,
+ }
+ 
+ impl Xray {
+@@ -201,6 +202,7 @@ impl Xray {
+                     saturation,
+                     bg_color: *bg_color,
+                     program: program.clone(),
++                    alpha: 1.,
+                 };
+                 push(elem);
+             }
+@@ -251,6 +253,7 @@ impl Xray {
+                 saturation,
+                 bg_color: self.backdrop_color,
+                 program: program.clone(),
++                alpha: 1.,
+             };
+             push(elem);
+         }
+@@ -271,11 +274,22 @@ impl XrayElement {
+     }
+ }
+ 
++impl XrayElement {
++    pub fn with_alpha(mut self, alpha: f32) -> Self {
++        self.alpha = alpha;
++        self
++    }
++}
++
+ impl Element for XrayElement {
+     fn id(&self) -> &Id {
+         &self.id
+     }
+ 
++    fn alpha(&self) -> f32 {
++        self.alpha
++    }
++
+     fn current_commit(&self) -> CommitCounter {
+         self.buffer.borrow().commit()
+     }
+@@ -349,7 +363,7 @@ impl RenderElement<BaseRenderer> for XrayElement {
+             // FIXME: opaque regions need to be filtered like damage.
+             &[],
+             Transform::Normal,
+-            1.,
++            self.alpha,
+             self.program.as_ref(),
+             uniforms,
+         )
