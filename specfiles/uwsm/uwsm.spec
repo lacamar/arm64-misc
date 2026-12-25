@@ -1,6 +1,6 @@
 Name:           uwsm
 Version:        0.27.3
-Release:        %autorelease -b3
+Release:        4%{?dist}
 Summary:        Universal Wayland Session Manager
 
 License:        MIT
@@ -82,6 +82,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 %{_libexecdir}/uwsm/signal-handler.sh
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 0.27.3-4
+- Use numeric Release
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 0.27.3-3
 - Update to 0.27.3
 
