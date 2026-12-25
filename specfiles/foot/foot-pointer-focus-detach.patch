@@ -15,7 +15,7 @@ index b249a99..342539c 100644
      enum term_surface surf_kind = TERM_SURF_NONE;
      bool send_to_client = false;
 diff --git a/tabs.c b/tabs.c
-index f3b61fa..37ab5f2 100644
+index a644dc6..6d26eb5 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -709,8 +709,13 @@ tabs_detach(struct terminal *term)

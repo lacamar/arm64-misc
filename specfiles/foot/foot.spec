@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.29.0
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -28,14 +28,9 @@ Patch4:         foot-session-history.patch
 Patch5:         foot-tab-activity.patch
 Patch6:         foot-tab-tooltips.patch
 Patch7:         foot-sidebar-clip.patch
-Patch8:         foot-close-window.patch
-Patch9:         foot-no-done-notify.patch
-Patch10:        foot-sidebar-auto-reveal.patch
-Patch11:        foot-split-drag-live.patch
-Patch12:        foot-pointer-focus-detach.patch
-Patch13:        foot-ctl.patch
-Patch14:        foot-merge-menu.patch
-Patch15:        foot-merge-focus.patch
+Patch8:         foot-pointer-focus-detach.patch
+Patch9:         foot-ctl.patch
+Patch10:        foot-merge-menu.patch
 
 BuildRequires:  gcc
 BuildRequires:  gpgverify
@@ -185,6 +180,10 @@ desktop-file-validate \
 
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-5
+- Fold four tab fixes into foot-tabs.patch
+- Fold merge focus fix into foot-merge-menu.patch
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-4
 - Focus destination window after sidebar merge
 

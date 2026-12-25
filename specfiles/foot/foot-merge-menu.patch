@@ -16,7 +16,7 @@ index 374d96e..8cf4a33 100644
          const int hw = text_width(term, U"◷");
          sidebar_text(term, buf, U"◷", row_h + (row_h - hw) / 2, fy, row_h, w, c->fg, gamma);
 diff --git a/tabs.c b/tabs.c
-index 2dd67b5..3ff7574 100644
+index d53c735..31629f4 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -2004,6 +2004,8 @@ sidebar_zone(const struct wl_window *win, int x, int y, int *row)
@@ -36,7 +36,7 @@ index 2dd67b5..3ff7574 100644
      case TAB_HOVER_HIDE:      return xstrdup("Hide tabs");
      case TAB_HOVER_GRIP:      return xstrdup("Drag to resize");
      case TAB_HOVER_SCROLLBAR: return xstrdup("Drag to scroll");
-@@ -2674,6 +2677,10 @@ tabs_sidebar_button(struct seat *seat, struct wl_window *win, int button, bool p
+@@ -2675,6 +2678,10 @@ tabs_sidebar_button(struct seat *seat, struct wl_window *win, int button, bool p
          tabs_reopen(win);
          return;
      }
@@ -47,7 +47,7 @@ index 2dd67b5..3ff7574 100644
      if (zone == TAB_HOVER_HISTORY && button == BTN_LEFT) {
          menu_open(win, win->term, TAB_MENU_HISTORY, sidebar_origin_px(win) + x, y);
          return;
-@@ -3354,6 +3361,9 @@ tabs_menu_header(const struct wl_window *win)
+@@ -3355,6 +3362,9 @@ tabs_menu_header(const struct wl_window *win)
      case TAB_MENU_HISTORY:
          h = xstrdup(win->menu.n > 0 ? "History" : "History (empty)");
          break;
@@ -57,7 +57,7 @@ index 2dd67b5..3ff7574 100644
      default:
          return NULL;
      }
-@@ -3391,7 +3401,7 @@ tabs_menu_line(const struct wl_window *win, int i)
+@@ -3392,7 +3402,7 @@ tabs_menu_line(const struct wl_window *win, int i)
          free(s);
          return r != NULL ? r : xc32dup(U"");
      }
@@ -66,7 +66,7 @@ index 2dd67b5..3ff7574 100644
          char32_t *r = ambstoc32(menu_labels[win->menu.items[i]]);
          return r != NULL ? r : xc32dup(U"");
      }
-@@ -3523,6 +3533,13 @@ menu_open(struct wl_window *win, struct terminal *t, enum tab_menu_kind kind,
+@@ -3524,6 +3534,13 @@ menu_open(struct wl_window *win, struct terminal *t, enum tab_menu_kind kind,
      case TAB_MENU_HISTORY:
          n = (int)session_history_load(win->term->wl->session);
          break;
@@ -80,7 +80,41 @@ index 2dd67b5..3ff7574 100644
      case TAB_MENU_NONE:
          return;
      }
-@@ -3745,6 +3762,14 @@ menu_activate(struct seat *seat, struct wl_window *win, int i)
+@@ -3734,6 +3751,33 @@ menu_commit_text(struct seat *seat, struct wl_window *win)
+     }
+ }
+ 
++struct merge_ctx {
++    struct wayland *wayl;
++    struct wl_window *src;
++    struct wl_window *dst;
++};
++
++static void
++merge_token(const char *token, void *data)
++{
++    struct merge_ctx *ctx = data;
++    struct wayland *wayl = ctx->wayl;
++    bool src_open = false;
++    bool dst_open = false;
++    tll_foreach(wayl->windows, it) {
++        if (it->item == ctx->src)
++            src_open = !it->item->closing;
++        else if (it->item == ctx->dst)
++            dst_open = !it->item->closing;
++    }
++    if (src_open && dst_open) {
++        wayl_activate(wayl, ctx->dst, token);
++        wayl->merge_src = ctx->src;
++        wayl->merge_dst = ctx->dst;
++    }
++    free(ctx);
++}
++
+ static void
+ menu_activate(struct seat *seat, struct wl_window *win, int i)
+ {
+@@ -3746,6 +3790,19 @@ menu_activate(struct seat *seat, struct wl_window *win, int i)
          menu_commit_text(seat, win);
          return;
      }
@@ -88,8 +122,13 @@ index 2dd67b5..3ff7574 100644
 +        struct wayland *wayl = win->term->wl;
 +        struct wl_window *dst = win->menu.found[i]->window;
 +        tabs_menu_close(win);
-+        wayl->merge_src = win;
-+        wayl->merge_dst = dst;
++        struct merge_ctx *ctx = xmalloc(sizeof(*ctx));
++        *ctx = (struct merge_ctx){.wayl = wayl, .src = win, .dst = dst};
++        if (!wayl_get_activation_token(wayl, seat, seat->selection_serial, win, &merge_token, ctx)) {
++            free(ctx);
++            wayl->merge_src = win;
++            wayl->merge_dst = dst;
++        }
 +        return;
 +    }
      if (win->menu.kind == TAB_MENU_HISTORY) {

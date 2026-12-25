@@ -119,10 +119,10 @@ index e17ca30..63a8d06 100644
  
      const bool need_to_clone_conf =
 diff --git a/tabs.c b/tabs.c
-index 37ab5f2..2dd67b5 100644
+index 6d26eb5..d53c735 100644
 --- a/tabs.c
 +++ b/tabs.c
-@@ -2997,23 +2997,81 @@ parent_pid(pid_t pid)
+@@ -2998,23 +2998,81 @@ parent_pid(pid_t pid)
      return p != NULL && sscanf(p + 1, " %*c %d", &ppid) == 1 ? ppid : -1;
  }
  

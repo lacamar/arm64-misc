@@ -23,7 +23,7 @@ index ea6c803..b5ba73d 100644
          if (win->split_cue_line == l - 1) {
              /* Dropping here splits the dragged tab with this one */
 diff --git a/tabs.c b/tabs.c
-index 11d4d67..87cc769 100644
+index 6d8d456..b993e7a 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -10,7 +10,10 @@
@@ -37,7 +37,7 @@ index 11d4d67..87cc769 100644
  #include <sys/timerfd.h>
  
  #include <linux/input-event-codes.h>
-@@ -817,6 +820,241 @@ anim_start(struct wl_window *win)
+@@ -832,6 +835,241 @@ anim_start(struct wl_window *win)
      win->anim.fd = fd;
  }
  
@@ -366,7 +366,7 @@ index 16d51a8..0c8f91f 100644
      csd_destroy(win);
      wayl_win_subsurface_destroy(&win->search);
 diff --git a/wayland.h b/wayland.h
-index 42bd05b..0245eaf 100644
+index 5f7a698..15c4539 100644
 --- a/wayland.h
 +++ b/wayland.h
 @@ -447,6 +447,8 @@ struct wl_window {

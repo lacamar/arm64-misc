@@ -672,10 +672,10 @@ index 8cc9d87..1456732 100644
                                 char **cwd);
  void session_window_closing(struct session *session, struct wl_window *win);
 diff --git a/tabs.c b/tabs.c
-index eaefac1..11d4d67 100644
+index 3d490d0..6d8d456 100644
 --- a/tabs.c
 +++ b/tabs.c
-@@ -1740,6 +1740,8 @@ sidebar_zone(const struct wl_window *win, int x, int y, int *row)
+@@ -1757,6 +1757,8 @@ sidebar_zone(const struct wl_window *win, int x, int y, int *row)
              return TAB_HOVER_NEW;
          if (x >= w / 2 - row_h / 2 && x < w / 2 + row_h / 2)
              return TAB_HOVER_SEARCH;
@@ -684,7 +684,7 @@ index eaefac1..11d4d67 100644
          return TAB_HOVER_NONE;
      }
      const int r = tabs_line_at(win, y);
-@@ -2308,6 +2310,10 @@ tabs_sidebar_button(struct seat *seat, struct wl_window *win, int button, bool p
+@@ -2326,6 +2328,10 @@ tabs_sidebar_button(struct seat *seat, struct wl_window *win, int button, bool p
          tabs_reopen(win);
          return;
      }
@@ -695,7 +695,7 @@ index eaefac1..11d4d67 100644
      if (zone == TAB_HOVER_NONE && button == BTN_RIGHT) {
          menu_open(win, win->term, TAB_MENU_SORT, sidebar_origin_px(win) + x, y);
          return;
-@@ -2463,6 +2469,12 @@ tabs_sidebar_motion(struct seat *seat, struct wl_window *win)
+@@ -2481,6 +2487,12 @@ tabs_sidebar_motion(struct seat *seat, struct wl_window *win)
      }
  
      const int line = min(tabs_line_at(win, y), tabs_line_count(win) - 1);
@@ -708,7 +708,7 @@ index eaefac1..11d4d67 100644
      const int target = tabs_row_of(win, tabs_line_term(win, line));
      for (int cur = tabs_row_of(win, t); cur != target;) {
          move_row(win, t, target > cur ? 1 : -1);
-@@ -2904,6 +2916,9 @@ tabs_menu_header(const struct wl_window *win)
+@@ -2933,6 +2945,9 @@ tabs_menu_header(const struct wl_window *win)
      case TAB_MENU_PREFIX:
          h = xstrdup("Window prefix (empty: none)");
          break;
@@ -718,7 +718,7 @@ index eaefac1..11d4d67 100644
      default:
          return NULL;
      }
-@@ -2935,6 +2950,12 @@ tabs_menu_line(const struct wl_window *win, int i)
+@@ -2964,6 +2979,12 @@ tabs_menu_line(const struct wl_window *win, int i)
          free(s);
          return r != NULL ? r : xc32dup(U"");
      }
@@ -731,9 +731,9 @@ index eaefac1..11d4d67 100644
      if (win->menu.kind != TAB_MENU_SWITCHER) {
          char32_t *r = ambstoc32(menu_labels[win->menu.items[i]]);
          return r != NULL ? r : xc32dup(U"");
-@@ -3059,6 +3080,9 @@ menu_open(struct wl_window *win, struct terminal *t, enum tab_menu_kind kind,
-         it[n++] = MI_PREFIX;
+@@ -3093,6 +3114,9 @@ menu_open(struct wl_window *win, struct terminal *t, enum tab_menu_kind kind,
          it[n++] = MI_REOPEN;
+         it[n++] = MI_CLOSE_WINDOW;
          break;
 +    case TAB_MENU_HISTORY:
 +        n = (int)session_history_load(win->term->wl->session);
@@ -741,7 +741,7 @@ index eaefac1..11d4d67 100644
      case TAB_MENU_NONE:
          return;
      }
-@@ -3187,7 +3211,7 @@ tabs_reopen(struct wl_window *win)
+@@ -3221,7 +3245,7 @@ tabs_reopen(struct wl_window *win)
  {
      struct wayland *wayl = win->term->wl;
      char *cwd = NULL;
@@ -750,7 +750,7 @@ index eaefac1..11d4d67 100644
      if (script != NULL) {
          char *argv[] = {"/bin/sh", "-c", script, "foot", NULL};
          server_new_tab(wayl->server, win, false, cwd, 4, argv);
-@@ -3202,6 +3226,12 @@ tabs_open_switcher(struct wl_window *win)
+@@ -3236,6 +3260,12 @@ tabs_open_switcher(struct wl_window *win)
      menu_open(win, win->term, TAB_MENU_SWITCHER, -1, -1);
  }
  
@@ -763,7 +763,7 @@ index eaefac1..11d4d67 100644
  void
  tabs_open_rename(struct wl_window *win, struct terminal *t)
  {
-@@ -3275,6 +3305,23 @@ menu_activate(struct seat *seat, struct wl_window *win, int i)
+@@ -3309,6 +3339,23 @@ menu_activate(struct seat *seat, struct wl_window *win, int i)
          menu_commit_text(seat, win);
          return;
      }
@@ -787,7 +787,7 @@ index eaefac1..11d4d67 100644
      struct terminal *t = win->menu.target;
      const int item = win->menu.items[i];
      const int x = win->menu.x, y = win->menu.y;
-@@ -3312,7 +3359,8 @@ menu_activate(struct seat *seat, struct wl_window *win, int i)
+@@ -3348,7 +3395,8 @@ menu_activate(struct seat *seat, struct wl_window *win, int i)
  int
  tabs_menu_rows(const struct wl_window *win)
  {
@@ -797,7 +797,7 @@ index eaefac1..11d4d67 100644
  }
  
  static void
-@@ -3486,6 +3534,10 @@ tabs_menu_key(struct seat *seat, struct wl_window *win, xkb_keysym_t sym,
+@@ -3522,6 +3570,10 @@ tabs_menu_key(struct seat *seat, struct wl_window *win, xkb_keysym_t sym,
  
      const int n = win->menu.n;
      const bool confirm = tabs_menu_is_confirm(win);
@@ -835,15 +835,15 @@ index c1fd195..a929583 100644
  }
  
 diff --git a/wayland.h b/wayland.h
-index 1f21bd4..42bd05b 100644
+index 543eb15..5f7a698 100644
 --- a/wayland.h
 +++ b/wayland.h
 @@ -377,12 +377,12 @@ enum tab_drop { TAB_DROP_NONE, TAB_DROP_SPLIT, TAB_DROP_DETACH };
  enum tab_menu_kind {
      TAB_MENU_NONE, TAB_MENU_ACTIONS, TAB_MENU_CONFIRM_KILL, TAB_MENU_SELECTION,
      TAB_MENU_CONFIRM_CLOSE, TAB_MENU_RENAME, TAB_MENU_SWITCHER, TAB_MENU_SORT,
--    TAB_MENU_PREFIX,
-+    TAB_MENU_PREFIX, TAB_MENU_HISTORY,
+-    TAB_MENU_PREFIX, TAB_MENU_CONFIRM_WINDOW,
++    TAB_MENU_PREFIX, TAB_MENU_HISTORY, TAB_MENU_CONFIRM_WINDOW,
  };
  
  enum tab_hover {

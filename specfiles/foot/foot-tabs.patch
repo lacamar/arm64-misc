@@ -4201,10 +4201,10 @@ index 6289937..b385f1b 100644
          del_from_env(&custom_env, "TERM_PROGRAM");            /* Wezterm, Ghostty */
 diff --git a/tabs.c b/tabs.c
 new file mode 100644
-index 0000000..eaefac1
+index 0000000..3d490d0
 --- /dev/null
 +++ b/tabs.c
-@@ -0,0 +1,3580 @@
+@@ -0,0 +1,3615 @@
 +#include "tabs.h"
 +
 +#include <limits.h>
@@ -4228,7 +4228,6 @@ index 0000000..eaefac1
 +#include "char32.h"
 +#include "fdm.h"
 +#include "input.h"
-+#include "notify.h"
 +#include "render.h"
 +#include "search.h"
 +#include "selection.h"
@@ -4792,10 +4791,25 @@ index 0000000..eaefac1
 +    window_chrome(win);
 +}
 +
++static void anim_start(struct wl_window *win);
++
++static void
++reveal_on_second_tab(struct wl_window *win, int rows_before)
++{
++    if (rows_before != 1 || !win->sidebar_hidden || tabs_row_count(win) != 2)
++        return;
++    win->sidebar_hidden = false;
++    if (win->term->conf->tabs.animations) {
++        win->anim.slide = true;
++        anim_start(win);
++    }
++}
++
 +void
 +tabs_attach(struct wl_window *win, struct terminal *term,
 +            struct terminal *after, bool split)
 +{
++    const int rows = tabs_row_count(win);
 +    if (term->tab_created == 0)
 +        term->tab_created = term->tab_last_active = tabs_now_ms();
 +    struct terminal **arr;
@@ -4822,6 +4836,7 @@ index 0000000..eaefac1
 +    arr[pos] = term;
 +    from_arr(win, arr, n + 1);
 +    pin_order(win);
++    reveal_on_second_tab(win, rows);
 +    render_refresh_sidebar(win);
 +}
 +
@@ -5352,7 +5367,9 @@ index 0000000..eaefac1
 +    }
 +
 +    drop_buffers(t);
++    const int rows = tabs_row_count(dst);
 +    tll_push_back(dst->tabs, t);
++    reveal_on_second_tab(dst, rows);
 +    session_tab_moved(t->wl->session, t, dst);
 +}
 +
@@ -6729,6 +6746,8 @@ index 0000000..eaefac1
 +    const int pair = vert ? hs[k] + hs[k + 1] : ws[k] + ws[k + 1];
 +    const int min_size = (int)ceilf(2 * (vert ? win->term->cell_height : win->term->cell_width) / scale);
 +    const int a = max(min_size, min(p - start - PANE_GAP / 2, pair - min_size));
++    if (a == (vert ? hs[k] : ws[k]))
++        return;
 +
 +    for (size_t i = 0; i < n; i++)
 +        set[i]->pane_weight = vert ? hs[i] : ws[i];
@@ -6752,13 +6771,23 @@ index 0000000..eaefac1
 +    }
 +}
 +
++static void
++divider_drag_end(struct wl_window *win)
++{
++    if (win->pane_drag.seat == NULL)
++        return;
++    win->pane_drag.seat = NULL;
++    win->is_resizing = false;
++    tabs_relayout(win);
++}
++
 +void
 +tabs_bg_button(struct seat *seat, struct wl_window *win, int button, bool pressed)
 +{
 +    if (button != BTN_LEFT)
 +        return;
 +    if (!pressed) {
-+        win->pane_drag.seat = NULL;
++        divider_drag_end(win);
 +        win->pane_drag.hover = divider_at(win, seat->mouse.x, seat->mouse.y);
 +        if (seat->mouse_focus != NULL)
 +            term_xcursor_update_for_seat(seat->mouse_focus, seat);
@@ -6768,16 +6797,18 @@ index 0000000..eaefac1
 +    if (d >= 0) {
 +        win->pane_drag.seat = seat;
 +        win->pane_drag.divider = d;
++        win->is_resizing = true;
 +    }
 +}
 +
 +void
 +tabs_bg_leave(struct wl_window *win)
 +{
++    divider_drag_end(win);
 +    win->pane_drag.hover = -1;
 +}
 +
-+/* A prompt after a long command: mark the tab, and notify if its window isn't focused */
++/* A prompt after a long command in a hidden tab: mark the tab */
 +
 +#define DONE_MIN_MS 10000
 +
@@ -6789,25 +6820,9 @@ index 0000000..eaefac1
 +    if (started == 0 || t->window == NULL || tabs_now_ms() - started < DONE_MIN_MS)
 +        return;
 +
-+    bool focused = false;
-+    tll_foreach(t->wl->seats, it)
-+        focused |= it->item.kbd_focus != NULL && it->item.kbd_focus->window == t->window;
-+
-+    if (focused && tabs_is_visible(t))
-+        return;
-+
 +    if (!tabs_is_visible(t)) {
 +        t->tab_done = true;
 +        render_refresh_sidebar(t->window);
-+    }
-+    if (!focused) {
-+        char *title = tabs_title(t, true);
-+        notify_notify(t, &(struct notification){
-+            .title = xstrdup("Command finished"),
-+            .body = title,
-+            .expire_time = -1,
-+            .focus = true,
-+        });
 +    }
 +}
 +
@@ -7022,7 +7037,7 @@ index 0000000..eaefac1
 +    MI_SPLIT_SELECTED, MI_CLOSE_SELECTED, MI_CLEAR_SELECTION, MI_POP,
 +    MI_RENAME, MI_PIN, MI_UNPIN, MI_BROADCAST, MI_UNBROADCAST, MI_YES_CLOSE,
 +    MI_REOPEN, MI_SORT_NAME, MI_SORT_RECENT, MI_SORT_PROGRAM, MI_SORT_AGE,
-+    MI_SORT_NONE, MI_PREFIX,
++    MI_SORT_NONE, MI_PREFIX, MI_CLOSE_WINDOW, MI_YES_CLOSE_WINDOW,
 +};
 +
 +static const char *const menu_labels[] = {
@@ -7050,6 +7065,8 @@ index 0000000..eaefac1
 +    [MI_SORT_AGE] = "By opening order",
 +    [MI_SORT_NONE] = "Manual order",
 +    [MI_PREFIX] = "Set window prefix…",
++    [MI_CLOSE_WINDOW] = "Close window…",
++    [MI_YES_CLOSE_WINDOW] = "Close window",
 +};
 +
 +static bool
@@ -7071,13 +7088,21 @@ index 0000000..eaefac1
 +bool
 +tabs_menu_is_confirm(const struct wl_window *win)
 +{
-+    return win->menu.kind == TAB_MENU_CONFIRM_KILL || win->menu.kind == TAB_MENU_CONFIRM_CLOSE;
++    return win->menu.kind == TAB_MENU_CONFIRM_KILL || win->menu.kind == TAB_MENU_CONFIRM_CLOSE ||
++        win->menu.kind == TAB_MENU_CONFIRM_WINDOW;
 +}
 +
 +/* Message line under a confirm dialog's title */
 +char32_t *
 +tabs_confirm_message(const struct wl_window *win)
 +{
++    if (win->menu.kind == TAB_MENU_CONFIRM_WINDOW) {
++        const size_t n = tll_length(win->tabs);
++        char *m = xasprintf("%zu tab%s will be closed.", n, n == 1 ? "" : "s");
++        char32_t *r = ambstoc32(m);
++        free(m);
++        return r != NULL ? r : xc32dup(U"");
++    }
 +    const struct terminal *t = win->menu.target;
 +    char *title = tabs_title(t, false);
 +    char *m = xasprintf(win->menu.kind == TAB_MENU_CONFIRM_KILL
@@ -7099,6 +7124,9 @@ index 0000000..eaefac1
 +        break;
 +    case TAB_MENU_CONFIRM_CLOSE:
 +        h = xstrdup("Close pinned tab?");
++        break;
++    case TAB_MENU_CONFIRM_WINDOW:
++        h = xstrdup("Close this window?");
 +        break;
 +    case TAB_MENU_RENAME:
 +        h = xstrdup("Rename tab (empty: use the program's title)");
@@ -7242,6 +7270,10 @@ index 0000000..eaefac1
 +        it[n++] = MI_NO;
 +        it[n++] = MI_YES_CLOSE;
 +        break;
++    case TAB_MENU_CONFIRM_WINDOW:
++        it[n++] = MI_NO;
++        it[n++] = MI_YES_CLOSE_WINDOW;
++        break;
 +    case TAB_MENU_RENAME:
 +    case TAB_MENU_PREFIX: {
 +        const char *cur = kind == TAB_MENU_PREFIX ? win->prefix : t->tab_label;
@@ -7266,6 +7298,7 @@ index 0000000..eaefac1
 +        it[n++] = MI_SORT_AGE;
 +        it[n++] = MI_PREFIX;
 +        it[n++] = MI_REOPEN;
++        it[n++] = MI_CLOSE_WINDOW;
 +        break;
 +    case TAB_MENU_NONE:
 +        return;
@@ -7505,6 +7538,8 @@ index 0000000..eaefac1
 +    case MI_BROADCAST:
 +    case MI_UNBROADCAST: tabs_toggle_broadcast(win); break;
 +    case MI_REOPEN:    tabs_reopen(win); break;
++    case MI_CLOSE_WINDOW: menu_open(win, win->term, TAB_MENU_CONFIRM_WINDOW, -1, -1); break;
++    case MI_YES_CLOSE_WINDOW: tabs_close_window(win); break;
 +    case MI_SORT_NAME:    tabs_sort(win, SORT_NAME); break;
 +    case MI_SORT_RECENT:  tabs_sort(win, SORT_RECENT); break;
 +    case MI_SORT_PROGRAM: tabs_sort(win, SORT_PROGRAM); break;
@@ -8707,7 +8742,7 @@ index b7185f4..16d51a8 100644
  }
  
 diff --git a/wayland.h b/wayland.h
-index bc3b838..1f21bd4 100644
+index bc3b838..543eb15 100644
 --- a/wayland.h
 +++ b/wayland.h
 @@ -84,6 +84,7 @@ struct wl_clipboard {
@@ -8727,7 +8762,7 @@ index bc3b838..1f21bd4 100644
 +enum tab_menu_kind {
 +    TAB_MENU_NONE, TAB_MENU_ACTIONS, TAB_MENU_CONFIRM_KILL, TAB_MENU_SELECTION,
 +    TAB_MENU_CONFIRM_CLOSE, TAB_MENU_RENAME, TAB_MENU_SWITCHER, TAB_MENU_SORT,
-+    TAB_MENU_PREFIX,
++    TAB_MENU_PREFIX, TAB_MENU_CONFIRM_WINDOW,
 +};
 +
 +enum tab_hover {
