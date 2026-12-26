@@ -1,0 +1,13 @@
+#!/bin/bash
+set -eu
+spec=$(dirname "$0")/../specfiles/m1n1/m1n1.spec
+bumped=$(mktemp --suffix=.spec)
+trap 'rm -f "$bumped"' EXIT
+sed 's/^Version:.*/Version:        99.1/' "$spec" > "$bumped"
+parsed=$(rpmspec -P "$bumped")
+source=$(awk '/^Source/ { print $2; exit }' <<<"$parsed")
+[[ $source == */v99.1/m1n1-99.1.tar.gz ]] || { echo "FAIL m1n1 99.1 builds from $source" >&2; exit 1; }
+grep -qx "cd 'm1n1-99.1'" <<<"$parsed" || { echo "FAIL m1n1 99.1 does not enter m1n1-99.1 in %prep" >&2; exit 1; }
+evr=$(rpmspec -q --srpm --qf '%{VERSION}-%{RELEASE}' "$spec")
+[ "$(rpm --eval "%{lua:print(rpm.vercmp('$evr', '${evr%-*}-99'))}")" = 1 ] || { echo "FAIL m1n1 $evr does not sort above Fedora, set Release to 100" >&2; exit 1; }
+echo "ok   m1n1 source follows Version, fork sorts above Fedora"

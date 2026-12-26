@@ -7,16 +7,14 @@
 m1n1 is the bootloader developed by the Asahi Linux project to bridge the Apple
 (XNU) boot ecosystem to the Linux boot ecosystem.}
 
-%global srcversion 2.0.1
-
 Name:           m1n1
-Version:        %(echo '%{srcversion}' | tr '-' '~')
-Release:        101%{?dist}
+Version:        2.0.1
+Release:        102%{?dist}
 Summary:        Bootloader and experimentation playground for Apple Silicon
 
 License:        GPL-2.0-or-later AND CC0-1.0 AND OFL-1.1-RFN AND Zlib AND (BSD-2-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-2.0-or-later) AND MIT AND (MIT OR Apache-2.0)
 URL:            https://github.com/AsahiLinux/m1n1
-Source:         %{url}/archive/v%{srcversion}/%{name}-%{srcversion}.tar.gz
+Source:         %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
 Source:         https://github.com/rafalh/rust-fatfs/archive/%{fatfs_commit}/rust-fatfs-%{fatfs_commit}.tar.gz
 Patch:          m1n1-2.0.1-rust-deps.patch
 Patch:          m1n1-dt-buffer-1m.patch
@@ -74,7 +72,7 @@ Requires:       systemd-udev
 This package contains various developer tools for m1n1.
 
 %prep
-%autosetup -N -n %{name}-%{srcversion}
+%autosetup -N
 mkdir -p rust/vendor/rust-fatfs
 tar -xf %{SOURCE1} -C rust/vendor/rust-fatfs --strip-components 1
 %autopatch -p1
@@ -151,6 +149,9 @@ install -Dpm0644 m1n1.conf.example %{buildroot}%{_sysconfdir}/m1n1.conf
 %{_udevrulesdir}/80-m1n1.rules
 
 %changelog
+* Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 2.0.1-102
+- Source follows Version
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 2.0.1-101
 - Bump rust-fatfs to 38b3a79
 
