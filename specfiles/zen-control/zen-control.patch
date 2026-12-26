@@ -1,8 +1,8 @@
 diff --git a/README.md b/README.md
-index 3cf4795..172ad3e 100644
+index 3cf4795..f37d6d1 100644
 --- a/README.md
 +++ b/README.md
-@@ -44,14 +44,21 @@ claude mcp add --scope user zen-browser -- node /home/zjones/zen-control/server/
+@@ -44,14 +44,22 @@ claude mcp add --scope user zen-browser -- node /home/zjones/zen-control/server/
  
  Tools: `tabs_list`, `tab_new`, `tab_select`, `tab_close`, `navigate`, `go_back`,
  `go_forward`, `reload`, `read_page`, `find`, `get_text`, `click`, `hover`,
@@ -19,7 +19,8 @@ index 3cf4795..172ad3e 100644
 +with a ref → `screenshot` to verify. Iframes (including cross-origin) are
 +inlined in `read_page`/`find` with refs like `f42:e3`. Tabs from `tab_new` go
 +into a "Claude · <project>" Zen folder, and each Claude session keeps its own
-+current tab. `handoff` pauses Claude with a Done/Skip banner so you can do a
++current tab. When a session ends, the tabs it opened are closed, except active,
++stopped, shared, unloaded or moved tabs and tabs with unsent form input. Empty Claude folders are deleted. `handoff` pauses Claude with a Done/Skip banner so you can do a
 +login, CAPTCHA or payment yourself. After upgrading, reconnect with `/mcp` and restart Zen.
 +
 +Mouse, keyboard, wheel and `evaluate` go through a privileged experiment API
@@ -30,7 +31,7 @@ index 3cf4795..172ad3e 100644
  when the field is rejected (native constraint message, `aria-invalid`, or
  nearby error text) — check it before assuming a form will submit.
  
-@@ -62,5 +69,7 @@ nearby error text) — check it before assuming a form will submit.
+@@ -62,5 +70,7 @@ nearby error text) — check it before assuming a form will submit.
  - The extension has `<all_urls>` access; Claude can read and act on any page in
    the profile it's installed in, including logged-in sessions. Use a separate
    Zen profile if you want isolation.
@@ -39,16 +40,17 @@ index 3cf4795..172ad3e 100644
  - `ZEN_CONTROL_PORT` overrides the port (set it for both the server env and in
    `background.js`).
 diff --git a/extension/background.js b/extension/background.js
-index a018451..4df5488 100644
+index a018451..8bfa4d8 100644
 --- a/extension/background.js
 +++ b/extension/background.js
-@@ -8,19 +8,33 @@ const MAX_SHOT_SIDE = 1568;
+@@ -8,19 +8,34 @@ const MAX_SHOT_SIDE = 1568;
  
  let ws = null;
  let backoff = 1000;
 -let currentTabId = null;
 +const current = new Map(); // MCP session -> tab
 +const touched = new Map(); // MCP session -> Set(tab)
++const opened = new Map();
 +const handoffs = new Map(); // tab -> {message, resolve}
 +let settings = { allSites: false, allowedSites: [] };
 +const controlled = new Set();
@@ -59,8 +61,8 @@ index a018451..4df5488 100644
 +const MAX_BODY = 32768;
 +const net = new Map();     // tabId -> [request]
 +const inflight = new Map(); // requestId -> request
-+const UNGATED = new Set(["ping", "tabs_list", "tab_select", "tab_close", "resize_window", "downloads"]);
-+const TABLESS = ["ping", "tabs_list", "tab_new", "downloads"];
++const UNGATED = new Set(["ping", "tabs_list", "tab_select", "tab_close", "resize_window", "downloads", "session_end"]);
++const TABLESS = ["ping", "tabs_list", "tab_new", "downloads", "session_end"];
 +const priv = browser.zenControl;
  
  /* ---------- connection ---------- */
@@ -82,7 +84,7 @@ index a018451..4df5488 100644
    } catch (e) {
      scheduleReconnect();
      return;
-@@ -36,14 +50,15 @@ function connect() {
+@@ -36,14 +51,15 @@ function connect() {
      if (!msg || msg.type !== "cmd") return;
      let reply;
      try {
@@ -100,7 +102,7 @@ index a018451..4df5488 100644
    ws.onerror = () => { /* onclose follows */ };
  }
  
-@@ -57,18 +72,24 @@ function scheduleReconnect() {
+@@ -57,18 +73,24 @@ function scheduleReconnect() {
  
  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  
@@ -130,7 +132,7 @@ index a018451..4df5488 100644
    return active;
  }
  
-@@ -77,6 +98,19 @@ function tabInfo(t) {
+@@ -77,6 +99,19 @@ function tabInfo(t) {
  }
  
  
@@ -150,7 +152,7 @@ index a018451..4df5488 100644
  function withTimeout(promise, ms, label) {
    return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(`${label} timed out after ${ms}ms`)), ms))]);
  }
-@@ -113,118 +147,433 @@ async function withLoad(tabId, trigger, timeout = PAGE_LOAD_TIMEOUT_MS) {
+@@ -113,118 +148,437 @@ async function withLoad(tabId, trigger, timeout = PAGE_LOAD_TIMEOUT_MS) {
    }
  }
  
@@ -380,8 +382,8 @@ index a018451..4df5488 100644
 +    r.elements += sub.elements;
 +  }
 +  return { ...r, content: lines.join("\n") };
- }
- 
++}
++
 +async function find(tab, args) {
 +  const frames = await browser.webNavigation.getAllFrames({ tabId: tab.id });
 +  const rs = await Promise.all(frames.map((f) => f.frameId ? sendToContent(tab, "find", args, f.frameId).catch(() => null) : sendToContent(tab, "find", args, 0)));
@@ -439,8 +441,8 @@ index a018451..4df5488 100644
 +async function saveSettings(patch) {
 +  settings = { ...settings, ...patch };
 +  await browser.storage.local.set({ settings });
-+}
-+
+ }
+ 
 +browser.runtime.onMessage.addListener((msg, sender) => {
 +  if (!msg) return;
 +  if (msg.type === "site_decision") { const p = prompts.get(msg.host); if (p) p.resolve(msg.decision); }
@@ -553,11 +555,15 @@ index a018451..4df5488 100644
 -      currentTabId = t.id;
 +      const t = await browser.tabs.create({ url: args.url || "about:blank", active: false });
 +      use(sid, t.id);
-+      priv?.folder(t.id, args.folder || "Claude").catch(() => {});
++      const entry = { sid };
++      opened.set(t.id, entry);
++      priv?.folder(t.id, args.folder || "Claude").then(async () => { entry.group = (await browser.tabs.get(t.id)).groupId; }).catch(() => {});
        if (args.url) await withLoad(t.id, async () => {}, args.timeout);
 -      return tabInfo(await browser.tabs.get(t.id));
 +      return loaded(t);
      }
++    case "session_end":
++      return endSession(sid);
      case "tab_select": {
        const t = await browser.tabs.get(args.tabId);
 -      currentTabId = t.id;
@@ -632,12 +638,45 @@ index a018451..4df5488 100644
        if (["click", "press_key", "type"].includes(cmd) && r && r.mayNavigate) {
          await withLoad(t.id, async () => {}, 8000);
          r.tab = tabInfo(await browser.tabs.get(t.id));
-@@ -234,6 +583,20 @@ async function handle(cmd, args) {
+@@ -234,6 +588,54 @@ async function handle(cmd, args) {
    }
  }
  
 -browser.tabs.onRemoved.addListener((id) => { if (id === currentTabId) currentTabId = null; });
++async function hasUnsentInput(id) {
++  const frames = await browser.webNavigation.getAllFrames({ tabId: id }).catch(() => null) || [];
++  const answers = await Promise.all(frames.map((f) => browser.tabs.sendMessage(id, { cmd: "unsent" }, { frameId: f.frameId }).catch(() => null)));
++  return answers.some((a) => a?.unsent);
++}
++
++async function endSession(sid) {
++  const mine = touched.get(sid) || new Set();
++  touched.delete(sid);
++  current.delete(sid);
++  const closed = [], kept = [];
++  for (const id of mine) {
++    if ([...touched.values()].some((set) => set.has(id))) continue;
++    const entry = opened.get(id);
++    const unsent = entry?.sid === sid && await hasUnsentInput(id);
++    const t = await browser.tabs.get(id).catch(() => null);
++    if (!t) continue;
++    const untouched = entry?.sid === sid && t.groupId === entry.group && !unsent && !t.active && !t.discarded;
++    if (stopped.has(id)) {
++      kept.push(id);
++    } else if (untouched) {
++      await browser.tabs.remove(id).catch(() => {});
++      closed.push(id);
++    } else {
++      forget(id);
++      pushMarker(id);
++      kept.push(id);
++    }
++  }
++  return { closed, kept };
++}
++
 +function forget(id) {
++  opened.delete(id);
 +  for (const [s, t] of current) if (t === id) current.delete(s);
 +  for (const set of touched.values()) set.delete(id);
 +  controlled.delete(id);
@@ -648,6 +687,7 @@ index a018451..4df5488 100644
 +browser.tabs.onRemoved.addListener((id) => {
 +  handoffs.get(id)?.resolve("closed");
 +  forget(id);
++  priv?.pruneFolders().catch(() => {});
 +});
  setBadge(false);
 -connect();
@@ -656,7 +696,7 @@ index a018451..4df5488 100644
 +  connect();
 +});
 diff --git a/extension/content.js b/extension/content.js
-index d083d19..c965a3c 100644
+index d083d19..66d9046 100644
 --- a/extension/content.js
 +++ b/extension/content.js
 @@ -34,16 +34,34 @@
@@ -985,7 +1025,7 @@ index d083d19..c965a3c 100644
    }
    async function evaluate(args) {
      // Async function body with `return` support. Runs in the content-script sandbox:
-@@ -387,18 +476,140 @@
+@@ -387,18 +476,145 @@
      try { json = JSON.parse(JSON.stringify(v === undefined ? null : v)); } catch { json = String(v); }
      return { result: json };
    }
@@ -1119,7 +1159,12 @@ index d083d19..c965a3c 100644
 +    document.documentElement.append(d);
 +    try { return getComputedStyle(d).backgroundColor; } finally { d.remove(); }
 +  }
-+  const handlers = { ping: () => ({ pong: true, url: location.href }), read_page: readPage, find, click, hover, type, press_key: pressKey, scroll, form_input: formInput, point, focus: focusEl, validation: () => { const v = validationFor(active()); return v ? { validation: v } : {}; }, canvas_color: canvasColor, hide_marker: (a) => { if (host) host.style.display = a.hide ? "none" : ""; return {}; }, get_text: getText, wait_for: waitFor, evaluate, console_logs: consoleLogs, upload, rect, frame_offset: frameOffset, highlight, marker: applyMarker, dialog: (a) => { dialogAnswer = a; return { armed: true }; } };
++  const edited = new Set();
++  window.addEventListener("input", (e) => edited.add(e.composedPath()[0]), true);
++  function unsentInput() {
++    return { unsent: [...edited].some((el) => el.isConnected && !el.matches?.("[type=search],[role=searchbox]") && !!(el.value ?? el.textContent)) };
++  }
++  const handlers = { unsent: unsentInput, ping: () => ({ pong: true, url: location.href }), read_page: readPage, find, click, hover, type, press_key: pressKey, scroll, form_input: formInput, point, focus: focusEl, validation: () => { const v = validationFor(active()); return v ? { validation: v } : {}; }, canvas_color: canvasColor, hide_marker: (a) => { if (host) host.style.display = a.hide ? "none" : ""; return {}; }, get_text: getText, wait_for: waitFor, evaluate, console_logs: consoleLogs, upload, rect, frame_offset: frameOffset, highlight, marker: applyMarker, dialog: (a) => { dialogAnswer = a; return { armed: true }; } };
  
    browser.runtime.onMessage.addListener((msg) => {
      const h = handlers[msg && msg.cmd];
@@ -1129,7 +1174,7 @@ index d083d19..c965a3c 100644
    });
  })();
 diff --git a/extension/manifest.json b/extension/manifest.json
-index fe1ffd9..ccde8ec 100644
+index fe1ffd9..223b367 100644
 --- a/extension/manifest.json
 +++ b/extension/manifest.json
 @@ -1,7 +1,7 @@
@@ -1137,7 +1182,7 @@ index fe1ffd9..ccde8ec 100644
    "manifest_version": 2,
    "name": "Zen Control",
 -  "version": "0.1.2",
-+  "version": "0.1.2.17",
++  "version": "0.1.2.18",
    "description": "Lets Claude Code drive this browser through a local MCP bridge (ws://127.0.0.1:17373).",
    "browser_specific_settings": {
      "gecko": {
@@ -1501,10 +1546,10 @@ index 0000000..0a61a23
 +}
 diff --git a/extension/privileged/api.js b/extension/privileged/api.js
 new file mode 100644
-index 0000000..5a6243e
+index 0000000..333fa9d
 --- /dev/null
 +++ b/extension/privileged/api.js
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,116 @@
 +"use strict";
 +const resProto = Services.io.getProtocolHandler("resource").QueryInterface(Ci.nsIResProtocolHandler);
 +const guarded = new WeakMap(), hooked = new WeakSet();
@@ -1608,17 +1653,26 @@ index 0000000..5a6243e
 +            throw new ExtensionUtils.ExtensionError(String(e?.message || e));
 +          }
 +        },
++        async pruneFolders() {
++          for (const win of Services.wm.getEnumerator("navigator:browser")) {
++            for (const f of win.document.querySelectorAll("zen-folder")) {
++              if (f.label !== "Claude" && !f.label?.startsWith("Claude · ")) continue;
++              const items = f.allItems.filter((t) => !t.closing);
++              if (items.length && items.every((t) => t.hasAttribute("zen-empty-tab"))) await f.delete();
++            }
++          }
++        },
 +      },
 +    };
 +  }
 +};
 diff --git a/extension/privileged/schema.json b/extension/privileged/schema.json
 new file mode 100644
-index 0000000..c6ba438
+index 0000000..3956e86
 --- /dev/null
 +++ b/extension/privileged/schema.json
 @@ -0,0 +1 @@
-+[{"namespace": "zenControl", "functions": [{"name": "token", "type": "function", "async": true, "parameters": []}, {"name": "send", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "frameId", "type": "integer"}, {"name": "name", "type": "string"}, {"name": "data", "type": "any", "optional": true}]}, {"name": "active", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "on", "type": "boolean"}]}, {"name": "documentURI", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}]}, {"name": "folder", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "label", "type": "string"}]}, {"name": "capture", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "rect", "type": "object", "additionalProperties": {"type": "number"}, "optional": true}, {"name": "scale", "type": "number", "optional": true}, {"name": "bg", "type": "string"}]}]}]
++[{"namespace": "zenControl", "functions": [{"name": "token", "type": "function", "async": true, "parameters": []}, {"name": "send", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "frameId", "type": "integer"}, {"name": "name", "type": "string"}, {"name": "data", "type": "any", "optional": true}]}, {"name": "active", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "on", "type": "boolean"}]}, {"name": "documentURI", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}]}, {"name": "folder", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "label", "type": "string"}]}, {"name": "pruneFolders", "type": "function", "async": true, "parameters": []}, {"name": "capture", "type": "function", "async": true, "parameters": [{"name": "tabId", "type": "integer"}, {"name": "rect", "type": "object", "additionalProperties": {"type": "number"}, "optional": true}, {"name": "scale", "type": "number", "optional": true}, {"name": "bg", "type": "string"}]}]}]
 diff --git a/extension/ui.css b/extension/ui.css
 new file mode 100644
 index 0000000..3fc743d
@@ -1636,10 +1690,10 @@ index 0000000..3fc743d
 +ul { list-style: none; padding: 0; margin: 0 0 12px; max-height: 200px; overflow: auto; }
 +.prompt { border: 1px solid #d97706; border-radius: 6px; padding: 8px; margin: 0 0 12px; }
 diff --git a/server/index.js b/server/index.js
-index d71610a..74c71c7 100644
+index d71610a..479d2a0 100644
 --- a/server/index.js
 +++ b/server/index.js
-@@ -9,11 +9,48 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+@@ -9,11 +9,49 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
  import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
  import { WebSocketServer, WebSocket } from "ws";
  import { z } from "zod";
@@ -1654,6 +1708,7 @@ index d71610a..74c71c7 100644
  const PORT = Number(process.env.ZEN_CONTROL_PORT || 17373);
  const HOST = "127.0.0.1";
  const CMD_TIMEOUT_MS = 45000;
++const SESSION_GRACE_MS = 10000;
 +const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
  const log = (...a) => console.error("[zen-control]", ...a);
 +const SID = String(process.pid);
@@ -1688,7 +1743,7 @@ index d71610a..74c71c7 100644
  
  /* ---------- transport to the extension (owner or proxy) ---------- */
  
-@@ -44,16 +81,26 @@ function sendCommand(cmd, args, timeout = CMD_TIMEOUT_MS) {
+@@ -44,16 +82,26 @@ function sendCommand(cmd, args, timeout = CMD_TIMEOUT_MS) {
    return new Promise((resolve, reject) => {
      const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Timed out after ${timeout}ms waiting for the browser (${cmd})`)); }, timeout + 1000);
      pending.set(id, { resolve, reject, timer });
@@ -1719,7 +1774,7 @@ index d71610a..74c71c7 100644
    });
    wss.on("connection", (sock, req) => {
      const path = (req.url || "/").split("?")[0];
-@@ -66,9 +113,9 @@ function startOwner() {
+@@ -66,20 +114,28 @@ function startOwner() {
          if (msg.type !== "result") return;
          // route: our own request, or one from a ctl client (id prefixed with its pid)
          if (pending.has(msg.id)) return settle(msg);
@@ -1731,16 +1786,28 @@ index d71610a..74c71c7 100644
      } else if (path === "/ctl") {
        const c = { sock, ids: new Set() };
        ctlClients.add(c);
-@@ -77,7 +124,7 @@ function startOwner() {
+       sock.on("message", (data) => {
+         let msg; try { msg = JSON.parse(data); } catch { return; }
++        if (msg.sid) c.sid = msg.sid;
          if (msg.type !== "cmd") return;
          if (!ext || ext.readyState !== WebSocket.OPEN) return sock.send(JSON.stringify({ type: "result", id: msg.id, ok: false, error: "The Zen Control extension is not connected. Make sure Zen is running with the extension installed." }));
          c.ids.add(msg.id);
 -        ext.send(JSON.stringify(msg));
 +        relay(ext, JSON.stringify(msg));
++      });
++      sock.on("close", () => {
++        ctlClients.delete(c);
++        if (!c.sid) return;
++        setTimeout(() => {
++          if ([...ctlClients].some((o) => o.sid === c.sid)) return;
++          relay(ext, JSON.stringify({ type: "cmd", id: `end-${c.sid}`, cmd: "session_end", sid: c.sid }));
++        }, SESSION_GRACE_MS);
        });
-       sock.on("close", () => ctlClients.delete(c));
+-      sock.on("close", () => ctlClients.delete(c));
      } else {
-@@ -88,20 +135,44 @@ function startOwner() {
+       sock.close();
+     }
+@@ -88,20 +144,44 @@ function startOwner() {
  
  function startProxy() {
    mode = "proxy";
@@ -1749,7 +1816,7 @@ index d71610a..74c71c7 100644
 +  let token;
 +  try { token = readToken(); } catch (e) { log("no bridge token", e.message); return void setTimeout(connectBridge, 1000); }
 +  const sock = new WebSocket(`ws://${HOST}:${PORT}/ctl?token=${token}`, { handshakeTimeout: 4000 });
-+  sock.on("open", () => { upstream = sock; log("proxying through bridge"); });
++  sock.on("open", () => { upstream = sock; sock.send(JSON.stringify({ type: "hello", sid: SID })); log("proxying through bridge"); });
    sock.on("message", (data) => { let msg; try { msg = JSON.parse(data); } catch { return; } if (msg.type === "result") settle(msg); });
    const retry = () => {
      if (upstream === sock) upstream = null;
@@ -1789,7 +1856,7 @@ index d71610a..74c71c7 100644
  
  /* ---------- MCP surface ---------- */
  
-@@ -109,7 +180,7 @@ const server = new McpServer({ name: "zen-browser", version: "0.1.0" });
+@@ -109,7 +189,7 @@ const server = new McpServer({ name: "zen-browser", version: "0.1.0" });
  
  const tabId = z.number().int().optional().describe("Tab id (from tabs_list). Defaults to the tab Claude last used, else the active tab.");
  const targetShape = {
@@ -1798,7 +1865,7 @@ index d71610a..74c71c7 100644
    selector: z.string().optional().describe("CSS selector (alternative to ref)"),
    tabId,
  };
-@@ -117,58 +188,135 @@ const targetShape = {
+@@ -117,58 +197,135 @@ const targetShape = {
  function text(obj) {
    return { content: [{ type: "text", text: typeof obj === "string" ? obj : JSON.stringify(obj, null, 2) }] };
  }
@@ -1818,6 +1885,8 @@ index d71610a..74c71c7 100644
 -tool("tabs_list", "List open Zen browser tabs (id, url, title) and which tab is current.", {}, async () => text(await sendCommand("tabs_list", {})));
 -tool("tab_new", "Open a new tab, optionally at a URL, and make it the current tab.", { url: z.string().url().optional(), active: z.boolean().optional().describe("Focus the tab (default true)") }, async (a) => text(await sendCommand("tab_new", a)));
 -tool("tab_select", "Make a tab current and bring it to the front.", { tabId: z.number().int() }, async (a) => text(await sendCommand("tab_select", a)));
+-tool("tab_close", "Close a tab (default: the current one).", { tabId }, async (a) => text(await sendCommand("tab_close", a)));
+-tool("navigate", "Navigate the current tab to a URL and wait for the page to load.", { url: z.string().describe("Absolute URL"), tabId }, async (a) => text(await sendCommand("navigate", a)));
 +async function runActions(actions, stopOnError) {
 +  const content = [];
 +  let failed = 0;
@@ -1841,8 +1910,7 @@ index d71610a..74c71c7 100644
 +  });
 +tool("tab_new", "Open a new background tab, optionally at a URL, and make it the current tab. All tools work on background tabs and pages behave as if visible; the user's view never changes.", { url: z.string().optional() }, async (a) => text(await sendCommand("tab_new", { ...a, folder: FOLDER })));
 +tool("tab_select", "Make a tab the current target without showing it; all tools work on background tabs. Pages behave as if visible, so never try to bring a tab to the front; use handoff when the user must see it.", { tabId: z.number().int() }, async (a) => text(await sendCommand("tab_select", a)));
- tool("tab_close", "Close a tab (default: the current one).", { tabId }, async (a) => text(await sendCommand("tab_close", a)));
--tool("navigate", "Navigate the current tab to a URL and wait for the page to load.", { url: z.string().describe("Absolute URL"), tabId }, async (a) => text(await sendCommand("navigate", a)));
++tool("tab_close", "Close a tab (default: the current one). When a task is finished, close every tab you opened for it, except one the user still needs; the empty folder is deleted automatically.", { tabId }, async (a) => text(await sendCommand("tab_close", a)));
 +tool("navigate", "Navigate the current tab to a URL and wait for the page to load.", { url: z.string().describe("URL; https:// is assumed without a scheme"), tabId }, async (a) => text(await sendCommand("navigate", a)));
  tool("go_back", "Go back in history and wait for load.", { tabId }, async (a) => text(await sendCommand("back", a)));
  tool("go_forward", "Go forward in history and wait for load.", { tabId }, async (a) => text(await sendCommand("forward", a)));

@@ -9,7 +9,7 @@
 
 Name:           zen-control
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        28%{?dist}
+Release:        29%{?dist}
 Summary:        MCP bridge and WebExtension to drive the Zen browser from Claude Code
 
 License:        LicenseRef-Not-specified
@@ -94,6 +94,11 @@ install -Dpm0644 %{SOURCE1} %{buildroot}%{_userunitdir}/%{name}.service
 %config(noreplace) %{_sysconfdir}/zen/policies/policies.json
 
 %changelog
+* Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 0.1.2^0.git.4de1d80-29
+- Close session tabs on session end
+- Delete empty Claude folders
+- Keep active, moved and unsent-form tabs
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 0.1.2^0.git.4de1d80-28
 - Squash patches into one
 
