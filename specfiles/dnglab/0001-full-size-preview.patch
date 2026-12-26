@@ -1,328 +1,311 @@
-diff -ruN a/bin/dnglab/completions/_dnglab b/bin/dnglab/completions/_dnglab
---- a/bin/dnglab/completions/_dnglab
-+++ b/bin/dnglab/completions/_dnglab
-@@ -82,6 +82,7 @@
- '--dng-preview=[DNG include preview image]:preview:(true false)' \
- '--dng-thumbnail=[DNG include thumbnail image]:thumbnail:(true false)' \
- '--embed-raw=[Embed the raw file into DNG]:embedded:(true false)' \
-+'--full-size-preview=[Always render the DNG preview/thumbnail from the full raw data instead of using the camera'\''s own embedded preview]:full_size_preview:(true false)' \
- '--artist=[Set the artist tag]:artist:_default' \
- '--keep-mtime=[Keep mtime, read from EXIF with fallback to original file mtime]:keepmtime:(true false)' \
- '--image-index=[Select a specific image index (or '\''all'\'') if file is a image container]:index:_default' \
-@@ -109,6 +110,7 @@
- '--dng-preview=[DNG include preview image]:preview:(true false)' \
- '--dng-thumbnail=[DNG include thumbnail image]:thumbnail:(true false)' \
- '--embed-raw=[Embed the raw file into DNG]:embedded:(true false)' \
-+'--full-size-preview=[Always render the DNG preview/thumbnail from the full raw data instead of using the camera'\''s own embedded preview]:full_size_preview:(true false)' \
- '--artist=[Set the artist tag]:artist:_default' \
- '--keep-mtime=[Keep mtime, read from EXIF with fallback to original file mtime]:keepmtime:(true false)' \
- '--image-index=[Select a specific image index (or '\''all'\'') if file is a image container]:index:_default' \
-diff -ruN a/bin/dnglab/completions/dnglab.bash b/bin/dnglab/completions/dnglab.bash
---- a/bin/dnglab/completions/dnglab.bash
-+++ b/bin/dnglab/completions/dnglab.bash
-@@ -149,7 +149,7 @@
-             return 0
-             ;;
-         dnglab__subcmd__convert)
--            opts="-c -f -r -j -d -v -h --compression --ljpeg92-predictor --dng-preview --dng-thumbnail --embed-raw --artist --keep-mtime --image-index --crop --override --recursive --jobs --loglevel --help"
-+            opts="-c -f -r -j -d -v -h --compression --ljpeg92-predictor --dng-preview --dng-thumbnail --embed-raw --full-size-preview --artist --keep-mtime --image-index --crop --override --recursive --jobs --loglevel --help"
-             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
-                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
-                 return 0
-@@ -179,6 +179,10 @@
-                     COMPREPLY=($(compgen -W "true false" -- "${cur}"))
-                     return 0
-                     ;;
-+                --full-size-preview)
-+                    COMPREPLY=($(compgen -W "true false" -- "${cur}"))
-+                    return 0
-+                    ;;
-                 --artist)
-                     COMPREPLY=($(compgen -f "${cur}"))
-                     return 0
-@@ -241,7 +245,7 @@
-             return 0
-             ;;
-         dnglab__subcmd__ftpserver)
--            opts="-c -f -d -v -h --compression --ljpeg92-predictor --dng-preview --dng-thumbnail --embed-raw --artist --keep-mtime --image-index --crop --override --port --listen --keep-original --loglevel --help"
-+            opts="-c -f -d -v -h --compression --ljpeg92-predictor --dng-preview --dng-thumbnail --embed-raw --full-size-preview --artist --keep-mtime --image-index --crop --override --port --listen --keep-original --loglevel --help"
-             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
-                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
-                 return 0
-@@ -271,6 +275,10 @@
-                     COMPREPLY=($(compgen -W "true false" -- "${cur}"))
-                     return 0
-                     ;;
-+                --full-size-preview)
-+                    COMPREPLY=($(compgen -W "true false" -- "${cur}"))
-+                    return 0
-+                    ;;
-                 --artist)
-                     COMPREPLY=($(compgen -f "${cur}"))
-                     return 0
-diff -ruN a/bin/dnglab/completions/dnglab.elv b/bin/dnglab/completions/dnglab.elv
---- a/bin/dnglab/completions/dnglab.elv
-+++ b/bin/dnglab/completions/dnglab.elv
-@@ -79,6 +79,7 @@
-             cand --dng-preview 'DNG include preview image'
-             cand --dng-thumbnail 'DNG include thumbnail image'
-             cand --embed-raw 'Embed the raw file into DNG'
-+            cand --full-size-preview 'Always render the DNG preview/thumbnail from the full raw data instead of using the camera''s own embedded preview'
-             cand --artist 'Set the artist tag'
-             cand --keep-mtime 'Keep mtime, read from EXIF with fallback to original file mtime'
-             cand --image-index 'Select a specific image index (or ''all'') if file is a image container'
-@@ -102,6 +103,7 @@
-             cand --dng-preview 'DNG include preview image'
-             cand --dng-thumbnail 'DNG include thumbnail image'
-             cand --embed-raw 'Embed the raw file into DNG'
-+            cand --full-size-preview 'Always render the DNG preview/thumbnail from the full raw data instead of using the camera''s own embedded preview'
-             cand --artist 'Set the artist tag'
-             cand --keep-mtime 'Keep mtime, read from EXIF with fallback to original file mtime'
-             cand --image-index 'Select a specific image index (or ''all'') if file is a image container'
-diff -ruN a/bin/dnglab/completions/dnglab.fish b/bin/dnglab/completions/dnglab.fish
---- a/bin/dnglab/completions/dnglab.fish
-+++ b/bin/dnglab/completions/dnglab.fish
-@@ -88,6 +88,8 @@
- false\t''"
- complete -c dnglab -n "__fish_dnglab_using_subcommand convert" -l embed-raw -d 'Embed the raw file into DNG' -r -f -a "true\t''
- false\t''"
-+complete -c dnglab -n "__fish_dnglab_using_subcommand convert" -l full-size-preview -d 'Always render the DNG preview/thumbnail from the full raw data instead of using the camera\'s own embedded preview' -r -f -a "true\t''
-+false\t''"
- complete -c dnglab -n "__fish_dnglab_using_subcommand convert" -l artist -d 'Set the artist tag' -r
- complete -c dnglab -n "__fish_dnglab_using_subcommand convert" -l keep-mtime -d 'Keep mtime, read from EXIF with fallback to original file mtime' -r -f -a "true\t''
- false\t''"
-@@ -114,6 +116,8 @@
- false\t''"
- complete -c dnglab -n "__fish_dnglab_using_subcommand ftpserver" -l embed-raw -d 'Embed the raw file into DNG' -r -f -a "true\t''
- false\t''"
-+complete -c dnglab -n "__fish_dnglab_using_subcommand ftpserver" -l full-size-preview -d 'Always render the DNG preview/thumbnail from the full raw data instead of using the camera\'s own embedded preview' -r -f -a "true\t''
-+false\t''"
- complete -c dnglab -n "__fish_dnglab_using_subcommand ftpserver" -l artist -d 'Set the artist tag' -r
- complete -c dnglab -n "__fish_dnglab_using_subcommand ftpserver" -l keep-mtime -d 'Keep mtime, read from EXIF with fallback to original file mtime' -r -f -a "true\t''
- false\t''"
-diff -ruN a/bin/dnglab/completions/_dnglab.ps1 b/bin/dnglab/completions/_dnglab.ps1
---- a/bin/dnglab/completions/_dnglab.ps1
-+++ b/bin/dnglab/completions/_dnglab.ps1
-@@ -85,6 +85,7 @@
-             [CompletionResult]::new('--dng-preview', '--dng-preview', [CompletionResultType]::ParameterName, 'DNG include preview image')
-             [CompletionResult]::new('--dng-thumbnail', '--dng-thumbnail', [CompletionResultType]::ParameterName, 'DNG include thumbnail image')
-             [CompletionResult]::new('--embed-raw', '--embed-raw', [CompletionResultType]::ParameterName, 'Embed the raw file into DNG')
-+            [CompletionResult]::new('--full-size-preview', '--full-size-preview', [CompletionResultType]::ParameterName, 'Always render the DNG preview/thumbnail from the full raw data instead of using the camera''s own embedded preview')
-             [CompletionResult]::new('--artist', '--artist', [CompletionResultType]::ParameterName, 'Set the artist tag')
-             [CompletionResult]::new('--keep-mtime', '--keep-mtime', [CompletionResultType]::ParameterName, 'Keep mtime, read from EXIF with fallback to original file mtime')
-             [CompletionResult]::new('--image-index', '--image-index', [CompletionResultType]::ParameterName, 'Select a specific image index (or ''all'') if file is a image container')
-@@ -109,6 +110,7 @@
-             [CompletionResult]::new('--dng-preview', '--dng-preview', [CompletionResultType]::ParameterName, 'DNG include preview image')
-             [CompletionResult]::new('--dng-thumbnail', '--dng-thumbnail', [CompletionResultType]::ParameterName, 'DNG include thumbnail image')
-             [CompletionResult]::new('--embed-raw', '--embed-raw', [CompletionResultType]::ParameterName, 'Embed the raw file into DNG')
-+            [CompletionResult]::new('--full-size-preview', '--full-size-preview', [CompletionResultType]::ParameterName, 'Always render the DNG preview/thumbnail from the full raw data instead of using the camera''s own embedded preview')
-             [CompletionResult]::new('--artist', '--artist', [CompletionResultType]::ParameterName, 'Set the artist tag')
-             [CompletionResult]::new('--keep-mtime', '--keep-mtime', [CompletionResultType]::ParameterName, 'Keep mtime, read from EXIF with fallback to original file mtime')
-             [CompletionResult]::new('--image-index', '--image-index', [CompletionResultType]::ParameterName, 'Select a specific image index (or ''all'') if file is a image container')
-diff -ruN a/bin/dnglab/dnglab-lib/src/app.rs b/bin/dnglab/dnglab-lib/src/app.rs
+diff --git a/bin/dnglab/dnglab-lib/src/app.rs b/bin/dnglab/dnglab-lib/src/app.rs
+index 5e4ed34..630ca53 100644
 --- a/bin/dnglab/dnglab-lib/src/app.rs
 +++ b/bin/dnglab/dnglab-lib/src/app.rs
-@@ -80,6 +80,13 @@
+@@ -353,6 +353,13 @@ Lossy compression applies OpcodeList1 to the image data.",
+         .default_value("false")
          .default_missing_value("true"),
      )
-     .arg(
-+      arg!(full_size_preview: --"full-size-preview" <full_size_preview> "Always render the DNG preview/thumbnail from the full raw data instead of using the camera's own embedded preview")
++    .arg(
++      arg!(full_size_preview: --"full-size-preview" <full_size_preview> "Generate DNG preview and thumbnail from raw data, with a preview in full size")
 +        .value_parser(ValueParser::bool())
 +        .required(false)
 +        .default_value("false")
 +        .default_missing_value("true"),
 +    )
-+    .arg(
-       arg!(--"artist" <artist> "Set the artist tag")
+     .arg(
+       arg!(max_dng_backward_version: --"max-dng-backward-version" <version> "Maximum DNG backward version")
          .required(false)
-         .value_parser(NonEmptyStringValueParser::new()),
-diff -ruN a/bin/dnglab/dnglab-lib/src/convert.rs b/bin/dnglab/dnglab-lib/src/convert.rs
---- a/bin/dnglab/dnglab-lib/src/convert.rs
-+++ b/bin/dnglab/dnglab-lib/src/convert.rs
-@@ -212,6 +212,7 @@
-         .ok_or_else(|| AppError::InvalidCmdSwitch("crop has no default".into()))?,
-       preview: options.get_flag("preview"),
-       thumbnail: options.get_flag("thumbnail"),
-+      full_size_preview: options.get_flag("full_size_preview"),
-       compression: *options
-         .get_one("compression")
-         .ok_or_else(|| AppError::InvalidCmdSwitch("compression has no default".into()))?,
-diff -ruN a/bin/dnglab/dnglab-lib/src/ftpconv.rs b/bin/dnglab/dnglab-lib/src/ftpconv.rs
---- a/bin/dnglab/dnglab-lib/src/ftpconv.rs
-+++ b/bin/dnglab/dnglab-lib/src/ftpconv.rs
-@@ -75,6 +75,7 @@
-       .ok_or_else(|| crate::AppError::InvalidCmdSwitch("crop has no default".into()))?,
-     preview: options.get_flag("preview"),
-     thumbnail: options.get_flag("thumbnail"),
-+    full_size_preview: options.get_flag("full_size_preview"),
-     compression: *options
-       .get_one("compression")
-       .ok_or_else(|| crate::AppError::InvalidCmdSwitch("compression has no default".into()))?,
-diff -ruN a/bin/dnglab/dnglab-lib/src/makedng.rs b/bin/dnglab/dnglab-lib/src/makedng.rs
+diff --git a/bin/dnglab/dnglab-lib/src/convertprofile.rs b/bin/dnglab/dnglab-lib/src/convertprofile.rs
+index 77ecfaa..768bdbb 100644
+--- a/bin/dnglab/dnglab-lib/src/convertprofile.rs
++++ b/bin/dnglab/dnglab-lib/src/convertprofile.rs
+@@ -140,6 +140,9 @@ fn apply_cli_overrides(profile: &mut ConvertProfile, options: &ArgMatches) {
+   if let Some(value) = from_cli::<bool>(options, "force_thumbnail") {
+     profile.force_thumbnail = value;
+   }
++  if let Some(value) = from_cli::<bool>(options, "full_size_preview") {
++    profile.full_size_preview = value;
++  }
+   if let Some(value) = from_cli::<bool>(options, "embedded") {
+     profile.embed_raw = value;
+   }
+@@ -393,6 +396,19 @@ mod tests {
+     assert!(!profile.embed_raw);
+   }
+ 
++  #[test]
++  fn full_size_preview_from_command_line() {
++    for (args, expected) in [
++      (&["convert", "in.raw", "out.dng"][..], false),
++      (&["convert", "--full-size-preview", "false", "in.raw", "out.dng"], false),
++      (&["convert", "--full-size-preview", "true", "in.raw", "out.dng"], true),
++    ] {
++      let (_tmp, options) = convert_matches(args);
++      let (profile, _) = resolve_convert_profile(&options).expect("profile");
++      assert_eq!(profile.to_convert_params().full_size_preview, expected, "{:?}", args);
++    }
++  }
++
+   #[test]
+   fn explicit_index_overrides_multiframe() {
+     let (_tmp, options) = convert_matches(&["convert", "-p", "builtin_archive", "--image-index", "2", "in.raw", "out.dng"]);
+diff --git a/bin/dnglab/dnglab-lib/src/makedng.rs b/bin/dnglab/dnglab-lib/src/makedng.rs
+index 41ec1e9..e4ca038 100644
 --- a/bin/dnglab/dnglab-lib/src/makedng.rs
 +++ b/bin/dnglab/dnglab-lib/src/makedng.rs
-@@ -178,13 +178,13 @@
+@@ -199,13 +199,13 @@ pub async fn makedng_internal(options: &ArgMatches, dest_path: &Path, software:
      if let Ok(decoder) = get_decoder(&rawfile) {
        if let Some(preview) = decoder.preview_image(&rawfile, &RawDecodeParams::default())? {
          let mut frame = dng.subframe(1);
--        frame.preview(&preview, 0.7)?;
-+        frame.preview(&preview, 0.7, false)?;
+-        frame.preview(&preview, 0.7, None)?;
++        frame.preview(&preview, 0.7, false, None)?;
          frame.finalize()?;
        }
      } else {
        let image = open_without_limits(preview_input)?;
        let mut frame = dng.subframe(1);
--      frame.preview(&image, 0.7)?;
-+      frame.preview(&image, 0.7, false)?;
+-      frame.preview(&image, 0.7, None)?;
++      frame.preview(&image, 0.7, false, None)?;
        frame.finalize()?;
      }
    } else {
-diff -ruN a/bin/dnglab/manpages/dnglab-convert.1 b/bin/dnglab/manpages/dnglab-convert.1
---- a/bin/dnglab/manpages/dnglab-convert.1
-+++ b/bin/dnglab/manpages/dnglab-convert.1
-@@ -4,7 +4,7 @@
- .SH NAME
- dnglab\-convert \- Convert raw image(s) into dng format
- .SH SYNOPSIS
--\fBdnglab\-convert\fR [\fB\-c\fR|\fB\-\-compression\fR] [\fB\-\-ljpeg92\-predictor\fR] [\fB\-\-dng\-preview\fR] [\fB\-\-dng\-thumbnail\fR] [\fB\-\-embed\-raw\fR] [\fB\-\-artist\fR] [\fB\-\-keep\-mtime\fR] [\fB\-\-image\-index\fR] [\fB\-\-crop\fR] [\fB\-f\fR|\fB\-\-override\fR] [\fB\-r\fR|\fB\-\-recursive\fR] [\fB\-j\fR|\fB\-\-jobs\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIINPUT\fR> <\fIOUTPUT\fR> 
-+\fBdnglab\-convert\fR [\fB\-c\fR|\fB\-\-compression\fR] [\fB\-\-ljpeg92\-predictor\fR] [\fB\-\-dng\-preview\fR] [\fB\-\-dng\-thumbnail\fR] [\fB\-\-embed\-raw\fR] [\fB\-\-full\-size\-preview\fR] [\fB\-\-artist\fR] [\fB\-\-keep\-mtime\fR] [\fB\-\-image\-index\fR] [\fB\-\-crop\fR] [\fB\-f\fR|\fB\-\-override\fR] [\fB\-r\fR|\fB\-\-recursive\fR] [\fB\-j\fR|\fB\-\-jobs\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIINPUT\fR> <\fIOUTPUT\fR> 
- .SH DESCRIPTION
- Convert raw image(s) into dng format
- .SH OPTIONS
-@@ -56,6 +56,19 @@
- .br
-
- .br
-+\fIPossible values:\fR
-+.RS 14
-+.IP \(bu 2
-+true
-+.IP \(bu 2
-+false
-+.RE
-+.TP
-+\fB\-\-full\-size\-preview\fR \fI<full_size_preview>\fR [default: false]
-+Always render the DNG preview/thumbnail from the full raw data instead of using the camera\*(Aqs own embedded preview
-+.br
-+
-+.br
- \fIPossible values:\fR
- .RS 14
- .IP \(bu 2
-diff -ruN a/bin/dnglab/manpages/dnglab-ftpserver.1 b/bin/dnglab/manpages/dnglab-ftpserver.1
---- a/bin/dnglab/manpages/dnglab-ftpserver.1
-+++ b/bin/dnglab/manpages/dnglab-ftpserver.1
-@@ -4,7 +4,7 @@
- .SH NAME
- dnglab\-ftpserver \- Convert raw image(s) into dng format
- .SH SYNOPSIS
--\fBdnglab\-ftpserver\fR [\fB\-c\fR|\fB\-\-compression\fR] [\fB\-\-ljpeg92\-predictor\fR] [\fB\-\-dng\-preview\fR] [\fB\-\-dng\-thumbnail\fR] [\fB\-\-embed\-raw\fR] [\fB\-\-artist\fR] [\fB\-\-keep\-mtime\fR] [\fB\-\-image\-index\fR] [\fB\-\-crop\fR] [\fB\-f\fR|\fB\-\-override\fR] [\fB\-\-port\fR] [\fB\-\-listen\fR] [\fB\-\-keep\-original\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIOUTPUT\fR> 
-+\fBdnglab\-ftpserver\fR [\fB\-c\fR|\fB\-\-compression\fR] [\fB\-\-ljpeg92\-predictor\fR] [\fB\-\-dng\-preview\fR] [\fB\-\-dng\-thumbnail\fR] [\fB\-\-embed\-raw\fR] [\fB\-\-full\-size\-preview\fR] [\fB\-\-artist\fR] [\fB\-\-keep\-mtime\fR] [\fB\-\-image\-index\fR] [\fB\-\-crop\fR] [\fB\-f\fR|\fB\-\-override\fR] [\fB\-\-port\fR] [\fB\-\-listen\fR] [\fB\-\-keep\-original\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIOUTPUT\fR> 
- .SH DESCRIPTION
- Convert raw image(s) into dng format
- .SH OPTIONS
-@@ -56,6 +56,19 @@
- .br
-
- .br
-+\fIPossible values:\fR
-+.RS 14
-+.IP \(bu 2
-+true
-+.IP \(bu 2
-+false
-+.RE
-+.TP
-+\fB\-\-full\-size\-preview\fR \fI<full_size_preview>\fR [default: false]
-+Always render the DNG preview/thumbnail from the full raw data instead of using the camera\*(Aqs own embedded preview
-+.br
-+
-+.br
- \fIPossible values:\fR
- .RS 14
- .IP \(bu 2
-diff -ruN a/rawler/src/dng/convert.rs b/rawler/src/dng/convert.rs
---- a/rawler/src/dng/convert.rs
-+++ b/rawler/src/dng/convert.rs
-@@ -37,6 +37,7 @@
-   pub predictor: u8,
-   pub preview: bool,
-   pub thumbnail: bool,
-+  pub full_size_preview: bool,
-   pub artist: Option<String>,
-   pub software: String,
-   pub index: usize,
-@@ -65,6 +66,7 @@
-       predictor: 1,
-       preview: true,
-       thumbnail: true,
-+      full_size_preview: false,
-       artist: None,
-       software: "DNGLab".into(),
-       index: 0,
-@@ -247,11 +249,11 @@
-
-   // Write preview and thumbnail if requested
-   if params.preview || params.thumbnail {
--    match generate_preview(rawfile, decoder.as_ref(), &rawimage, &raw_params) {
-+    match generate_preview(rawfile, decoder.as_ref(), &rawimage, &raw_params, params.full_size_preview) {
-       Ok(image) => {
-         if params.preview {
-           let mut preview = dng.subframe(1);
--          preview.preview(&image, PREVIEW_JPEG_QUALITY)?;
-+          preview.preview(&image, PREVIEW_JPEG_QUALITY, params.full_size_preview)?;
-           preview.finalize()?;
-         }
-         if params.thumbnail {
-@@ -332,11 +334,22 @@
-   Ok(ConvertInfo { last_modified })
- }
-
--fn generate_preview(rawfile: &RawSource, decoder: &dyn Decoder, rawimage: &RawImage, params: &RawDecodeParams) -> crate::Result<DynamicImage> {
--  match decoder.preview_image(rawfile, params)? {
-+fn generate_preview(
-+  rawfile: &RawSource,
-+  decoder: &dyn Decoder,
-+  rawimage: &RawImage,
-+  params: &RawDecodeParams,
-+  full_size: bool,
-+) -> crate::Result<DynamicImage> {
-+  let embedded = if full_size { None } else { decoder.preview_image(rawfile, params)? };
-+  match embedded {
-     Some(image) => Ok(image),
-     None => {
--      log::warn!("Preview image not found, try to generate sRGB from RAW");
-+      if full_size {
-+        log::debug!("Full-size preview requested, generating sRGB from RAW instead of the embedded preview");
-+      } else {
-+        log::warn!("Preview image not found, try to generate sRGB from RAW");
-+      }
-       let dev = RawDevelop::default();
-       let image = dev.develop_intermediate(rawimage)?;
-       /*
-diff -ruN a/rawler/src/dng/writer.rs b/rawler/src/dng/writer.rs
---- a/rawler/src/dng/writer.rs
-+++ b/rawler/src/dng/writer.rs
-@@ -315,9 +315,11 @@
+diff --git a/rawler/src/decoders/dng.rs b/rawler/src/decoders/dng.rs
+index 0a03677..62ae92b 100644
+--- a/rawler/src/decoders/dng.rs
++++ b/rawler/src/decoders/dng.rs
+@@ -1034,6 +1034,7 @@ mod tests {
+   use crate::formats::tiff::Rational;
+   use crate::formats::tiff::SampleFormat;
+   use crate::formats::tiff::Value;
++  use crate::formats::tiff::reader::TiffReader;
+   use crate::formats::tiff::{DirectoryWriter, GenericTiffReader};
+   use crate::imgop::{Dim2, Point, Rect};
+   use crate::mask::{MaskImage, SemanticMask};
+@@ -1243,6 +1244,50 @@ mod tests {
      Ok(())
    }
-
--  pub fn preview(&mut self, img: &DynamicImage, quality: f32) -> Result<()> {
-+  pub fn preview(&mut self, img: &DynamicImage, quality: f32, full_size: bool) -> Result<()> {
+ 
++  fn converted_preview_width(full_size_preview: bool) -> TestResult<Option<u32>> {
++    use crate::dng::convert::{ConvertParams, convert_raw_source};
++
++    let mut camera = Camera::new();
++    camera.cfa = CFA::new("RGGB");
++    let photometric = RawPhotometricInterpretation::Cfa(CFAConfig::new_from_camera(&camera));
++    let rawimage = RawImage::new(
++      camera,
++      PixU16::new_with(vec![1000; 2400 * 16], 2400, 16),
++      1,
++      [1.0, 1.0, 1.0, f32::NAN],
++      photometric,
++      Some(BlackLevel::zero(1, 1, 1)),
++      Some(WhiteLevel::new(vec![4095])),
++      false,
++    );
++    let source = write_dng(&rawimage, |_| {})?;
++    let params = ConvertParams {
++      force_preview: true,
++      full_size_preview,
++      ..Default::default()
++    };
++    let mut output = Cursor::new(Vec::new());
++    convert_raw_source(&RawSource::new_from_slice(&source), &mut output, "synthetic.dng", &params)?;
++    let decoder = dng_decoder(&output.into_inner())?;
++    let preview = decoder
++      .tiff
++      .root_ifd()
++      .get_sub_ifd_all(TiffCommonTag::SubIFDs)
++      .into_iter()
++      .flatten()
++      .find(|ifd| ifd.has_entry(DngTag::PreviewColorSpace))
++      .and_then(|ifd| ifd.get_entry(TiffCommonTag::ImageWidth))
++      .map(|entry| entry.force_u32(0));
++    Ok(preview)
++  }
++
++  #[test]
++  fn full_size_preview_keeps_the_raw_dimensions() -> TestResult {
++    assert_eq!(converted_preview_width(true)?, Some(2400));
++    assert_eq!(converted_preview_width(false)?, Some(1024));
++    Ok(())
++  }
++
+   /// Output whose writes fail
+   struct FailingOutput;
+ 
+diff --git a/rawler/src/dng/convert.rs b/rawler/src/dng/convert.rs
+index 318fad7..f15acfd 100644
+--- a/rawler/src/dng/convert.rs
++++ b/rawler/src/dng/convert.rs
+@@ -73,6 +73,7 @@ pub struct ConvertParams {
+   pub force_preview: bool,
+   /// Develop the thumbnail from raw data instead of using an embedded preview
+   pub force_thumbnail: bool,
++  pub full_size_preview: bool,
+   pub artist: Option<String>,
+   pub copyright: Option<String>,
+   /// Application of the Software tag, `None` writes no Software tag
+@@ -131,6 +132,7 @@ impl Default for ConvertParams {
+       thumbnail: true,
+       force_preview: false,
+       force_thumbnail: false,
++      full_size_preview: false,
+       artist: None,
+       copyright: None,
+       software: None,
+@@ -520,9 +522,16 @@ where
+   // Write preview and thumbnail if requested
+   if params.preview || params.thumbnail {
+     // Each source image is generated at most once, and only if required.
+-    let need_embedded = (params.preview && !params.force_preview) || (params.thumbnail && !params.force_thumbnail);
+-    let need_developed = (params.preview && params.force_preview) || (params.thumbnail && params.force_thumbnail);
+-    let load = |force_develop: bool| match generate_preview(rawfile, decoder.as_ref(), &rawimage, &raw_params, force_develop) {
++    let force_preview = params.force_preview || params.full_size_preview;
++    let force_thumbnail = params.force_thumbnail || params.full_size_preview;
++    let need_embedded = (params.preview && !force_preview) || (params.thumbnail && !force_thumbnail);
++    let need_developed = (params.preview && force_preview) || (params.thumbnail && force_thumbnail);
++    let demosaic = if params.preview && params.full_size_preview {
++      DemosaicQuality::Fast
++    } else {
++      DemosaicQuality::Preview
++    };
++    let load = |force_develop: bool| match generate_preview(rawfile, decoder.as_ref(), &rawimage, &raw_params, force_develop, demosaic) {
+       Ok(image) => Some(image),
+       Err(err) => {
+         log::warn!("Failed to get review image, continue anyway: {:?}", err);
+@@ -536,14 +545,16 @@ where
+     let application = |preview: &PreviewImage| params.software.as_ref().filter(|_| preview.rendered);
+ 
+     if params.preview {
+-      if let Some(image) = select(params.force_preview) {
++      if let Some(image) = select(force_preview) {
+         let mut preview = dng.subframe(1);
+-        preview.preview(&image.image, PREVIEW_JPEG_QUALITY, application(image)).map_err(write_error)?;
++        preview
++          .preview(&image.image, PREVIEW_JPEG_QUALITY, params.full_size_preview, application(image))
++          .map_err(write_error)?;
+         preview.finalize().map_err(write_error)?;
+       }
+     }
+     if params.thumbnail {
+-      if let Some(image) = select(params.force_thumbnail) {
++      if let Some(image) = select(force_thumbnail) {
+         dng.thumbnail(&image.image, application(image)).map_err(write_error)?;
+       }
+     }
+@@ -768,13 +779,13 @@ fn reduce_to_three_planes(rawimage: &mut RawImage) -> crate::Result<()> {
+ ///
+ /// Previews are small, a demosaic of half size is enough. They are not rendered
+ /// with the default tone curve, the noise reduction and the sharpening.
+-fn preview_render_options() -> RenderOptions {
++fn preview_render_options(demosaic: DemosaicQuality) -> RenderOptions {
+   RenderOptions {
+     steps: StepSet::all()
+       .without(ProcessingStep::ToneCurve)
+       .without(ProcessingStep::Denoise)
+       .without(ProcessingStep::Sharpen),
+-    demosaic: DemosaicQuality::Preview,
++    demosaic,
+     ..Default::default()
+   }
+ }
+@@ -795,6 +806,7 @@ fn generate_preview(
+   rawimage: &RawImage,
+   params: &RawDecodeParams,
+   force_develop: bool,
++  demosaic: DemosaicQuality,
+ ) -> crate::Result<PreviewImage> {
+   let embedded = if force_develop { None } else { decoder.preview_image(rawfile, params)? };
+   match embedded {
+@@ -805,7 +817,7 @@ fn generate_preview(
+       } else {
+         log::warn!("Preview image not found, try to generate sRGB from RAW");
+       }
+-      let image = render(rawimage.clone(), &preview_render_options())?;
++      let image = render(rawimage.clone(), &preview_render_options(demosaic))?;
+       let image = image
+         .to_dynamic_image()
+         .ok_or_else(|| RawlerError::general("failed to convert to dynamic image"))?;
+@@ -821,7 +833,7 @@ mod tests {
+ 
+   #[test]
+   fn previews_have_no_default_tone_curve_noise_reduction_and_sharpening() {
+-    let options = preview_render_options();
++    let options = preview_render_options(DemosaicQuality::Preview);
+     assert!(!options.steps.contains(ProcessingStep::ToneCurve));
+     assert!(!options.steps.contains(ProcessingStep::Denoise));
+     assert!(!options.steps.contains(ProcessingStep::Sharpen));
+diff --git a/rawler/src/dng/convertprofile/mod.rs b/rawler/src/dng/convertprofile/mod.rs
+index 575a318..ce37cb6 100644
+--- a/rawler/src/dng/convertprofile/mod.rs
++++ b/rawler/src/dng/convertprofile/mod.rs
+@@ -234,6 +234,7 @@ impl ConvertProfile {
+       thumbnail: self.add_thumbnail,
+       force_preview: self.force_preview,
+       force_thumbnail: self.force_thumbnail,
++      full_size_preview: self.full_size_preview,
+       artist: self.artist.clone(),
+       copyright: self.copyright.clone(),
+       keep_mtime: self.keep_mtime,
+@@ -534,6 +535,7 @@ mod tests {
+     assert_eq!(params.thumbnail, default.thumbnail);
+     assert_eq!(params.force_preview, default.force_preview);
+     assert_eq!(params.force_thumbnail, default.force_thumbnail);
++    assert_eq!(params.full_size_preview, default.full_size_preview);
+     assert_eq!(params.artist, default.artist);
+     assert_eq!(params.copyright, default.copyright);
+     assert_eq!(params.software, default.software);
+@@ -564,6 +566,7 @@ mod tests {
+       add_thumbnail: true,
+       force_preview: true,
+       force_thumbnail: true,
++      full_size_preview: true,
+       staggered: StaggeredOutput::Keep,
+       embed_raw: false,
+       multiframe: MultiFrameMode::Split,
+diff --git a/rawler/src/dng/convertprofile/v1.rs b/rawler/src/dng/convertprofile/v1.rs
+index 1e0c0fc..af4e8f9 100644
+--- a/rawler/src/dng/convertprofile/v1.rs
++++ b/rawler/src/dng/convertprofile/v1.rs
+@@ -74,6 +74,8 @@ pub struct ConvertProfileV1 {
+   /// Develop the thumbnail from raw data instead of using an embedded preview
+   #[serde(default)]
+   pub force_thumbnail: bool,
++  #[serde(default)]
++  pub full_size_preview: bool,
+   #[serde(default = "default_true")]
+   pub embed_raw: bool,
+   #[serde(default)]
+@@ -143,6 +145,7 @@ impl Default for ConvertProfileV1 {
+       force_preview: false,
+       staggered: StaggeredOutput::Demosaic,
+       force_thumbnail: false,
++      full_size_preview: false,
+       embed_raw: true,
+       multiframe: MultiFrameMode::First,
+       keep_mtime: false,
+diff --git a/rawler/src/dng/writer.rs b/rawler/src/dng/writer.rs
+index 02b2832..6d6c1ca 100644
+--- a/rawler/src/dng/writer.rs
++++ b/rawler/src/dng/writer.rs
+@@ -549,9 +549,9 @@ where
+   ///
+   /// `application` rendered the preview from the raw data, `None` for a
+   /// preview of the camera.
+-  pub fn preview(&mut self, img: &DynamicImage, quality: f32, application: Option<&Software>) -> Result<()> {
++  pub fn preview(&mut self, img: &DynamicImage, quality: f32, full_size: bool, application: Option<&Software>) -> Result<()> {
      let now = Instant::now();
 -    let preview_img = if img.width() > 1024 {
-+    let preview_img = if full_size {
-+      DynamicImage::ImageRgb8(img.to_rgb8())
-+    } else if img.width() > 1024 {
++    let preview_img = if !full_size && img.width() > 1024 {
        DynamicImage::ImageRgb8(img.resize(1024, 768, FilterType::Nearest).to_rgb8())
      } else {
        DynamicImage::ImageRgb8(img.to_rgb8())
-@@ -762,7 +764,7 @@
+@@ -2813,7 +2813,7 @@ mod tests {
      raw.finalize()?;
-     dng.thumbnail(&full_image)?;
+     dng.thumbnail(&full_image, None)?;
      let mut preview = dng.subframe(1);
--    preview.preview(&full_image, PREVIEW_JPEG_QUALITY)?;
-+    preview.preview(&full_image, PREVIEW_JPEG_QUALITY, false)?;
+-    preview.preview(&full_image, PREVIEW_JPEG_QUALITY, None)?;
++    preview.preview(&full_image, PREVIEW_JPEG_QUALITY, false, None)?;
      preview.finalize()?;
      dng.load_base_tags(&rawimage)?;
-
+ 

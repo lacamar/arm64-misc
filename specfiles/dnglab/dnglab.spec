@@ -1,8 +1,8 @@
 %undefine __brp_mangle_shebangs
 
 Name:           dnglab
-Version:        0.8.0
-Release:        7%{?dist}
+Version:        0.9.0
+Release:        1%{?dist}
 Summary:        Camera RAW to DNG file format converter
 
 License:        LGPL-2.1-only
@@ -21,6 +21,7 @@ Patch4:         0005-adobe-dng-camera-tags.patch
 
 BuildRequires:  cargo
 BuildRequires:  cargo-rpm-macros
+Recommends:     libjxl
 
 %description
 DNGlab is a fast, cross-platform converter for camera RAW images to the
@@ -34,15 +35,22 @@ sed -i 's/^offline = true$/offline = false/' .cargo/config.toml
 
 %build
 %cargo_build
+target/rpm/%{name}-mangen manpages
+for shell in bash fish zsh; do
+    target/rpm/%{name} completions $shell > %{name}.$shell
+done
 
 %install
 install -Dm755 target/rpm/%{name} %{buildroot}%{_bindir}/%{name}
 
-install -Dm644 -t %{buildroot}%{_mandir}/man1 bin/%{name}/manpages/*.1
+install -Dm644 -t %{buildroot}%{_mandir}/man1 manpages/*.1
 
-install -Dm644 bin/%{name}/completions/%{name}.bash %{buildroot}%{bash_completions_dir}/%{name}
-install -Dm644 bin/%{name}/completions/%{name}.fish %{buildroot}%{fish_completions_dir}/%{name}.fish
-install -Dm644 bin/%{name}/completions/_%{name} %{buildroot}%{zsh_completions_dir}/_%{name}
+install -Dm644 %{name}.bash %{buildroot}%{bash_completions_dir}/%{name}
+install -Dm644 %{name}.fish %{buildroot}%{fish_completions_dir}/%{name}.fish
+install -Dm644 %{name}.zsh %{buildroot}%{zsh_completions_dir}/_%{name}
+
+%check
+%cargo_test -- -p rawler -p dnglab_lib --lib
 
 %files
 %license LICENSE
@@ -54,6 +62,13 @@ install -Dm644 bin/%{name}/completions/_%{name} %{buildroot}%{zsh_completions_di
 %{zsh_completions_dir}/_%{name}
 
 %changelog
+* Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 0.9.0-1
+- Update to 0.9.0
+- Port patches to 0.9.0
+- Generate man pages and completions at build time
+- Recommend libjxl
+- Run tests
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 0.8.0-7
 - Drop anda-srpm-macros build dependency
 

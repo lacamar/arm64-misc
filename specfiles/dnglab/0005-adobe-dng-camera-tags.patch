@@ -19,53 +19,125 @@ index 8f46a07..bd267f9 100644
  A = [0.7683, -0.3276, 0.0299, -0.363, 1.0892, 0.3161, -0.0162, 0.0671, 0.7133]
  D65 = [0.664, -0.1847, -0.0503, -0.5238, 1.301, 0.2474, -0.0993, 0.1673, 0.6527]
 diff --git a/rawler/src/decoders/camera.rs b/rawler/src/decoders/camera.rs
-index 6a81be0..bd5d162 100644
+index f2c8bed..92d3b73 100644
 --- a/rawler/src/decoders/camera.rs
 +++ b/rawler/src/decoders/camera.rs
-@@ -77,6 +77,18 @@ impl Camera {
-     self.params.get(name).and_then(|p| p.as_integer()).map(|i| i as i32)
+@@ -133,6 +133,10 @@ impl Default for BestQualityScale {
+   }
+ }
+ 
++fn toml_f64(value: &Value) -> Option<f64> {
++  value.as_float().or_else(|| value.as_integer().map(|i| i as f64))
++}
++
+ /// Value of a fraction, 1.0 for an invalid fraction
+ fn scale_factor([numerator, denominator]: [u32; 2]) -> f64 {
+   let factor = numerator as f64 / denominator as f64;
+@@ -160,6 +164,14 @@ impl Camera {
+     self.params.get(name).and_then(|p| p.as_integer()).and_then(|i| i32::try_from(i).ok())
    }
  
 +  pub fn param_f64(&self, name: &str) -> Option<f64> {
-+    self.params.get(name).and_then(|p| p.as_float().or_else(|| p.as_integer().map(|i| i as f64)))
++    self.params.get(name).and_then(toml_f64)
 +  }
 +
 +  pub fn param_f64_array(&self, name: &str) -> Option<Vec<f64>> {
-+    self.params.get(name).and_then(|p| p.as_array()).map(|a| {
-+      a.iter()
-+        .map(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)).expect("param array values must be numbers"))
-+        .collect()
-+    })
++    self.params.get(name).and_then(|p| p.as_array()).and_then(|a| a.iter().map(toml_f64).collect())
 +  }
 +
    pub fn param_str(&self, name: &str) -> Option<&str> {
      self.params.get(name).and_then(|p| p.as_str())
    }
+diff --git a/rawler/src/decoders/dng.rs b/rawler/src/decoders/dng.rs
+index 62ae92b..5829cb8 100644
+--- a/rawler/src/decoders/dng.rs
++++ b/rawler/src/decoders/dng.rs
+@@ -1244,6 +1244,59 @@ mod tests {
+     Ok(())
+   }
+ 
++  fn converted_a7rm3_root(modify: impl FnOnce(&mut RawImage)) -> TestResult<crate::formats::tiff::IFD> {
++    use crate::dng::convert::{ConvertParams, convert_raw_source};
++
++    let mut rawimage = synthetic_rawimage();
++    rawimage.camera.make = "SONY".into();
++    rawimage.clean_make = "Sony".into();
++    rawimage.clean_model = "ILCE-7RM3".into();
++    modify(&mut rawimage);
++    let source = write_dng(&rawimage, |_| {})?;
++    let params = ConvertParams::default().with_preview(false).with_thumbnail(false).with_embedded(false);
++    let mut output = Cursor::new(Vec::new());
++    convert_raw_source(&RawSource::new_from_slice(&source), &mut output, "a.arw", &params)?;
++    Ok(dng_decoder(&output.into_inner())?.tiff.root_ifd().clone())
++  }
++
++  #[test]
++  fn convert_writes_camera_make_file_name_and_catalog_tags() -> TestResult {
++    use crate::formats::tiff::SRational;
++
++    let root = converted_a7rm3_root(|_| {})?;
++    let text = |tag: u16| root.get_entry(tag).and_then(|entry| entry.as_string()).cloned();
++    assert_eq!(text(TiffCommonTag::Make as u16).as_deref(), Some("SONY"));
++    assert_eq!(text(DngTag::OriginalRawFileName as u16).as_deref(), Some("a.arw"));
++    let value = |tag: DngTag| root.get_entry(tag).map(|entry| entry.value.clone());
++    assert_eq!(value(DngTag::BaselineExposure), Some(Value::SRational(vec![SRational::new(15, 100)])));
++    assert_eq!(value(DngTag::BaselineNoise), Some(Value::Rational(vec![Rational::new(60, 100)])));
++    assert_eq!(value(DngTag::AnalogBalance), Some(Value::Rational(vec![Rational::new(1, 1); 3])));
++    Ok(())
++  }
++
++  #[test]
++  fn convert_keeps_stored_values_over_catalog_tags() -> TestResult {
++    use crate::formats::tiff::SRational;
++
++    let exposure = SRational::new(1, 3);
++    let root = converted_a7rm3_root(|rawimage| {
++      rawimage.baseline_exposure = Some(exposure);
++      let identity = vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
++      let mut profile = CameraProfile::default();
++      profile.color_matrix[0] = Some(identity.clone());
++      rawimage.camera_profiles = vec![profile];
++      rawimage.camera_calibration.matrices[0] = Some(identity);
++      rawimage.analog_balance = Some(vec![1.0, 2.0, 1.0]);
++    })?;
++    let value = |tag: DngTag| root.get_entry(tag).map(|entry| entry.value.clone());
++    assert_eq!(value(DngTag::BaselineExposure), Some(Value::SRational(vec![exposure])));
++    let balance = root.get_entry(DngTag::AnalogBalance).map(|entry| entry.force_f32(1));
++    assert_eq!(balance, Some(2.0));
++    let calibration = root.get_entry(DngTag::CameraCalibration1).map(|entry| entry.force_f32(0));
++    assert_eq!(calibration, Some(1.0));
++    Ok(())
++  }
++
+   fn converted_preview_width(full_size_preview: bool) -> TestResult<Option<u32>> {
+     use crate::dng::convert::{ConvertParams, convert_raw_source};
+ 
 diff --git a/rawler/src/dng/convert.rs b/rawler/src/dng/convert.rs
-index 2a54d00..c357e12 100644
+index a27681d..2df66ff 100644
 --- a/rawler/src/dng/convert.rs
 +++ b/rawler/src/dng/convert.rs
-@@ -13,7 +13,7 @@ use crate::{
-   RawImage, RawImageData,
-   decoders::{Decoder, RawDecodeParams, RawPhotometricInterpretation, WellKnownIFD, WhiteLevel},
-   dng::{DNG_VERSION_V1_4, PREVIEW_JPEG_QUALITY, original::OriginalCompressed, writer::DngWriter},
+@@ -22,7 +22,7 @@ use crate::{
+     original::OriginalCompressed,
+     writer::{DngError, DngWriter},
+   },
 -  formats::tiff::Entry,
 +  formats::tiff::{Entry, Rational, SRational},
    imgop::{
-     develop::RawDevelop,
-     fuji_rotate::fuji_normalize_rotation,
-@@ -149,6 +149,41 @@ impl ConvertParams {
+     color::TransferFunction,
+     darkframe::{DarkFrame, subtract_dark_frame},
+@@ -356,6 +356,43 @@ impl ConvertParams {
    }
  }
  
-+/// Adobe DNG Converter's per-camera tags, where the camera config provides them.
 +fn write_camera_dng_tags<W: Write + Seek + Send>(dng: &mut DngWriter<W>, rawimage: &RawImage) {
 +  let camera = &rawimage.camera;
 +  let root = dng.root_ifd_mut();
-+  root.add_tag(DngTag::AnalogBalance, [Rational::new(1, 1), Rational::new(1, 1), Rational::new(1, 1)]);
++  if !root.contains(DngTag::AnalogBalance) {
++    root.add_tag(DngTag::AnalogBalance, vec![Rational::new(1, 1); rawimage.color_planes()].as_slice());
++  }
 +  root.add_tag(DngTag::LinearResponseLimit, Rational::new(1, 1));
 +  root.add_tag(DngTag::ShadowScale, Rational::new(1, 1));
-+  if let Some(v) = camera.param_f64("dng_baseline_exposure") {
++  if let Some(v) = camera.param_f64("dng_baseline_exposure").filter(|_| rawimage.baseline_exposure.is_none()) {
 +    root.add_tag(DngTag::BaselineExposure, SRational::new((v * 100.0).round() as i32, 100));
 +  }
 +  if let Some(v) = camera.param_f64("dng_baseline_noise") {
@@ -74,7 +146,8 @@ index 2a54d00..c357e12 100644
 +  if let Some(v) = camera.param_f64("dng_baseline_sharpness") {
 +    root.add_tag(DngTag::BaselineSharpness, Rational::new((v * 100.0).round() as u32, 100));
 +  }
-+  if let Some(m) = camera.param_f64_array("dng_camera_calibration").filter(|m| m.len() == 9) {
++  let calibration = camera.param_f64_array("dng_camera_calibration").filter(|m| m.len() == 9);
++  if let Some(m) = calibration.filter(|_| rawimage.camera_calibration.is_empty()) {
 +    let m: Vec<SRational> = m.iter().map(|v| SRational::new((v * 10000.0).round() as i32, 10000)).collect();
 +    root.add_tag(DngTag::CameraCalibration1, m.as_slice());
 +    root.add_tag(DngTag::CameraCalibration2, m.as_slice());
@@ -96,49 +169,41 @@ index 2a54d00..c357e12 100644
  /// Convert a raw input file into DNG
  ///
  /// We don't accept a DNG file path here, because we don't know
-@@ -241,6 +276,12 @@ where
-   // root IFD instead.
-   let mut raw = if params.thumbnail { dng.subframe(0) } else { dng.subframe_on_root(0) };
-   raw.raw_image(&rawimage, params.crop, params.compression, params.photometric_conversion, params.predictor)?;
+@@ -511,6 +548,12 @@ where
+       &params.compression_params(),
+     )
+     .map_err(write_error)?;
 +  if rawimage.cpp == 1 {
 +    raw.ifd_mut().add_tag(DngTag::AntiAliasStrength, Rational::new(1, 1));
 +  }
-+  if let Some(split) = rawimage.camera.param_usize("dng_bayer_green_split") {
++  if let Some(split) = rawimage.camera.param_usize("dng_bayer_green_split").filter(|_| cfa) {
 +    raw.ifd_mut().add_tag(DngTag::BayerGreenSplit, split as u32);
 +  }
    // Check for DNG raw IFD related tags
-   if let Some(dng_raw_ifd) = decoder.ifd(WellKnownIFD::VirtualDngRawTags)? {
-     raw.ifd_mut().copy(dng_raw_ifd.value_iter());
-@@ -269,6 +310,7 @@ where
-   if !dng.root_ifd().contains(ExifTag::Orientation) {
-     dng.root_ifd_mut().add_tag(ExifTag::Orientation, rawimage.orientation.to_u16());
+   if let Some(dng_raw_ifd) = decoder.ifd(rawfile, &raw_params, WellKnownIFD::VirtualDngRawTags)? {
+     // Opcode lists are written by raw_image(), they may have been applied to the image data
+@@ -568,6 +611,8 @@ where
+     dng.root_ifd_mut().add_tag(ExifTag::Orientation, orientation.to_u16());
    }
-+  write_camera_dng_tags(&mut dng, &rawimage);
  
++  write_camera_dng_tags(&mut dng, &rawimage);
++
    // Check for DNG root IFD related tags
-   if let Some(dng_root_ifd) = decoder.ifd(WellKnownIFD::VirtualDngRootTags)? {
+   if let Some(dng_root_ifd) = decoder.ifd(rawfile, &raw_params, WellKnownIFD::VirtualDngRootTags)? {
+     dng.root_ifd_mut().copy(dng_root_ifd.value_iter().filter(|(tag, _)| copy_tag(tag)));
 diff --git a/rawler/src/dng/writer.rs b/rawler/src/dng/writer.rs
-index a9ec086..9355568 100644
+index 9e50b02..3ff5a3c 100644
 --- a/rawler/src/dng/writer.rs
 +++ b/rawler/src/dng/writer.rs
-@@ -469,7 +469,7 @@ where
- 
-   /// Write thumbnail image into DNG
-   pub fn thumbnail(&mut self, img: &DynamicImage) -> Result<()> {
+@@ -850,7 +850,7 @@ where
+   /// `application` rendered the thumbnail from the raw data, `None` for a
+   /// preview of the camera.
+   pub fn thumbnail(&mut self, img: &DynamicImage, application: Option<&Software>) -> Result<()> {
 -    let thumb_img = img.resize(240, 120, FilterType::Nearest).to_rgb8();
 +    let thumb_img = img.resize(256, 256, FilterType::Triangle).to_rgb8();
      self.root_ifd.add_tag(TiffCommonTag::NewSubFileType, 1_u32);
      self.root_ifd.add_tag(TiffCommonTag::ImageWidth, thumb_img.width() as u32);
      self.root_ifd.add_tag(TiffCommonTag::ImageLength, thumb_img.height() as u32);
-@@ -550,7 +550,7 @@ fn wbcoeff_to_tiff_value(rawimage: &RawImage) -> Vec<Rational> {
- }
- 
- fn matrix_to_tiff_value(xyz_to_cam: &[f32], d: i32) -> Vec<SRational> {
--  xyz_to_cam.iter().map(|a| SRational::new((a * d as f32) as i32, d)).collect()
-+  xyz_to_cam.iter().map(|a| SRational::new((a * d as f32).round() as i32, d)).collect()
- }
- 
- /// Compress RAW image with LJPEG-92
 diff --git a/rawler/src/exif.rs b/rawler/src/exif.rs
 index 93b3084..6b8a012 100644
 --- a/rawler/src/exif.rs
@@ -160,10 +225,10 @@ index 93b3084..6b8a012 100644
            (ExifTag::SceneType, Value::Undefined(data)) => self.scene_type = Some(data.clone()),
            (ExifTag::CustomRendered, Value::Short(data)) => self.custom_rendered = data.get(0).cloned(),
 diff --git a/rawler/src/formats/tiff/writer.rs b/rawler/src/formats/tiff/writer.rs
-index 1342cf5..f5f25d4 100644
+index 1569efc..3679801 100644
 --- a/rawler/src/formats/tiff/writer.rs
 +++ b/rawler/src/formats/tiff/writer.rs
-@@ -330,6 +330,7 @@ impl crate::decoders::RawMetadata {
+@@ -351,6 +351,7 @@ impl crate::decoders::RawMetadata {
      transfer_entry(exif_ifd, ExifTag::LensMake, &exif.lens_make)?;
      transfer_entry(exif_ifd, ExifTag::LensModel, &exif.lens_model)?;
      transfer_entry(exif_ifd, ExifTag::UserComment, &exif.user_comment)?;

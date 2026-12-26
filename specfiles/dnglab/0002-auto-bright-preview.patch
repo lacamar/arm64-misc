@@ -1,101 +1,112 @@
---- a/rawler/src/imgop/develop.rs
-+++ b/rawler/src/imgop/develop.rs
-@@ -73,6 +73,7 @@
-   WhiteBalance,
-   Calibrate,
-   CropDefault,
-+  AutoBright,
-   SRgb,
- }
-
-@@ -136,12 +137,57 @@
-         ProcessingStep::WhiteBalance,
-         ProcessingStep::Calibrate,
-         ProcessingStep::CropDefault,
-+        ProcessingStep::AutoBright,
-         ProcessingStep::SRgb,
-       ],
-     }
+diff --git a/rawler/src/dng/convert.rs b/rawler/src/dng/convert.rs
+index f15acfd..b1ccb35 100644
+--- a/rawler/src/dng/convert.rs
++++ b/rawler/src/dng/convert.rs
+@@ -8,6 +8,7 @@ use std::{
+ };
+ 
+ use image::DynamicImage;
++use rayon::prelude::*;
+ 
+ use crate::camera_profile::{CALIBRATION_SLOTS, d65_preference};
+ use crate::{
+@@ -23,10 +24,11 @@ use crate::{
+   },
+   formats::tiff::Entry,
+   imgop::{
++    color::TransferFunction,
+     darkframe::{DarkFrame, subtract_dark_frame},
+     matrix::{multiply, transform_1d, transform_2d},
+     raw::map_4ch_to_3ch,
+-    render::{DemosaicQuality, ProcessingStep, RenderOptions, StepSet, render, render_linear_raw},
++    render::{DemosaicQuality, ProcessingStep, RenderOptions, RenderedImage, StepSet, render, render_linear_raw},
+   },
+   pixarray::Color2D,
+   rawimage::BlackLevel,
+@@ -790,6 +792,43 @@ fn preview_render_options(demosaic: DemosaicQuality) -> RenderOptions {
    }
  }
-
-+/// Finds the linear brightness level below which all but `clip_fraction` of
-+/// pixels fall (by max-channel value), then returns the scale factor that
-+/// maps that level to full white -- LibRaw's "auto bright" (its default,
-+/// `use_camera_wb`-independent exposure normalization; `dcraw_process()` is
-+/// what swayimg's raw.cpp calls). Without an equivalent step here, a
-+/// properly-exposed (headroom-preserving) shot renders noticeably darker and
-+/// flatter via plain WB + camera color matrix + sRGB gamma alone than in
-+/// basically every other raw viewer, since none of those steps touch overall
-+/// exposure. Never darkens (clamped to >= 1.0) and capped at 8x so a
-+/// genuinely underexposed frame doesn't get blown out chasing the
-+/// percentile.
-+fn auto_bright_scale(values: impl Iterator<Item = f32>, clip_fraction: f32) -> f32 {
-+  const HIST_BINS: usize = 4096;
-+  const HIST_MAX: f32 = 2.0;
+ 
++fn auto_bright_scale(image: &RenderedImage) -> f32 {
++  const METER_PIXELS: usize = 1_000_000;
 +  const MAX_SCALE: f32 = 8.0;
 +
-+  let mut hist = [0u64; HIST_BINS];
-+  let mut total: u64 = 0;
-+  for v in values {
-+    total += 1;
-+    let bin = ((v.max(0.0) / HIST_MAX) * HIST_BINS as f32) as usize;
-+    hist[bin.min(HIST_BINS - 1)] += 1;
-+  }
-+  if total == 0 {
++  let step = (image.width * image.height / METER_PIXELS) | 1;
++  let mut peaks: Vec<f32> = image
++    .data
++    .chunks_exact(image.channels)
++    .step_by(step)
++    .map(|pixel| pixel.iter().copied().fold(0.0, f32::max))
++    .collect();
++  if peaks.is_empty() {
 +    return 1.0;
 +  }
-+
-+  let clip_budget = (total as f32 * clip_fraction) as u64;
-+  let mut accum: u64 = 0;
-+  let mut threshold_bin = HIST_BINS - 1;
-+  for (i, count) in hist.iter().enumerate().rev() {
-+    accum += count;
-+    if accum > clip_budget {
-+      threshold_bin = i;
-+      break;
-+    }
-+  }
-+  let threshold = (threshold_bin as f32 + 1.0) / HIST_BINS as f32 * HIST_MAX;
-+  if threshold <= 0.0 {
-+    return 1.0;
-+  }
-+  (1.0 / threshold).clamp(1.0, MAX_SCALE)
++  let index = peaks.len() * 99 / 100;
++  let (_, peak, _) = peaks.select_nth_unstable_by(index, f32::total_cmp);
++  (1.0 / *peak).clamp(1.0, MAX_SCALE)
 +}
 +
- impl RawDevelop {
-   pub fn new_with(steps: &[ProcessingStep]) -> Self {
-     Self { steps: Vec::from(steps) }
-@@ -315,6 +361,32 @@
-       }
-     }
-
-+    if self.steps.contains(&ProcessingStep::AutoBright) {
-+      let clip_fraction = 0.01;
-+      let scale = match &intermediate {
-+        Intermediate::Monochrome(pixels) => auto_bright_scale(pixels.pixels().iter().copied(), clip_fraction),
-+        Intermediate::ThreeColor(pixels) => auto_bright_scale(pixels.pixels().iter().map(|p| p[0].max(p[1]).max(p[2])), clip_fraction),
-+        Intermediate::FourColor(pixels) => auto_bright_scale(pixels.pixels().iter().map(|p| p[0].max(p[1]).max(p[2]).max(p[3])), clip_fraction),
-+      };
-+      log::debug!("Auto-bright scale: {}", scale);
-+      if scale > 1.0 {
-+        intermediate = match intermediate {
-+          Intermediate::Monochrome(mut pixels) => {
-+            pixels.for_each(|v| v * scale);
-+            Intermediate::Monochrome(pixels)
-+          }
-+          Intermediate::ThreeColor(mut pixels) => {
-+            pixels.for_each(|v| v.map(|c| c * scale));
-+            Intermediate::ThreeColor(pixels)
-+          }
-+          Intermediate::FourColor(mut pixels) => {
-+            pixels.for_each(|v| v.map(|c| c * scale));
-+            Intermediate::FourColor(pixels)
-+          }
-+        };
-+      }
-+    }
++fn render_auto_bright_preview(rawimage: &RawImage, demosaic: DemosaicQuality) -> crate::Result<RenderedImage> {
++  let mut options = preview_render_options(demosaic);
++  options.steps = options.steps.without(ProcessingStep::TransferFunction);
++  let mut image = render(rawimage.clone(), &options)?;
++  let scale = if rawimage.colorimetric_reference.is_output_referred() {
++    1.0
++  } else {
++    auto_bright_scale(&image)
++  };
++  log::debug!("Auto-bright scale: {}", scale);
++  image
++    .data
++    .par_iter_mut()
++    .for_each(|v| *v = TransferFunction::Srgb.encode((*v * scale).min(1.0)));
++  image.transfer_function = TransferFunction::Srgb;
++  Ok(image)
++}
 +
-     if self.steps.contains(&ProcessingStep::SRgb) {
-       match &mut intermediate {
-         Intermediate::Monochrome(pixels) => pixels.for_each(super::srgb::srgb_apply_gamma),
+ /// Preview or thumbnail image of the DNG
+ struct PreviewImage {
+   image: DynamicImage,
+@@ -817,7 +856,7 @@ fn generate_preview(
+       } else {
+         log::warn!("Preview image not found, try to generate sRGB from RAW");
+       }
+-      let image = render(rawimage.clone(), &preview_render_options(demosaic))?;
++      let image = render_auto_bright_preview(rawimage, demosaic)?;
+       let image = image
+         .to_dynamic_image()
+         .ok_or_else(|| RawlerError::general("failed to convert to dynamic image"))?;
+@@ -848,6 +887,33 @@ mod tests {
+     assert_eq!(options.demosaic, DemosaicQuality::Preview);
+   }
+ 
++  fn flat_preview_level(level: f32) -> crate::Result<f32> {
++    let rawimage = float_cfa_image("RGGB", "RGB", [1.0, 1.0, 1.0, f32::NAN], |_, _, _| level);
++    Ok(render_auto_bright_preview(&rawimage, DemosaicQuality::Preview)?.data[0])
++  }
++
++  #[test]
++  fn dark_previews_are_brightened_to_white_with_a_limit() -> crate::Result<()> {
++    assert!((flat_preview_level(0.25)? - 1.0).abs() < 1e-3);
++    assert!((flat_preview_level(1.0)? - 1.0).abs() < 1e-3);
++    let limited = TransferFunction::Srgb.encode(0.05 * 8.0);
++    assert!((flat_preview_level(0.05)? - limited).abs() < 1e-3);
++    Ok(())
++  }
++
++  #[test]
++  fn auto_bright_clips_the_brightest_percent() {
++    let image = |bright: usize| RenderedImage {
++      data: (0..1000).map(|i| if i < bright { 1.0 } else { 0.5 }).collect(),
++      width: 1000,
++      height: 1,
++      channels: 1,
++      ..Default::default()
++    };
++    assert_eq!(auto_bright_scale(&image(5)), 2.0);
++    assert_eq!(auto_bright_scale(&image(20)), 1.0);
++  }
++
+   #[test]
+   fn required_stage_for_compression() {
+     use DngCompression as C;

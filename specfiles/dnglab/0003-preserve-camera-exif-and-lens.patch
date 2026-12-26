@@ -12,10 +12,10 @@ index fb372f0..089b7a4 100644
  [[lenses]]
  mount = "e-mount"
 diff --git a/rawler/src/decoders/mod.rs b/rawler/src/decoders/mod.rs
-index 3785444..3167665 100644
+index 494a10d..8e101d8 100644
 --- a/rawler/src/decoders/mod.rs
 +++ b/rawler/src/decoders/mod.rs
-@@ -245,7 +245,8 @@ pub struct RawMetadata {
+@@ -271,7 +271,8 @@ pub struct RawMetadata {
  }
  
  impl RawMetadata {
@@ -25,7 +25,7 @@ index 3785444..3167665 100644
      Self {
        exif,
        model: camera.clean_model.clone(),
-@@ -257,6 +258,7 @@ impl RawMetadata {
+@@ -283,6 +284,7 @@ impl RawMetadata {
    }
  
    pub(crate) fn new_with_lens(camera: &Camera, mut exif: Exif, lens: Option<LensDescription>) -> Self {
@@ -34,31 +34,31 @@ index 3785444..3167665 100644
        exif.extend_from_lens(lens);
      } else {
 diff --git a/rawler/src/dng/convert.rs b/rawler/src/dng/convert.rs
-index d880010..a5eec40 100644
+index b1ccb35..92f98d5 100644
 --- a/rawler/src/dng/convert.rs
 +++ b/rawler/src/dng/convert.rs
-@@ -310,6 +310,8 @@ where
-       .join()
-       .map_err(|err| std::io::Error::new(std::io::ErrorKind::Other, format!("Failed to join compression thread: {:?}", err)))??;
-     dng.original_file(&original, original_filename)?;
+@@ -606,6 +606,8 @@ where
+   if let Some(handle) = original_compress_thread {
+     let original = handle.join().map_err(|err| general_error!("Failed to join compression thread: {:?}", err))??;
+     dng.original_file(&original, original_filename).map_err(write_error)?;
 +  } else if !original_filename.as_ref().is_empty() {
 +    dng.root_ifd_mut().add_tag(DngTag::OriginalRawFileName, original_filename.as_ref());
    }
  
    if let Some(artist) = &params.artist {
 diff --git a/rawler/src/dng/writer.rs b/rawler/src/dng/writer.rs
-index 8b3e736..a9ec086 100644
+index 6d6c1ca..9e50b02 100644
 --- a/rawler/src/dng/writer.rs
 +++ b/rawler/src/dng/writer.rs
-@@ -427,7 +427,7 @@ where
+@@ -798,7 +798,7 @@ where
    }
  
    pub fn load_base_tags(&mut self, rawimage: &RawImage) -> Result<()> {
 -    self.root_ifd.add_tag(TiffCommonTag::Make, rawimage.clean_make.as_str());
 +    self.root_ifd.add_tag(TiffCommonTag::Make, rawimage.camera.make.as_str());
      self.root_ifd.add_tag(TiffCommonTag::Model, rawimage.clean_model.as_str());
-     let uq_model = format!("{} {}", rawimage.clean_make, rawimage.clean_model);
-     self.root_ifd.add_tag(DngTag::UniqueCameraModel, uq_model.as_str());
+     self.root_ifd.add_tag(DngTag::UniqueCameraModel, rawimage.unique_camera_model().as_str());
+     if let Some(model) = rawimage.localized_camera_model() {
 diff --git a/rawler/src/exif.rs b/rawler/src/exif.rs
 index 2c03fde..93b3084 100644
 --- a/rawler/src/exif.rs
@@ -142,10 +142,10 @@ index 2c03fde..93b3084 100644
 +  }
  }
 diff --git a/rawler/src/formats/tiff/writer.rs b/rawler/src/formats/tiff/writer.rs
-index 2d738a7..1342cf5 100644
+index ef5919e..1569efc 100644
 --- a/rawler/src/formats/tiff/writer.rs
 +++ b/rawler/src/formats/tiff/writer.rs
-@@ -330,6 +330,17 @@ impl crate::decoders::RawMetadata {
+@@ -351,6 +351,17 @@ impl crate::decoders::RawMetadata {
      transfer_entry(exif_ifd, ExifTag::LensMake, &exif.lens_make)?;
      transfer_entry(exif_ifd, ExifTag::LensModel, &exif.lens_model)?;
      transfer_entry(exif_ifd, ExifTag::UserComment, &exif.user_comment)?;

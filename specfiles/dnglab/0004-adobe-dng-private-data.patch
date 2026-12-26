@@ -1,8 +1,8 @@
 diff --git a/rawler/src/decoders/arw.rs b/rawler/src/decoders/arw.rs
-index 9552f00..aa94969 100644
+index c89754d..ded97ba 100644
 --- a/rawler/src/decoders/arw.rs
 +++ b/rawler/src/decoders/arw.rs
-@@ -254,6 +254,43 @@ impl<'a> Decoder for ArwDecoder<'a> {
+@@ -297,6 +297,43 @@ impl<'a> Decoder for ArwDecoder<'a> {
    fn format_hint(&self) -> FormatHint {
      FormatHint::ARW
    }
@@ -25,7 +25,7 @@ index 9552f00..aa94969 100644
 +    }
 +
 +    if let Some(entry) = self.tiff.get_entry(TiffCommonTag::DNGPrivateArea) {
-+      let start = LEu32(entry.get_data(), 0) as usize;
++      let start = LEu32(tag_data(entry, 4)?, 0) as usize;
 +      let sr2 = IFD::new(&mut file.reader(), start as u32, 0, 0, Endian::Little, &[])?;
 +      let mut end = start + 2 + 12 * sr2.entry_count() as usize + 4;
 +      for entry in sr2.entries().values() {
@@ -47,10 +47,10 @@ index 9552f00..aa94969 100644
  
  impl<'a> ArwDecoder<'a> {
 diff --git a/rawler/src/decoders/mod.rs b/rawler/src/decoders/mod.rs
-index 3167665..4b8d756 100644
+index 8e101d8..b971391 100644
 --- a/rawler/src/decoders/mod.rs
 +++ b/rawler/src/decoders/mod.rs
-@@ -344,6 +344,11 @@ pub trait Decoder: Send {
+@@ -387,6 +387,11 @@ pub trait Decoder: Send {
      Ok(None)
    }
  
@@ -63,10 +63,10 @@ index 3167665..4b8d756 100644
      info!("Decoder has no thumbnail image support");
      Ok(None)
 diff --git a/rawler/src/dng/convert.rs b/rawler/src/dng/convert.rs
-index a5eec40..2a54d00 100644
+index 92f98d5..a27681d 100644
 --- a/rawler/src/dng/convert.rs
 +++ b/rawler/src/dng/convert.rs
-@@ -301,6 +301,10 @@ where
+@@ -599,6 +599,10 @@ where
      }
    }
  
@@ -75,5 +75,5 @@ index a5eec40..2a54d00 100644
 +  }
 +
    if let Some(xpacket) = decoder.xpacket(rawfile, &raw_params)? {
-     dng.xpacket(&xpacket)?;
+     dng.xpacket(&xpacket).map_err(write_error)?;
    }
