@@ -26,13 +26,13 @@
 
 %global bumpver 41
 %global tag 26.04
-%global commit 7ad955d730e45ebe9eb1401e8101018522630cbb
+%global commit d6754e6ceac9fcbb19c7fd573799d457400b2a3e
 %global shortcommit %{sub %{commit} 1 8}
 %global smithay_commit 907cdaa774f9d7d62a2767a4de98bd4c6780df12
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -194,6 +194,9 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^41.git.d6754e6c-1
+- Update to commit d6754e6ceac9fcbb19c7fd573799d457400b2a3e
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^41.git.7ad955d7-2
 - Fold frame-callback-rate follow-up patches
 - Fold HDR on-demand patches into edr patch
