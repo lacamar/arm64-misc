@@ -1,5 +1,5 @@
 diff --git a/render.c b/render.c
-index 374d96e..8cf4a33 100644
+index 374d96e..b4ba118 100644
 --- a/render.c
 +++ b/render.c
 @@ -5811,6 +5811,12 @@ render_sidebar(struct wl_window *win)
@@ -15,8 +15,45 @@ index 374d96e..8cf4a33 100644
      if (w / 2 - row_h / 2 >= 2 * row_h) {
          const int hw = text_width(term, U"◷");
          sidebar_text(term, buf, U"◷", row_h + (row_h - hw) / 2, fy, row_h, w, c->fg, gamma);
+@@ -5924,7 +5930,9 @@ render_tab_menu(struct wl_window *win)
+     size_t cols = header != NULL ? c32len(header) : 0;
+     for (int i = 0; i < nrows; i++)
+         cols = max(cols, c32len(lines[i]));
+-    cols = min(cols, (size_t)60) + 4;
++    const int gap = tabs_menu_gap(win);
++    const int inset = gap >= 0 ? 2 * cw : 0;
++    cols = min(cols, (size_t)60) + 4 + inset / cw;
+     /* Fixed width for the switcher, rename and confirm boxes, so long names don't resize them */
+     if (input != NULL || confirm) {
+         int ww0, wh0;
+@@ -5935,7 +5943,7 @@ render_tab_menu(struct wl_window *win)
+ 
+     win->menu.header = (header != NULL) + (input != NULL);
+     /* Confirm: title, blank, message, blank, buttons */
+-    const int rows = confirm ? 7 : max(nrows, input != NULL ? 1 : 0) + win->menu.header + 2;
++    const int rows = confirm ? 7 : max(nrows, input != NULL ? 1 : 0) + (gap >= 0) + win->menu.header + 2;
+     /* Buffer size must be a multiple of the scale */
+     const int w = (int)(ceilf(cols * cw / scale) * scale);
+     const int h = (int)(ceilf(rows * ch / scale) * scale);
+@@ -6008,10 +6016,15 @@ render_tab_menu(struct wl_window *win)
+     }
+ 
+     for (int i = 0; !confirm && i < nrows; i++, ry += ch) {
++        if (i == gap) {
++            sidebar_fill(buf, color_blend_towards(c->fg, c->bg, 2), 0xffff, gamma,
++                         2 * cw, ry + ch / 2, w - 4 * cw, line);
++            ry += ch;
++        }
+         const bool sel = first + i == win->menu.sel;
+         if (sel)
+             sidebar_fill(buf, c->fg, 0xffff, gamma, cw, ry, w - 2 * cw, ch);
+-        sidebar_text_mid(term, buf, lines[i], 2 * cw, ry, ch, w - 2 * cw,
++        sidebar_text_mid(term, buf, lines[i], 2 * cw + (i >= gap ? inset : 0), ry, ch, w - 2 * cw,
+                          sel ? c->bg : c->fg, gamma);
+     }
+     for (int i = 0; i < nrows; i++)
 diff --git a/tabs.c b/tabs.c
-index d53c735..31629f4 100644
+index d53c735..568830b 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -2004,6 +2004,8 @@ sidebar_zone(const struct wl_window *win, int x, int y, int *row)
@@ -36,7 +73,27 @@ index d53c735..31629f4 100644
      case TAB_HOVER_HIDE:      return xstrdup("Hide tabs");
      case TAB_HOVER_GRIP:      return xstrdup("Drag to resize");
      case TAB_HOVER_SCROLLBAR: return xstrdup("Drag to scroll");
-@@ -2675,6 +2678,10 @@ tabs_sidebar_button(struct seat *seat, struct wl_window *win, int button, bool p
+@@ -2535,6 +2538,19 @@ move_to_window(struct terminal *t, struct wl_window *dst, int line, int pos, boo
+     tabs_relayout(dst);
+ }
+ 
++void
++tabs_move_into(struct wl_window *src, struct terminal *t, struct wl_window *dst)
++{
++    if (dst == NULL || dst == src || src->closing || dst->closing)
++        return;
++    tll_foreach(src->tabs, it) {
++        if (it->item == t && !t->shutdown.in_progress) {
++            move_to_window(t, dst, tabs_line_count(dst), -1, false);
++            return;
++        }
++    }
++}
++
+ void
+ tabs_dnd_run(struct wayland *wayl)
+ {
+@@ -2675,6 +2691,10 @@ tabs_sidebar_button(struct seat *seat, struct wl_window *win, int button, bool p
          tabs_reopen(win);
          return;
      }
@@ -47,7 +104,7 @@ index d53c735..31629f4 100644
      if (zone == TAB_HOVER_HISTORY && button == BTN_LEFT) {
          menu_open(win, win->term, TAB_MENU_HISTORY, sidebar_origin_px(win) + x, y);
          return;
-@@ -3355,6 +3362,9 @@ tabs_menu_header(const struct wl_window *win)
+@@ -3355,6 +3375,9 @@ tabs_menu_header(const struct wl_window *win)
      case TAB_MENU_HISTORY:
          h = xstrdup(win->menu.n > 0 ? "History" : "History (empty)");
          break;
@@ -57,7 +114,7 @@ index d53c735..31629f4 100644
      default:
          return NULL;
      }
-@@ -3392,7 +3402,7 @@ tabs_menu_line(const struct wl_window *win, int i)
+@@ -3392,12 +3415,15 @@ tabs_menu_line(const struct wl_window *win, int i)
          free(s);
          return r != NULL ? r : xc32dup(U"");
      }
@@ -66,7 +123,16 @@ index d53c735..31629f4 100644
          char32_t *r = ambstoc32(menu_labels[win->menu.items[i]]);
          return r != NULL ? r : xc32dup(U"");
      }
-@@ -3524,6 +3534,13 @@ menu_open(struct wl_window *win, struct terminal *t, enum tab_menu_kind kind,
+ 
+-    const struct terminal *t = win->menu.found[i];
++    if (i < win->menu.merge_options)
++        return xc32dup(win->menu.merge_tab_only ? U"[x] Only the current tab" : U"[ ] Only the current tab");
++
++    const struct terminal *t = win->menu.found[i - win->menu.merge_options];
+     char32_t *title = tab_title32(t);
+     int wi = 1;
+     tll_foreach(t->wl->windows, it) {
+@@ -3524,6 +3550,16 @@ menu_open(struct wl_window *win, struct terminal *t, enum tab_menu_kind kind,
      case TAB_MENU_HISTORY:
          n = (int)session_history_load(win->term->wl->session);
          break;
@@ -76,11 +142,14 @@ index d53c735..31629f4 100644
 +            if (w != win && !w->closing && w->is_configured && n < (int)ALEN(win->menu.found))
 +                win->menu.found[n++] = w->term;
 +        }
++        if (n > 0 && tll_length(win->tabs) > 1)
++            win->menu.merge_options = 1;
++        n += win->menu.merge_options;
 +        break;
      case TAB_MENU_NONE:
          return;
      }
-@@ -3734,6 +3751,33 @@ menu_commit_text(struct seat *seat, struct wl_window *win)
+@@ -3734,6 +3770,35 @@ menu_commit_text(struct seat *seat, struct wl_window *win)
      }
  }
  
@@ -88,6 +157,7 @@ index d53c735..31629f4 100644
 +    struct wayland *wayl;
 +    struct wl_window *src;
 +    struct wl_window *dst;
++    struct terminal *tab;
 +};
 +
 +static void
@@ -107,6 +177,7 @@ index d53c735..31629f4 100644
 +        wayl_activate(wayl, ctx->dst, token);
 +        wayl->merge_src = ctx->src;
 +        wayl->merge_dst = ctx->dst;
++        wayl->merge_tab = ctx->tab;
 +    }
 +    free(ctx);
 +}
@@ -114,53 +185,110 @@ index d53c735..31629f4 100644
  static void
  menu_activate(struct seat *seat, struct wl_window *win, int i)
  {
-@@ -3746,6 +3790,19 @@ menu_activate(struct seat *seat, struct wl_window *win, int i)
+@@ -3746,6 +3811,26 @@ menu_activate(struct seat *seat, struct wl_window *win, int i)
          menu_commit_text(seat, win);
          return;
      }
 +    if (win->menu.kind == TAB_MENU_MERGE) {
++        if (i < win->menu.merge_options) {
++            win->menu.merge_tab_only = !win->menu.merge_tab_only;
++            render_tab_menu(win);
++            return;
++        }
 +        struct wayland *wayl = win->term->wl;
-+        struct wl_window *dst = win->menu.found[i]->window;
++        struct wl_window *dst = win->menu.found[i - win->menu.merge_options]->window;
++        struct terminal *tab = win->menu.merge_tab_only ? win->menu.target : NULL;
 +        tabs_menu_close(win);
 +        struct merge_ctx *ctx = xmalloc(sizeof(*ctx));
-+        *ctx = (struct merge_ctx){.wayl = wayl, .src = win, .dst = dst};
++        *ctx = (struct merge_ctx){.wayl = wayl, .src = win, .dst = dst, .tab = tab};
 +        if (!wayl_get_activation_token(wayl, seat, seat->selection_serial, win, &merge_token, ctx)) {
 +            free(ctx);
 +            wayl->merge_src = win;
 +            wayl->merge_dst = dst;
++            wayl->merge_tab = tab;
 +        }
 +        return;
 +    }
      if (win->menu.kind == TAB_MENU_HISTORY) {
          struct wayland *wayl = win->term->wl;
          tabs_menu_close(win);
+@@ -3806,6 +3891,12 @@ tabs_menu_rows(const struct wl_window *win)
+         : win->menu.kind == TAB_MENU_HISTORY ? min(win->menu.n, 20) : win->menu.n;
+ }
+ 
++int
++tabs_menu_gap(const struct wl_window *win)
++{
++    return win->menu.kind == TAB_MENU_MERGE && win->menu.n > 0 ? win->menu.merge_options : -1;
++}
++
+ static void
+ menu_scroll_fix(struct wl_window *win)
+ {
+@@ -3841,7 +3932,12 @@ menu_item_at(const struct wl_window *win, int x, int y)
+     }
+     if (x < 0 || x >= win->menu.w || y < 0 || ch <= 0)
+         return -1;
+-    const int i = y / ch - 1 - win->menu.header;
++    int i = y / ch - 1 - win->menu.header;
++    const int gap = tabs_menu_gap(win);
++    if (gap >= 0 && i == gap)
++        return -1;
++    if (gap >= 0 && i > gap)
++        i--;
+     return i >= 0 && i < tabs_menu_rows(win) ? i + win->menu.scroll : -1;
+ }
+ 
+diff --git a/tabs.h b/tabs.h
+index f332072..d083cb9 100644
+--- a/tabs.h
++++ b/tabs.h
+@@ -54,6 +54,8 @@ void tabs_kill(struct terminal *t);
+ void tabs_toggle_sidebar(struct wl_window *win);
+ void tabs_transfer(struct terminal *t, struct wl_window *dst, bool keep_focus);
+ bool tabs_merge_into(struct wl_window *src, struct wl_window *dst);
++void tabs_move_into(struct wl_window *src, struct terminal *t, struct wl_window *dst);
++int tabs_menu_gap(const struct wl_window *win);
+ bool tabs_detach_window(struct terminal *t, bool whole_group);
+ struct wl_window *tabs_merge_target(struct wl_window *src);
+ struct wl_window *tabs_find_target(struct wayland *wayl);
 diff --git a/wayland.c b/wayland.c
-index 07735c3..4661266 100644
+index 07735c3..ed37016 100644
 --- a/wayland.c
 +++ b/wayland.c
-@@ -1836,8 +1836,10 @@ fdm_hook(struct fdm *fdm, void *data)
+@@ -1836,8 +1836,15 @@ fdm_hook(struct fdm *fdm, void *data)
      struct wayland *wayl = data;
      struct wl_window *src = wayl->merge_src;
      if (src != NULL) {
 +        struct wl_window *dst = wayl->merge_dst != NULL ? wayl->merge_dst : tabs_merge_target(src);
          wayl->merge_src = NULL;
 -        tabs_merge_into(src, tabs_merge_target(src));
++        struct terminal *tab = wayl->merge_tab;
 +        wayl->merge_dst = NULL;
-+        tabs_merge_into(src, dst);
++        wayl->merge_tab = NULL;
++        if (tab != NULL)
++            tabs_move_into(src, tab, dst);
++        else
++            tabs_merge_into(src, dst);
      }
      tabs_dnd_run(wayl);
      wayl_flush(wayl);
-@@ -2344,6 +2346,8 @@ wayl_win_destroy(struct wl_window *win)
+@@ -2342,8 +2349,12 @@ wayl_win_destroy(struct wl_window *win)
+     struct wayland *wayl = term->wl;
+ 
      win->closing = true;
-     if (wayl->merge_src == win)
+-    if (wayl->merge_src == win)
++    if (wayl->merge_src == win) {
          wayl->merge_src = NULL;
++        wayl->merge_tab = NULL;
++    }
 +    if (wayl->merge_dst == win)
 +        wayl->merge_dst = NULL;
      if (wayl->tab_dnd.target == win) {
          wayl->tab_dnd.target = NULL;
          wayl->tab_dnd.surface = NULL;
 diff --git a/wayland.h b/wayland.h
-index 4a012d7..3c6ea16 100644
+index 4a012d7..5fc5b74 100644
 --- a/wayland.h
 +++ b/wayland.h
 @@ -377,12 +377,13 @@ enum tab_drop { TAB_DROP_NONE, TAB_DROP_SPLIT, TAB_DROP_DETACH };
@@ -178,11 +306,21 @@ index 4a012d7..3c6ea16 100644
  };
  
  #define TAB_MIME "application/x-foot-tab"
-@@ -639,6 +640,7 @@ struct wayland {
+@@ -475,6 +476,8 @@ struct wl_window {
+         size_t cursor;
+         uint64_t opened;
+         int btn_x[2], btn_w[2], btn_y;  /* confirm dialog buttons */
++        int merge_options;
++        bool merge_tab_only;
+     } menu;
+     struct wayl_surface surface;
+     struct xdg_surface *xdg_surface;
+@@ -639,6 +642,8 @@ struct wayland {
  
      /* Merging destroys a window; doing it mid-dispatch unbalances the Wayland read lock */
      struct wl_window *merge_src;
 +    struct wl_window *merge_dst;
++    struct terminal *merge_tab;
  
      /* Set while a key event is handled, so typing reaches a whole broadcast split */
      struct terminal *key_target;

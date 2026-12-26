@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.29.0
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -180,6 +180,10 @@ desktop-file-validate \
 
 
 %changelog
+* Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-6
+- Add current-tab option to merge menu
+- Separate and indent merge menu titles
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-5
 - Fold four tab fixes into foot-tabs.patch
 - Fold merge focus fix into foot-merge-menu.patch
