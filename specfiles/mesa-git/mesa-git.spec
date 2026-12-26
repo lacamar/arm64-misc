@@ -48,7 +48,7 @@ Summary:        Mesa graphics libraries
 %global bumpver 34
 %global ver 27.0.0
 Version:        %{ver}~%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 License:        MIT AND BSD-3-Clause AND SGI-B-2.0
 URL:            https://mesa3d.org
 
@@ -285,7 +285,7 @@ Obsoletes:      VK_hdr_layer < 1
 The drivers with support for the Vulkan API.
 
 %prep
-%autosetup -n mesa-%{commit} -p1
+%autosetup -C -n mesa-%{commit} -p1
 cp %{SOURCE1} docs/
 mkdir subprojects/venus-protocol-1.1.3
 tar -xf %{SOURCE2} -C subprojects/venus-protocol-1.1.3 --strip-components=1
@@ -615,6 +615,9 @@ ln -s libGLX_mesa.so.0 %{buildroot}%{_libdir}/libGLX_system.so.0
 %endif
 
 %changelog
+* Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~34.git.c2d46a57-2
+- Accept any GitLab archive format and prefix
+
 * Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~34.git.c2d46a57-1
 - Update to commit c2d46a57663d350251897cd992104dee64c81ff7
 

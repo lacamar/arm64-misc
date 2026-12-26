@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -eu
+spec=$(realpath "$(dirname "$0")/../specfiles/mesa-git/mesa-git.spec")
+commit=$(sed -n 's/^%global commit //p' "$spec")
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+mkdir -p mesa-main/src
+echo 27.0.0 > mesa-main/VERSION
+echo source > mesa-main/src/file
+tar -czf main.tar.gz mesa-main
+tar -czf main-commit.tar.gz --transform "s/^mesa-main/mesa-main-$commit/" mesa-main
+python3 -I -m zipfile -c main.zip mesa-main
+{
+  printf '%s\n' "%global commit $commit" 'Name: probe' 'Version: 1' 'Release: 1' 'Summary: probe' 'License: MIT' 'Source0: archive.tar.gz' '%description' '%prep'
+  grep '^%autosetup' "$spec"
+  echo 'test -f VERSION && test -f src/file'
+} > probe.spec
+for archive in main.tar.gz main-commit.tar.gz main.zip; do
+  cp -f "$archive" archive.tar.gz
+  rpmbuild -bp --define "_topdir $tmp/top" --define "_sourcedir $tmp" probe.spec > log 2>&1 ||
+    { echo "FAIL mesa-git prep rejects $archive" >&2; tail -5 log >&2; exit 1; }
+done
+echo "ok   mesa-git archive formats"
