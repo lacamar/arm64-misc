@@ -82,7 +82,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 %{_libexecdir}/uwsm/signal-handler.sh
 
 %changelog
-* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 0.28.0-1
+* Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 0.28.0-1
 - Update to 0.28.0
 
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 0.27.3-4
