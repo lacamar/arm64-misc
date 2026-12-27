@@ -1,13 +1,13 @@
 %global _name swayimg
 %global tag 5.7
-%global bumpver 4
+%global bumpver 5
 
-%global commit 9d4724fe3d3bd9a5e5952d2334983982f1c5678a
+%global commit cd9f9123755e17db5adbd832fe6c71219ca7be23
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           %{_name}-git
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Conflicts:      %{_name}
 Provides:       %{_name} = %{version}-%{release}
 Summary:        Lightweight image viewer for Wayland display servers
@@ -26,7 +26,6 @@ Patch3:          0003-render-color-managed-gpu-hdr.patch
 Patch4:          0004-raw-dng-full-size-preview.patch
 Patch5:          0005-gallery-exif-text-fields.patch
 Patch6:          0006-fsmon-reload-on-preview-change.patch
-Patch7:          0007-font-glyph-overhang.patch
 Patch8:          0008-text-rounded-background.patch
 
 BuildRequires:  desktop-file-utils
@@ -114,6 +113,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/swayimg.desktop
 
 
 %changelog
+* Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^5.git.cd9f912-1
+- Update to commit cd9f9123755e17db5adbd832fe6c71219ca7be23
+- Drop glyph overhang patch, fixed upstream
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^4.git.9d4724f-2
 - uwsm spec: numeric Release 4%{?dist} replaces %autorelease -b3
 - added tools/test-release-number
