@@ -1,6 +1,6 @@
-%global tag 2.13.1
-%global bumpver 1
-%global commit 9cdf11a949d4a262152ba0b6ec6569aed0115af5
+%global tag 2.13.2
+%global bumpver 0
+%global commit e4b51d117ece59d8c4c174c14bcbac3eb97c1748
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 %global debug_package %{nil}
@@ -109,6 +109,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 %{_datadir}/icons/hicolor/*/apps/*.png
 
 %changelog
+* Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 2.13.2^0.git.e4b51d1-1
+- Update to 2.13.2
+
 * Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 2.13.1^1.git.9cdf11a-1
 - Update to 2.13.1
 
