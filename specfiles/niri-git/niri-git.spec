@@ -24,7 +24,7 @@
 # Convince rust-srpm-macros to use Cargo.lock with the Smithay commit.
 %global __cargo_common_opts %{?_smp_mflags} -Z avoid-dev-deps --locked
 
-%global bumpver 41
+%global bumpver 42
 %global tag 26.04
 %global commit d6754e6ceac9fcbb19c7fd573799d457400b2a3e
 %global shortcommit %{sub %{commit} 1 8}
@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -195,6 +195,9 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^42.git.d6754e6c-1
+- Raise bumpver to sort above 7ad955d7
+
 * Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^41.git.d6754e6c-2
 - Add night-light-exempt window rule
 - Add niri-night-light-v1 protocol for exempt regions
