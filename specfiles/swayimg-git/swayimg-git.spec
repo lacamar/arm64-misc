@@ -1,8 +1,8 @@
 %global _name swayimg
 %global tag 5.7
-%global bumpver 5
+%global bumpver 6
 
-%global commit cd9f9123755e17db5adbd832fe6c71219ca7be23
+%global commit 2572cc90033dbe0d534b82d5e84adc9b1108843b
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           %{_name}-git
@@ -113,6 +113,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/swayimg.desktop
 
 
 %changelog
+* Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^6.git.2572cc9-1
+- Update to commit 2572cc90033dbe0d534b82d5e84adc9b1108843b
+
 * Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^5.git.cd9f912-1
 - Update to commit cd9f9123755e17db5adbd832fe6c71219ca7be23
 - Drop glyph overhang patch, fixed upstream
