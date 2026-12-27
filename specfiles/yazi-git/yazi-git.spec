@@ -1,9 +1,9 @@
 %undefine __brp_mangle_shebangs
 
-%global bumpver 18
+%global bumpver 19
 %global _name yazi
 %global tag 26.9.1
-%global commit 1c46bfbb6a39db1364c96661c47e79a1b739abf0
+%global commit e6de69750c878d626c079f191f30904db95efff2
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name: %{_name}-git
@@ -29,6 +29,9 @@ Yazi (means "duck") is a terminal file manager written in Rust, based on non-blo
 %autosetup -n %{_name}-%{commit}
 %cargo_prep -N
 sed -i 's/^offline = true$/offline = false/' .cargo/config.toml
+sed -i '1i #![feature(slice_split_once)]' yazi-{fs,runner,shared,vfs}/src/lib.rs
+sed -i '1i #![feature(vec_try_remove)]' yazi-core/src/lib.rs
+sed -i 's/let mut stack = Vec::with_capacity(self.ops.len());/let mut stack: Vec<bool> = Vec::with_capacity(self.ops.len());/' yazi-shared/src/condition.rs
 
 %build
 %global build_rustflags %{build_rustflags} -Clink-arg=-fuse-ld=mold
@@ -58,6 +61,10 @@ install -Dm644 assets/yazi.desktop \
 
 
 %changelog
+* Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^19.git.e6de697-1
+- Update to commit e6de69750c878d626c079f191f30904db95efff2
+- Fix build with Rust 1.100
+
 * Thu Dec 24 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^18.git.1c46bfb-1
 - Update to commit 1c46bfbb6a39db1364c96661c47e79a1b739abf0
 
