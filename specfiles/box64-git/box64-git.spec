@@ -1,8 +1,8 @@
-%global bumpver 71
+%global bumpver 72
 %global _name box64
 %global tag 0.4.5.1
 
-%global commit 1ae1ea7e1b17f6a82cfafd98f76ec03537239476
+%global commit f6182e5aafc5ebb8e29d0e52f437e1a62e095b3f
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           %{_name}-git
@@ -157,6 +157,9 @@ fi
 %{_binfmtdir}/box64.conf
 
 %changelog
+* Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.5.1^72.git.f6182e5-1
+- Update to commit f6182e5aafc5ebb8e29d0e52f437e1a62e095b3f
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.5.1^71.git.1ae1ea7-1
 - Update to commit 1ae1ea7e1b17f6a82cfafd98f76ec03537239476
 
