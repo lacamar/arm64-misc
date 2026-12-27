@@ -1,0 +1,66 @@
+diff --git a/src/ui_wayland.cpp b/src/ui_wayland.cpp
+index a37dea4..b570490 100644
+--- a/src/ui_wayland.cpp
++++ b/src/ui_wayland.cpp
+@@ -685,17 +685,17 @@ public:
+         UiWayland* ui = reinterpret_cast<UiWayland*>(data);
+         const Size window = ui->get_window_size();
+ 
++        ui->configured = true;
++
+         if (ui->wl.viewport) {
+             wp_viewport_set_destination(ui->wl.viewport, ui->width, ui->height);
+         }
+ 
+-        if (window.width == ui->wnd_buffer.width() &&
+-            window.height == ui->wnd_buffer.height()) {
+-            return; // reuse existing buffer
++        if (window.width != ui->wnd_buffer.width() ||
++            window.height != ui->wnd_buffer.height()) {
++            Application::self().add_event(
++                AppEvent::WindowResize { ui->get_window_size() });
+         }
+-
+-        Application::self().add_event(
+-            AppEvent::WindowResize { ui->get_window_size() });
+         Application::self().add_event(AppEvent::WindowRedraw {});
+     }
+ 
+@@ -1336,8 +1336,13 @@ void UiWayland::run()
+              },
+         };
+ 
+-        // main event loop
+         while (true) {
++            if (wl_display_get_error(wl.display) != 0) {
++                Log::error("Wayland connection lost");
++                Application::self().add_event(AppEvent::WindowClose {});
++                break;
++            }
++
+             // prepare to read wayland events
+             while (wl_display_prepare_read(wl.display) != 0) {
+                 wl_display_dispatch_pending(wl.display);
+@@ -1494,6 +1499,9 @@ Point UiWayland::get_mouse()
+ 
+ Pixmap* UiWayland::lock_surface()
+ {
++    if (!configured) {
++        return nullptr;
++    }
+     const Size window = get_window_size();
+     return wnd_buffer.lock(wl.shm, window.width, window.height);
+ }
+diff --git a/src/ui_wayland.hpp b/src/ui_wayland.hpp
+index ce0b47d..f43060a 100644
+--- a/src/ui_wayland.hpp
++++ b/src/ui_wayland.hpp
+@@ -241,6 +241,8 @@ private:
+         WLOBJ_DECLARE(ext_idle_notification_v1) idle;
+     } wl;
+ 
++    std::atomic<bool> configured = false;
++
+ #ifdef HAVE_GPU
+     std::unique_ptr<GpuGles> gpu;
+ 

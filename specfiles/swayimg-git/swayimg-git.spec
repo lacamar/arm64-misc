@@ -7,7 +7,7 @@
 
 Name:           %{_name}-git
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Conflicts:      %{_name}
 Provides:       %{_name} = %{version}-%{release}
 Summary:        Lightweight image viewer for Wayland display servers
@@ -27,6 +27,7 @@ Patch4:          0004-raw-dng-full-size-preview.patch
 Patch5:          0005-gallery-exif-text-fields.patch
 Patch6:          0006-fsmon-reload-on-preview-change.patch
 Patch8:          0008-text-rounded-background.patch
+Patch9:          0009-wayland-wait-for-configure-before-draw.patch
 
 BuildRequires:  desktop-file-utils
 BuildRequires:  gcc-c++
@@ -113,6 +114,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/swayimg.desktop
 
 
 %changelog
+* Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^6.git.2572cc9-2
+- Fix missing window on scaled outputs
+- Exit on lost Wayland connection
+
 * Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^6.git.2572cc9-1
 - Update to commit 2572cc90033dbe0d534b82d5e84adc9b1108843b
 
