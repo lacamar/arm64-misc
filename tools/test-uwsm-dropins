@@ -1,0 +1,10 @@
+#!/bin/sh
+spec="$(dirname "$0")/../specfiles/uwsm/uwsm.spec"
+expanded=$(rpmspec -P "$spec") || exit 1
+for unit in app-.scope.d app-.service.d; do
+    if ! echo "$expanded" | grep -qxF "/usr/lib/systemd/user/$unit/"; then
+        echo "FAIL: uwsm does not package $unit" >&2
+        exit 1
+    fi
+done
+echo "ok   uwsm drop-ins"

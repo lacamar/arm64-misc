@@ -1,6 +1,6 @@
 Name:           uwsm
 Version:        0.28.0
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Universal Wayland Session Manager
 
 License:        MIT
@@ -75,6 +75,8 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 %{_mandir}/man3/%{name}-plugins.3.*
 %{_userunitdir}/fumon.service
 %{_userunitdir}/*-graphical.slice
+%{_userunitdir}/app-.scope.d/
+%{_userunitdir}/app-.service.d/
 %{_userunitdir}/wayland-*.service
 %{_userunitdir}/wayland-*.target
 %{_userpresetdir}/80-fumon.preset
@@ -82,6 +84,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 %{_libexecdir}/uwsm/signal-handler.sh
 
 %changelog
+* Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 0.28.0-2
+- Package systemd app drop-ins
+
 * Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 0.28.0-1
 - Update to 0.28.0
 
