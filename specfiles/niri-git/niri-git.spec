@@ -32,7 +32,7 @@
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -84,6 +84,7 @@ Patch:          niri-frame-callback-rate.patch
 Patch:          niri-vulkan-damage-render-area.patch
 Patch:          niri-edr.patch
 Patch:          niri-vulkan-offscreen-pre.patch
+Patch:          niri-night-light.patch
 
 BuildRequires:  cargo-rpm-macros >= 26
 BuildRequires:  pkgconfig(udev)
@@ -194,6 +195,10 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^41.git.d6754e6c-2
+- Add night-light-exempt window rule
+- Add niri-night-light-v1 protocol for exempt regions
+
 * Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^41.git.d6754e6c-1
 - Update to commit d6754e6ceac9fcbb19c7fd573799d457400b2a3e
 

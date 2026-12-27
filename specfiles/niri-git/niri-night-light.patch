@@ -1,0 +1,908 @@
+diff --git a/niri-config/src/lib.rs b/niri-config/src/lib.rs
+index c575a82..b574809 100644
+--- a/niri-config/src/lib.rs
++++ b/niri-config/src/lib.rs
+@@ -2577,6 +2577,7 @@ mod tests {
+                     ),
+                     tiled_state: None,
+                     offscreen_fps: None,
++                    night_light_exempt: None,
+                     background_effect: BackgroundEffectRule {
+                         xray: None,
+                         blur: None,
+diff --git a/niri-config/src/window_rule.rs b/niri-config/src/window_rule.rs
+index c02d700..faf0d20 100644
+--- a/niri-config/src/window_rule.rs
++++ b/niri-config/src/window_rule.rs
+@@ -84,6 +84,8 @@ pub struct WindowRule {
+     pub tiled_state: Option<bool>,
+     #[knuffel(child, unwrap(argument))]
+     pub offscreen_fps: Option<FloatOrInt<0, 30>>,
++    #[knuffel(child, unwrap(argument))]
++    pub night_light_exempt: Option<bool>,
+     #[knuffel(child, default)]
+     pub background_effect: BackgroundEffectRule,
+     #[knuffel(child, default)]
+diff --git a/resources/niri-night-light-v1.xml b/resources/niri-night-light-v1.xml
+new file mode 100644
+index 0000000..5a05325
+--- /dev/null
++++ b/resources/niri-night-light-v1.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="niri_night_light_v1">
++  <interface name="niri_night_light_manager_v1" version="1">
++    <description summary="keep parts of a surface free of the night light tint"/>
++    <request name="destroy" type="destructor"/>
++    <request name="set_exempt_region">
++      <description summary="set the region that is shown without the tint">
++        The region is in surface-local coordinates and has copy semantics. It is
++        double-buffered state, see wl_surface.commit. A null region clears it.
++      </description>
++      <arg name="surface" type="object" interface="wl_surface"/>
++      <arg name="region" type="object" interface="wl_region" allow-null="true"/>
++    </request>
++  </interface>
++</protocol>
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index 51fd062..b1f5859 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -57,7 +57,7 @@ use smithay::reexports::input::Libinput;
+ use smithay::reexports::rustix::fs::OFlags;
+ use smithay::reexports::wayland_protocols;
+ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+-use smithay::utils::{DeviceFd, Transform};
++use smithay::utils::{DeviceFd, Scale, Transform};
+ use smithay::wayland::dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, DmabufGlobal};
+ use smithay::wayland::drm_lease::{
+     DrmLease, DrmLeaseBuilder, DrmLeaseRequest, DrmLeaseState, LeaseRejected,
+@@ -73,6 +73,7 @@ use crate::frame_clock::FrameClock;
+ use crate::niri::{Niri, RedrawState, State};
+ use crate::render_helpers::debug::draw_damage;
+ use crate::render_helpers::hdr_output::HdrRender;
++use crate::render_helpers::night_light::{exempt_on_output, ramp_gains, NightLight};
+ use crate::render_helpers::renderer::AsBaseRenderer;
+ use crate::render_helpers::{color, resources, shaders, RenderCtx, RenderTarget};
+ use crate::utils::{get_monotonic_time, is_laptop_panel, logical_output, PanelOrientation};
+@@ -390,6 +391,9 @@ struct Surface {
+     gamma_props: Option<GammaProps>,
+     /// Gamma change to apply upon session resume.
+     pending_gamma_change: Option<Option<Vec<u16>>>,
++    gamma_ramp: Option<Vec<u16>>,
++    night_light_tint: Option<[f32; 3]>,
++    night_light_rendered: bool,
+     hdr: Option<color::Hdr>,
+     hdr_active: bool,
+     hdr_boost: bool,
+@@ -407,6 +411,26 @@ struct Surface {
+     sequence_delta_plot_name: tracy_client::PlotName,
+ }
+ 
++impl Surface {
++    fn set_gamma_ramp(&mut self, ramp: &Option<Vec<u16>>) {
++        let linear = matches!(
++            self.gamma_props,
++            Some(GammaProps {
++                mode: GammaMode::Ctm { .. },
++                ..
++            })
++        );
++        self.night_light_tint = ramp.as_deref().and_then(ramp_gains).map(|gains| {
++            if linear {
++                gains.map(|gain| gain.powf(1. / 2.2))
++            } else {
++                gains
++            }
++        });
++        self.gamma_ramp = ramp.clone();
++    }
++}
++
+ pub struct SurfaceDmabufFeedback {
+     pub render: DmabufFeedback,
+     pub scanout: DmabufFeedback,
+@@ -749,6 +773,11 @@ impl Tty {
+                             warn!("failed to get connector properties");
+                         }
+ 
++                        if mem::take(&mut surface.night_light_rendered) {
++                            surface
++                                .pending_gamma_change
++                                .get_or_insert_with(|| surface.gamma_ramp.clone());
++                        }
+                         if let Some(gamma_props) = &mut surface.gamma_props {
+                             if let Some(ramp) = surface.pending_gamma_change.take() {
+                                 if let Err(err) = gamma_props.set_gamma(&device.drm, ramp) {
+@@ -1638,6 +1667,9 @@ impl Tty {
+             dmabuf_feedback,
+             gamma_props,
+             pending_gamma_change: None,
++            gamma_ramp: None,
++            night_light_tint: None,
++            night_light_rendered: false,
+             hdr,
+             hdr_active: hdr.is_some(),
+             hdr_boost: false,
+@@ -2056,6 +2088,24 @@ impl Tty {
+             draw_damage(&mut output_state.debug_damage_tracker, &mut elements);
+         }
+ 
++        let night_light = surface.night_light_tint.and_then(|tint| {
++            let clients = niri.night_light_clients(output)?;
++            let mode = output.current_mode()?;
++            let size = output.current_transform().transform_size(mode.size);
++            let scale = Scale::from(output.current_scale().fractional_scale());
++            let exempt = exempt_on_output(&elements, scale, size, &clients);
++            (!exempt.is_empty()).then_some(NightLight { tint, exempt })
++        });
++        let render_night_light = night_light.is_some();
++        if !render_night_light && surface.night_light_rendered {
++            if let Some(gamma_props) = &mut surface.gamma_props {
++                if let Err(err) = gamma_props.set_gamma(&device.drm, surface.gamma_ramp.clone()) {
++                    warn!("error restoring the night light: {err:?}");
++                }
++            }
++            surface.night_light_rendered = false;
++        }
++
+         // Overlay planes are disabled by default as they cause weird performance issues on my
+         // system.
+         let flags = {
+@@ -2095,13 +2145,14 @@ impl Tty {
+             .debug
+             .wait_for_frame_completion_before_queueing;
+         let drm_compositor = &mut surface.compositor;
+-        let res = match render_hdr {
+-            Some(hdr) => HdrRender::render(
++        let res = match render_hdr.is_some() || render_night_light {
++            true => HdrRender::render(
+                 &mut surface.hdr_render,
+                 &mut renderer,
+                 output,
+                 &elements,
+-                hdr,
++                render_hdr,
++                night_light,
+             )
+             .map_err(|err| err.to_string())
+             .and_then(|(elem, states)| {
+@@ -2111,13 +2162,13 @@ impl Tty {
+                     .map_err(|err| err.to_string())?;
+                 Ok((states, frame_done(res, force_sync).1))
+             }),
+-            None => drm_compositor
++            false => drm_compositor
+                 .render_frame(&mut renderer, &elements, [0.; 4], flags)
+                 .map(|res| frame_done(res, force_sync))
+                 .map_err(|err| err.to_string()),
+         };
+         color::set_target(false, None);
+-        if render_hdr.is_none() {
++        if render_hdr.is_none() && !render_night_light {
+             surface.hdr_render = None;
+         }
+         match res {
+@@ -2133,6 +2184,15 @@ impl Tty {
+ 
+                     match drm_compositor.queue_frame(data) {
+                         Ok(()) => {
++                            if render_night_light && !surface.night_light_rendered {
++                                if let Some(gamma_props) = &mut surface.gamma_props {
++                                    if let Err(err) = gamma_props.set_gamma(&device.drm, None) {
++                                        warn!("error clearing the night light: {err:?}");
++                                    }
++                                }
++                                surface.night_light_rendered = true;
++                            }
++
+                             let output_state = niri.output_state.get_mut(output).unwrap();
+                             let new_state = RedrawState::WaitingForVBlank {
+                                 redraw_needed: false,
+@@ -2287,14 +2347,19 @@ impl Tty {
+ 
+         // Cannot change properties while the device is inactive.
+         if !self.session.is_active() {
++            surface.set_gamma_ramp(&ramp);
+             surface.pending_gamma_change = Some(ramp);
+             return Ok(());
+         }
+ 
++        surface.set_gamma_ramp(&ramp);
+         let gamma_props = surface
+             .gamma_props
+             .as_mut()
+             .context("setting gamma is not supported")?;
++        if surface.night_light_rendered {
++            return Ok(());
++        }
+         gamma_props.set_gamma(&device.drm, ramp)
+     }
+ 
+diff --git a/src/handlers/mod.rs b/src/handlers/mod.rs
+index ff10d84..38c3415 100644
+--- a/src/handlers/mod.rs
++++ b/src/handlers/mod.rs
+@@ -927,7 +927,10 @@ impl GammaControlHandler for State {
+ 
+     fn set_gamma(&mut self, output: &Output, ramp: Option<Vec<u16>>) -> Option<()> {
+         match self.backend.tty().set_gamma(output, ramp) {
+-            Ok(()) => Some(()),
++            Ok(()) => {
++                self.niri.queue_redraw(output);
++                Some(())
++            }
+             Err(err) => {
+                 warn!("error setting gamma for output {}: {err:?}", output.name());
+                 None
+diff --git a/src/niri.rs b/src/niri.rs
+index 9464a06..ccdf267 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -176,6 +176,7 @@ use crate::protocols::color_management::{self, ColorManagementState};
+ use crate::protocols::ext_workspace::{self, ExtWorkspaceManagerState};
+ use crate::protocols::foreign_toplevel::{self, ForeignToplevelManagerState};
+ use crate::protocols::gamma_control::GammaControlManagerState;
++use crate::protocols::night_light;
+ use crate::protocols::output_power::OutputPowerManagerState;
+ use crate::protocols::mutter_x11_interop::MutterX11InteropManagerState;
+ use crate::protocols::output_management::OutputManagementManagerState;
+@@ -184,6 +185,7 @@ use crate::protocols::session_management::{self, SessionManagementState};
+ use crate::protocols::xx_hotkey::XxHotkeyManagerState;
+ use crate::render_helpers::blur::BlurOptions;
+ use crate::render_helpers::debug::push_opaque_regions;
++use crate::render_helpers::night_light::{exempt_parts, Exempt};
+ use crate::render_helpers::primary_gpu_texture::PrimaryGpuTextureRenderElement;
+ use crate::render_helpers::renderer::NiriRenderer;
+ use crate::render_helpers::solid_color::{SolidColorBuffer, SolidColorRenderElement};
+@@ -2916,6 +2918,7 @@ impl Niri {
+                 is_tty && !client.get_data::<ClientState>().unwrap().restricted
+             });
+         let output_power_state = OutputPowerManagerState::new(&display_handle);
++        night_light::init(&display_handle);
+         let color_management_state =
+             ColorManagementState::new::<State, _>(&display_handle, |_| true);
+         let activation_state = XdgActivationState::new::<State>(&display_handle);
+@@ -5765,6 +5768,29 @@ impl Niri {
+         }
+     }
+ 
++    pub fn night_light_clients(&self, output: &Output) -> Option<HashMap<Id, Exempt>> {
++        let mut clients = HashMap::new();
++        for mapped in self.layout.windows_for_output(output) {
++            mapped.window.with_surfaces(|surface, states| {
++                let exempt = match mapped.rules().night_light_exempt {
++                    Some(true) => Exempt::Whole,
++                    Some(false) => Exempt::Nothing,
++                    None => exempt_parts(states),
++                };
++                clients.insert(Id::from_wayland_resource(surface), exempt);
++            });
++        }
++        if clients.values().all(|exempt| *exempt == Exempt::Nothing) {
++            return None;
++        }
++        for layer in layer_map_for_output(output).layers() {
++            layer.with_surfaces(|surface, _| {
++                clients.insert(Id::from_wayland_resource(surface), Exempt::Nothing);
++            });
++        }
++        Some(clients)
++    }
++
+     pub fn output_has_hdr_surface(&self, output: &Output) -> bool {
+         let mut found = false;
+         let mut check = |surface: &WlSurface, states: &SurfaceData| {
+diff --git a/src/protocols/mod.rs b/src/protocols/mod.rs
+index 81493a3..accc081 100644
+--- a/src/protocols/mod.rs
++++ b/src/protocols/mod.rs
+@@ -3,6 +3,7 @@ pub mod ext_workspace;
+ pub mod foreign_toplevel;
+ pub mod gamma_control;
+ pub mod mutter_x11_interop;
++pub mod night_light;
+ pub mod output_management;
+ pub mod output_power;
+ pub mod screencopy;
+diff --git a/src/protocols/night_light.rs b/src/protocols/night_light.rs
+new file mode 100644
+index 0000000..08605f5
+--- /dev/null
++++ b/src/protocols/night_light.rs
+@@ -0,0 +1,108 @@
++use smithay::reexports::wayland_server::{Client, DataInit, DisplayHandle, New};
++use smithay::utils::{Logical, Rectangle};
++use smithay::wayland::compositor::{
++    get_region_attributes, with_states, Cacheable, RectangleKind, RegionAttributes, SurfaceData,
++};
++use smithay::wayland::{Dispatch2, GlobalDispatch2};
++
++use super::raw::night_light::v1::server::niri_night_light_manager_v1::{
++    NiriNightLightManagerV1, Request,
++};
++use crate::niri::State;
++use crate::protocols::EmptyData;
++
++pub struct NightLightGlobalData;
++
++#[derive(Default, Clone)]
++struct CachedExemptRegion(Vec<Rectangle<i32, Logical>>);
++
++impl Cacheable for CachedExemptRegion {
++    fn commit(&mut self, _dh: &DisplayHandle) -> Self {
++        self.clone()
++    }
++
++    fn merge_into(self, into: &mut Self, _dh: &DisplayHandle) {
++        *into = self;
++    }
++}
++
++pub fn init(display: &DisplayHandle) {
++    display.create_global::<State, NiriNightLightManagerV1, _>(1, NightLightGlobalData);
++}
++
++pub fn surface_exempt_region(states: &SurfaceData) -> Vec<Rectangle<i32, Logical>> {
++    states
++        .cached_state
++        .get::<CachedExemptRegion>()
++        .current()
++        .0
++        .clone()
++}
++
++fn region_rects(region: &RegionAttributes) -> Vec<Rectangle<i32, Logical>> {
++    region.rects.iter().fold(Vec::new(), |rects, (kind, rect)| {
++        let mut rects = Rectangle::subtract_rects_many_in_place(rects, [*rect]);
++        if matches!(kind, RectangleKind::Add) {
++            rects.push(*rect);
++        }
++        rects
++    })
++}
++
++impl GlobalDispatch2<NiriNightLightManagerV1, State> for NightLightGlobalData {
++    fn bind(
++        &self,
++        _state: &mut State,
++        _handle: &DisplayHandle,
++        _client: &Client,
++        manager: New<NiriNightLightManagerV1>,
++        data_init: &mut DataInit<'_, State>,
++    ) {
++        data_init.init(manager, EmptyData);
++    }
++}
++
++impl Dispatch2<NiriNightLightManagerV1, State> for EmptyData {
++    fn request(
++        &self,
++        _state: &mut State,
++        _client: &Client,
++        _resource: &NiriNightLightManagerV1,
++        request: Request,
++        _dhandle: &DisplayHandle,
++        _data_init: &mut DataInit<'_, State>,
++    ) {
++        match request {
++            Request::SetExemptRegion { surface, region } => {
++                let rects = region
++                    .map(|region| region_rects(&get_region_attributes(&region)))
++                    .unwrap_or_default();
++                with_states(&surface, |states| {
++                    states.cached_state.get::<CachedExemptRegion>().pending().0 = rects;
++                });
++            }
++            Request::Destroy => (),
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn region_rects_apply_add_and_subtract_in_order() {
++        let rect = |x, y, w, h| Rectangle::new((x, y).into(), (w, h).into());
++        let region = RegionAttributes {
++            rects: vec![
++                (RectangleKind::Add, rect(0, 0, 10, 10)),
++                (RectangleKind::Subtract, rect(0, 0, 10, 5)),
++                (RectangleKind::Add, rect(20, 0, 5, 5)),
++            ],
++        };
++        assert_eq!(
++            region_rects(&region),
++            [rect(0, 5, 10, 5), rect(20, 0, 5, 5)]
++        );
++    }
++}
+diff --git a/src/protocols/raw.rs b/src/protocols/raw.rs
+index adaee1c..739c06b 100644
+--- a/src/protocols/raw.rs
++++ b/src/protocols/raw.rs
+@@ -129,3 +129,29 @@ pub mod xx_session_management {
+         }
+     }
+ }
++
++pub mod night_light {
++    pub mod v1 {
++        pub use self::generated::server;
++
++        mod generated {
++            pub mod server {
++                #![allow(dead_code, non_camel_case_types, unused_unsafe, unused_variables)]
++                #![allow(non_upper_case_globals, non_snake_case, unused_imports)]
++                #![allow(missing_docs, clippy::all)]
++
++                use smithay::reexports::wayland_server;
++                use wayland_server::protocol::*;
++
++                pub mod __interfaces {
++                    use smithay::reexports::wayland_server;
++                    use wayland_server::protocol::__interfaces::*;
++                    wayland_scanner::generate_interfaces!("resources/niri-night-light-v1.xml");
++                }
++                use self::__interfaces::*;
++
++                wayland_scanner::generate_server_code!("resources/niri-night-light-v1.xml");
++            }
++        }
++    }
++}
+diff --git a/src/render_helpers/color.rs b/src/render_helpers/color.rs
+index 96edc14..4ffd9a1 100644
+--- a/src/render_helpers/color.rs
++++ b/src/render_helpers/color.rs
+@@ -206,16 +206,22 @@ pub fn conversion(src: &ColorDesc, dst: &ColorDesc) -> Option<Vec<Uniform<'stati
+     ])
+ }
+ 
+-pub fn hdr_output_uniforms(hdr: Hdr) -> Vec<Uniform<'static>> {
+-    let (mat, edr) = if hdr.edr {
++pub fn hdr_output_uniforms(hdr: Option<Hdr>, tint: [f32; 3]) -> Vec<Uniform<'static>> {
++    let (mat, edr) = if let Some(hdr) = hdr.filter(|hdr| hdr.edr) {
+         // The display multiplies by the EDR factor (max / sdr), so peak maps to 1.0.
+         let scale = hdr.sdr_luminance.0 as f32 / hdr.max_luminance.0 as f32;
+         (Mat3::IDENTITY * scale, 1.)
+-    } else {
++    } else if let Some(hdr) = hdr {
+         let scale = hdr.sdr_luminance.0 as f32 / 10000.;
+         (rgb_to_xyz(&BT2020).inverse() * rgb_to_xyz(&SRGB) * scale, 0.)
++    } else {
++        (Mat3::IDENTITY, -1.)
+     };
+-    vec![mat3_uniform("hdr_mat", mat), Uniform::new("hdr_edr", edr)]
++    vec![
++        mat3_uniform("hdr_mat", mat),
++        Uniform::new("hdr_edr", edr),
++        Uniform::new("night_light", tint),
++    ]
+ }
+ 
+ #[cfg(test)]
+diff --git a/src/render_helpers/hdr_output.rs b/src/render_helpers/hdr_output.rs
+index 3ab359a..1600278 100644
+--- a/src/render_helpers/hdr_output.rs
++++ b/src/render_helpers/hdr_output.rs
+@@ -8,15 +8,15 @@ use smithay::backend::renderer::utils::{
+ use smithay::backend::renderer::Bind;
+ use smithay::output::Output;
+ use smithay::utils::user_data::UserDataMap;
+-use smithay::utils::{Buffer, Physical, Rectangle, Scale, Size, Transform};
++use smithay::utils::{Buffer, Physical, Point, Rectangle, Scale, Size, Transform};
+ 
+ use super::color::{self, Hdr};
+ use super::create_texture;
++use super::night_light::NightLight;
+ use super::renderer::{AsBaseFrame, AsBaseRenderer};
+ use super::shaders::Shaders;
+ use crate::backend::tty::{TtyFrame, TtyRenderer, TtyRendererError};
+ 
+-// ponytail: no direct scanout while HDR is on.
+ pub struct HdrRender {
+     texture: BaseTexture,
+     damage_tracker: OutputDamageTracker,
+@@ -25,6 +25,8 @@ pub struct HdrRender {
+     age: usize,
+     id: Id,
+     damage: DamageBag<i32, Physical>,
++    hdr: Option<Hdr>,
++    night_light: Option<NightLight>,
+ }
+ 
+ #[derive(Debug)]
+@@ -33,7 +35,8 @@ pub struct HdrOutputElement {
+     size: Size<i32, Physical>,
+     id: Id,
+     damage: DamageSnapshot<i32, Physical>,
+-    hdr: Hdr,
++    hdr: Option<Hdr>,
++    night_light: Option<NightLight>,
+ }
+ 
+ impl HdrRender {
+@@ -42,7 +45,8 @@ impl HdrRender {
+         renderer: &mut TtyRenderer<'r>,
+         output: &Output,
+         elements: &[E],
+-        hdr: Hdr,
++        hdr: Option<Hdr>,
++        night_light: Option<NightLight>,
+     ) -> Result<(HdrOutputElement, RenderElementStates), TtyRendererError<'r>> {
+         let mode = output.current_mode().unwrap();
+         let size = output.current_transform().transform_size(mode.size);
+@@ -61,6 +65,8 @@ impl HdrRender {
+                 age: 0,
+                 id: Id::new(),
+                 damage: DamageBag::default(),
++                hdr,
++                night_light: night_light.clone(),
+             });
+         }
+         let this = this.as_mut().unwrap();
+@@ -83,12 +89,26 @@ impl HdrRender {
+             this.damage.add(damage.iter().copied());
+         }
+ 
++        let tint = |night_light: &Option<NightLight>| night_light.as_ref().map(|x| x.tint);
++        if this.hdr != hdr || tint(&this.night_light) != tint(&night_light) {
++            this.damage.add([Rectangle::from_size(size)]);
++        } else if this.night_light != night_light {
++            let old = this.night_light.iter().flat_map(|x| &x.exempt).copied();
++            let new = night_light.iter().flat_map(|x| &x.exempt).copied();
++            let removed = Rectangle::subtract_rects_many(old.clone(), new.clone());
++            let added = Rectangle::subtract_rects_many(new, old);
++            this.damage.add(removed.into_iter().chain(added));
++        }
++        this.hdr = hdr;
++        this.night_light = night_light.clone();
++
+         let elem = HdrOutputElement {
+             texture: this.texture.clone(),
+             size,
+             id: this.id.clone(),
+             damage: this.damage.snapshot(),
+             hdr,
++            night_light,
+         };
+         Ok((elem, res.states))
+     }
+@@ -143,6 +163,7 @@ impl<'render> RenderElement<TtyRenderer<'render>> for HdrOutputElement {
+     ) -> Result<(), TtyRendererError<'render>> {
+         let frame = frame.as_base_frame();
+         let program = Shaders::get_from_frame(frame).hdr_output.clone();
++        let tint = self.night_light.as_ref().map_or([1.; 3], |x| x.tint);
+         frame.render_texture_from_to(
+             &self.texture,
+             src,
+@@ -152,8 +173,44 @@ impl<'render> RenderElement<TtyRenderer<'render>> for HdrOutputElement {
+             Transform::Normal,
+             1.,
+             program.as_ref(),
+-            &color::hdr_output_uniforms(self.hdr),
++            &color::hdr_output_uniforms(self.hdr, tint),
+         )?;
++
++        let Some(night_light) = &self.night_light else {
++            return Ok(());
++        };
++        let uniforms = color::hdr_output_uniforms(self.hdr, [1.; 3]);
++        let ratio = src.size / dst.size.to_f64();
++        for rect in &night_light.exempt {
++            let damage: Vec<_> = damage
++                .iter()
++                .filter_map(|damage| damage.intersection(*rect))
++                .map(|mut damage| {
++                    damage.loc -= rect.loc;
++                    damage
++                })
++                .collect();
++            if damage.is_empty() {
++                continue;
++            }
++            let loc = rect.loc.to_f64().upscale(ratio);
++            let size = rect.size.to_f64().upscale(ratio);
++            let src = Rectangle::new(
++                src.loc + Point::from((loc.x, loc.y)),
++                Size::from((size.w, size.h)),
++            );
++            frame.render_texture_from_to(
++                &self.texture,
++                src,
++                Rectangle::new(dst.loc + rect.loc, rect.size),
++                &damage,
++                &[Rectangle::from_size(rect.size)],
++                Transform::Normal,
++                1.,
++                program.as_ref(),
++                &uniforms,
++            )?;
++        }
+         Ok(())
+     }
+ }
+diff --git a/src/render_helpers/mod.rs b/src/render_helpers/mod.rs
+index 9a53b42..bf1a092 100644
+--- a/src/render_helpers/mod.rs
++++ b/src/render_helpers/mod.rs
+@@ -36,6 +36,7 @@ pub mod framebuffer_effect;
+ pub mod gradient_fade_texture;
+ pub mod hdr_output;
+ pub mod memory;
++pub mod night_light;
+ pub mod offscreen;
+ pub mod primary_gpu_texture;
+ pub mod render_elements;
+diff --git a/src/render_helpers/night_light.rs b/src/render_helpers/night_light.rs
+new file mode 100644
+index 0000000..84c407b
+--- /dev/null
++++ b/src/render_helpers/night_light.rs
+@@ -0,0 +1,202 @@
++use std::collections::HashMap;
++
++use smithay::backend::renderer::element::{Element, Id};
++use smithay::backend::renderer::utils::RendererSurfaceStateUserData;
++use smithay::utils::{Buffer, Physical, Point, Rectangle, Scale, Size};
++use smithay::wayland::compositor::SurfaceData;
++
++use crate::protocols::night_light::surface_exempt_region;
++
++#[derive(Debug, Clone, PartialEq)]
++pub enum Exempt {
++    Nothing,
++    Whole,
++    Parts(Vec<Rectangle<f64, Buffer>>),
++}
++
++#[derive(Debug, Clone, PartialEq)]
++pub struct NightLight {
++    pub tint: [f32; 3],
++    pub exempt: Vec<Rectangle<i32, Physical>>,
++}
++
++pub fn ramp_gains(ramp: &[u16]) -> Option<[f32; 3]> {
++    let size = ramp.len() / 3;
++    if size == 0 {
++        return None;
++    }
++    let gains = [1, 2, 3].map(|channel| f32::from(ramp[channel * size - 1]) / 65535.);
++    gains.iter().any(|gain| *gain < 0.999).then_some(gains)
++}
++
++pub fn exempt_parts(states: &SurfaceData) -> Exempt {
++    transformed_parts(states).map_or(Exempt::Nothing, Exempt::Parts)
++}
++
++fn transformed_parts(states: &SurfaceData) -> Option<Vec<Rectangle<f64, Buffer>>> {
++    let region = surface_exempt_region(states);
++    if region.is_empty() {
++        return None;
++    }
++    let data = states.data_map.get::<RendererSurfaceStateUserData>()?;
++    let state = data.lock().unwrap();
++    let view = state.view()?;
++    let buffer_size = state.buffer_size()?.to_f64();
++    let ratio = view.src.size / view.dst.to_f64();
++    let parts = region
++        .into_iter()
++        .map(|rect| {
++            let mut rect = rect.to_f64().upscale(ratio);
++            rect.loc += view.src.loc;
++            rect.to_buffer(
++                f64::from(state.buffer_scale()),
++                state.buffer_transform(),
++                &buffer_size,
++            )
++        })
++        .collect();
++    Some(parts)
++}
++
++pub fn exempt_on_output<E: Element>(
++    elements: &[E],
++    scale: Scale<f64>,
++    output_size: Size<i32, Physical>,
++    clients: &HashMap<Id, Exempt>,
++) -> Vec<Rectangle<i32, Physical>> {
++    let output = Rectangle::from_size(output_size);
++    let mut above = Vec::new();
++    let mut regions = Vec::new();
++    for element in elements {
++        let geometry = element.geometry(scale);
++        let client = clients.get(element.id());
++        let visible = match client {
++            Some(Exempt::Whole) => vec![geometry],
++            Some(Exempt::Parts(parts)) => {
++                let src = element.src();
++                let ratio: Scale<f64> = geometry.size.to_f64() / src.size;
++                parts
++                    .iter()
++                    .filter_map(|part| part.intersection(src))
++                    .map(|part| {
++                        let loc = part.loc - src.loc;
++                        let loc = Point::<f64, Physical>::from((loc.x, loc.y)).upscale(ratio);
++                        let size = Size::<f64, Physical>::from((part.size.w, part.size.h));
++                        let mut rect = Rectangle::new(loc, size.upscale(ratio)).to_i32_round();
++                        rect.loc += geometry.loc;
++                        rect
++                    })
++                    .collect()
++            }
++            Some(Exempt::Nothing) | None => Vec::new(),
++        };
++        let visible = visible
++            .into_iter()
++            .filter_map(|rect| rect.intersection(output))
++            .filter(|rect| !rect.is_empty());
++        let visible = Rectangle::subtract_rects_many(visible, above.iter().copied());
++        regions = Rectangle::subtract_rects_many_in_place(regions, visible.iter().copied());
++        regions.extend(visible);
++
++        let opaque = element.opaque_regions(scale);
++        if client.is_some() && opaque.is_empty() && !geometry.contains_rect(output) {
++            above.push(geometry);
++        }
++        above.extend(opaque.iter().map(|rect| {
++            let mut rect = *rect;
++            rect.loc += geometry.loc;
++            rect
++        }));
++    }
++    regions
++}
++
++#[cfg(test)]
++mod tests {
++    use smithay::backend::renderer::element::solid::SolidColorRenderElement;
++    use smithay::backend::renderer::element::Kind;
++    use smithay::backend::renderer::utils::CommitCounter;
++    use smithay::backend::renderer::Color32F;
++
++    use super::*;
++
++    fn rect(x: i32, y: i32, w: i32, h: i32) -> Rectangle<i32, Physical> {
++        Rectangle::new((x, y).into(), (w, h).into())
++    }
++
++    fn element(geometry: Rectangle<i32, Physical>, alpha: f32) -> SolidColorRenderElement {
++        SolidColorRenderElement::new(
++            Id::new(),
++            geometry,
++            CommitCounter::default(),
++            Color32F::new(alpha, alpha, alpha, alpha),
++            Kind::Unspecified,
++        )
++    }
++
++    fn area(rects: &[Rectangle<i32, Physical>]) -> i32 {
++        rects.iter().map(|rect| rect.size.w * rect.size.h).sum()
++    }
++
++    fn exempt_area(elements: &[SolidColorRenderElement], exempt: usize) -> i32 {
++        let mut map: HashMap<_, _> = elements
++            .iter()
++            .map(|element| (element.id().clone(), Exempt::Nothing))
++            .collect();
++        map.insert(elements[exempt].id().clone(), Exempt::Whole);
++        let rects = exempt_on_output(elements, Scale::from(2.), (100, 100).into(), &map);
++        area(&rects)
++    }
++
++    #[test]
++    fn windows_above_keep_the_tint() {
++        let window = element(rect(10, 10, 50, 50), 1.);
++        assert_eq!(exempt_area(&[window.clone()], 0), 2500);
++        let opaque = element(rect(10, 10, 10, 10), 1.);
++        assert_eq!(exempt_area(&[opaque, window.clone()], 1), 2400);
++        let panel = element(rect(10, 10, 10, 10), 0.5);
++        assert_eq!(exempt_area(&[panel, window.clone()], 1), 2400);
++        let overlay = element(rect(0, 0, 100, 100), 0.5);
++        assert_eq!(exempt_area(&[overlay, window.clone()], 1), 2500);
++        let below = element(rect(0, 0, 100, 100), 1.);
++        assert_eq!(exempt_area(&[window, below], 0), 2500);
++    }
++
++    #[test]
++    fn cursor_and_shadow_do_not_restore_the_tint() {
++        let window = element(rect(10, 10, 50, 50), 1.);
++        let shadow = element(rect(10, 10, 10, 10), 0.5);
++        let map = HashMap::from([(window.id().clone(), Exempt::Whole)]);
++        let elements = [shadow, window];
++        let rects = exempt_on_output(&elements, Scale::from(1.), (100, 100).into(), &map);
++        assert_eq!(area(&rects), 2500);
++    }
++
++    #[test]
++    fn off_screen_part_is_ignored() {
++        let window = element(rect(90, 0, 50, 50), 1.);
++        assert_eq!(exempt_area(&[window], 0), 500);
++    }
++
++    #[test]
++    fn parts_follow_position_and_scale() {
++        let window = element(rect(20, 20, 40, 40), 1.);
++        let src = window.src();
++        let part = Rectangle::new(
++            (src.loc.x + src.size.w / 2., src.loc.y).into(),
++            (src.size.w / 2., src.size.h / 2.).into(),
++        );
++        let map = HashMap::from([(window.id().clone(), Exempt::Parts(vec![part]))]);
++        let rects = exempt_on_output(&[window], Scale::from(1.), (100, 100).into(), &map);
++        assert_eq!(rects, [rect(40, 20, 20, 20)]);
++    }
++
++    #[test]
++    fn ramp_gains_use_the_top_of_each_channel() {
++        assert_eq!(ramp_gains(&[0, 65535, 0, 65535, 0, 65535]), None);
++        assert_eq!(ramp_gains(&[]), None);
++        let gains = ramp_gains(&[0, 65535, 0, 32768, 0, 16384]).unwrap();
++        assert_eq!(gains[0], 1.);
++        assert!((gains[1] - 0.5).abs() < 0.001 && (gains[2] - 0.25).abs() < 0.001);
++    }
++}
+diff --git a/src/render_helpers/shaders/hdr_output.frag b/src/render_helpers/shaders/hdr_output.frag
+index 7275cac..eafb77c 100644
+--- a/src/render_helpers/shaders/hdr_output.frag
++++ b/src/render_helpers/shaders/hdr_output.frag
+@@ -22,15 +22,18 @@ uniform float tint;
+ 
+ uniform mat3 hdr_mat;
+ uniform float hdr_edr;
++uniform vec3 night_light;
+ 
+ void main() {
+-    vec3 c = texture2D(tex, v_coords).rgb;
+-    c = max(hdr_mat * (sign(c) * pow(abs(c), vec3(2.2))), 0.0);
++    vec3 c = texture2D(tex, v_coords).rgb * night_light;
++
++    if (hdr_edr >= 0.0)
++        c = max(hdr_mat * (sign(c) * pow(abs(c), vec3(2.2))), 0.0);
+ 
+     if (hdr_edr == 1.0) {
+         // sRGB-encoded, 1.0 is peak; the display's EDR gain lifts SDR white back up.
+         c = mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+-    } else {
++    } else if (hdr_edr == 0.0) {
+         vec3 p = pow(c, vec3(0.1593017578125));
+         c = pow((0.8359375 + 18.8515625 * p) / (1.0 + 18.6875 * p), vec3(78.84375));
+     }
+diff --git a/src/render_helpers/shaders/mod.rs b/src/render_helpers/shaders/mod.rs
+index 82b4bd9..6b46574 100644
+--- a/src/render_helpers/shaders/mod.rs
++++ b/src/render_helpers/shaders/mod.rs
+@@ -177,6 +177,7 @@ impl Shaders {
+                 &[
+                     UniformName::new("hdr_mat", UniformType::Matrix3x3),
+                     UniformName::new("hdr_edr", UniformType::_1f),
++                    UniformName::new("night_light", UniformType::_3f),
+                 ],
+             )
+             .map_err(|err| {
+diff --git a/src/window/mod.rs b/src/window/mod.rs
+index 933d64e..bf85cc1 100644
+--- a/src/window/mod.rs
++++ b/src/window/mod.rs
+@@ -133,6 +133,8 @@ pub struct ResolvedWindowRules {
+     /// Keep sending frame callbacks at this FPS even when this window is invisible.
+     pub offscreen_fps: f64,
+ 
++    pub night_light_exempt: Option<bool>,
++
+     /// Background effect configuration.
+     pub background_effect: BackgroundEffect,
+ 
+@@ -339,6 +341,9 @@ impl ResolvedWindowRules {
+                 if let Some(x) = rule.tiled_state {
+                     resolved.tiled_state = Some(x);
+                 }
++                if let Some(x) = rule.night_light_exempt {
++                    resolved.night_light_exempt = Some(x);
++                }
+                 if let Some(x) = rule.offscreen_fps {
+                     resolved.offscreen_fps = x.0;
+                 }
