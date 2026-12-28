@@ -1,8 +1,8 @@
 %global _name swayimg
 %global tag 5.7
-%global bumpver 7
+%global bumpver 8
 
-%global commit f89e98fe5f977463b4ad73d30d4260aff78fde93
+%global commit 0effe2daecd1872ec09e86cbea647b7042ddf96f
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           %{_name}-git
@@ -114,6 +114,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/swayimg.desktop
 
 
 %changelog
+* Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^8.git.0effe2d-1
+- Update to commit 0effe2daecd1872ec09e86cbea647b7042ddf96f
+- Rebase GPU and configure patches
+
 * Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^7.git.f89e98f-1
 - Update to commit f89e98fe5f977463b4ad73d30d4260aff78fde93
 - Rebase configure patch, redraw fixed upstream
