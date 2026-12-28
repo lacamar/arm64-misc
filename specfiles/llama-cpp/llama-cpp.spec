@@ -17,7 +17,7 @@ Name:           llama-cpp
 
 License:        MIT AND Apache-2.0 AND LicenseRef-Fedora-Public-Domain
 Version:        b13742
-Release:        1%{?dist}
+Release:        2%{?dist}
 
 URL:            https://github.com/ggerganov/llama.cpp
 Source0:        %{url}/archive/%{version}.tar.gz#/llama.cpp-%{version}.tar.gz
@@ -169,6 +169,15 @@ rm -f %{buildroot}/usr/lib64/libllama-*-impl.so-*.debug
 %{_libdir}/pkgconfig/llama.pc
 
 %changelog
+* Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - b13742-2
+- dnglab 0.9.0-1: ported all five patches to 0.9.0, kept --full-size-preview and auto-bright behaviour
+- Fix mesa-git source unpacking
+- Update swayimg-git to cd9f912 and drop 0007-font-glyph-overhang.patch, which upstream now implements
+- the remaining patches apply unchanged
+- yazi-git: update to e6de697 and fix the build with Rust 1.100.1 (enable slice_split_once and vec_try
+- Bump swayimg-git to f89e98f and rebase the 0009 configure patch
+- the same-size redraw is now upstream
+
 * Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - b13742-1
 - Update to b13742
 
