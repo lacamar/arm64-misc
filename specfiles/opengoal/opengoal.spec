@@ -9,7 +9,7 @@
 
 Name:           opengoal
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Native PC port of the Jak and Daxter trilogy (GOAL compiler, runtime, decompiler)
 License:        ISC
 URL:            https://github.com/open-goal/jak-project
@@ -72,6 +72,15 @@ echo v%{tag} > %{buildroot}%{_libdir}/%{name}/VERSION
 %{_libdir}/%{name}
 
 %changelog
+* Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.3^1.git.b41d85c-2
+- dnglab 0.9.0-1: ported all five patches to 0.9.0, kept --full-size-preview and auto-bright behaviour
+- Fix mesa-git source unpacking
+- Update swayimg-git to cd9f912 and drop 0007-font-glyph-overhang.patch, which upstream now implements
+- the remaining patches apply unchanged
+- yazi-git: update to e6de697 and fix the build with Rust 1.100.1 (enable slice_split_once and vec_try
+- Bump swayimg-git to f89e98f and rebase the 0009 configure patch
+- the same-size redraw is now upstream
+
 * Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.3^1.git.b41d85c-1
 - Update to commit b41d85cdb1f0446dbb552daaf0a65af0ead3e920
 
