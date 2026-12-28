@@ -16,7 +16,7 @@ Name:           llama-cpp
 # This is the main license
 
 License:        MIT AND Apache-2.0 AND LicenseRef-Fedora-Public-Domain
-Version:        b13735
+Version:        b13742
 Release:        1%{?dist}
 
 URL:            https://github.com/ggerganov/llama.cpp
@@ -169,6 +169,9 @@ rm -f %{buildroot}/usr/lib64/libllama-*-impl.so-*.debug
 %{_libdir}/pkgconfig/llama.pc
 
 %changelog
+* Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - b13742-1
+- Update to b13742
+
 * Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - b13735-1
 - Update to b13735
 
