@@ -8,7 +8,7 @@
 
 Name: %{_name}-git
 Version: %{tag}^%{bumpver}.git.%{shortcommit}
-Release: 1%{?dist}
+Release: 2%{?dist}
 Conflicts: %{_name}
 Provides: %{_name} = %{version}-%{release}
 
@@ -61,6 +61,15 @@ install -Dm644 assets/yazi.desktop \
 
 
 %changelog
+* Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^19.git.e6de697-2
+- dnglab 0.9.0-1: ported all five patches to 0.9.0, kept --full-size-preview and auto-bright behaviour
+- Fix mesa-git source unpacking
+- Update swayimg-git to cd9f912 and drop 0007-font-glyph-overhang.patch, which upstream now implements
+- the remaining patches apply unchanged
+- yazi-git: update to e6de697 and fix the build with Rust 1.100.1 (enable slice_split_once and vec_try
+- Bump swayimg-git to f89e98f and rebase the 0009 configure patch
+- the same-size redraw is now upstream
+
 * Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^19.git.e6de697-1
 - Update to commit e6de69750c878d626c079f191f30904db95efff2
 - Fix build with Rust 1.100
