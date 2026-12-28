@@ -16,8 +16,8 @@ Name:           llama-cpp
 # This is the main license
 
 License:        MIT AND Apache-2.0 AND LicenseRef-Fedora-Public-Domain
-Version:        b13742
-Release:        2%{?dist}
+Version:        b13758
+Release:        1%{?dist}
 
 URL:            https://github.com/ggerganov/llama.cpp
 Source0:        %{url}/archive/%{version}.tar.gz#/llama.cpp-%{version}.tar.gz
@@ -169,6 +169,9 @@ rm -f %{buildroot}/usr/lib64/libllama-*-impl.so-*.debug
 %{_libdir}/pkgconfig/llama.pc
 
 %changelog
+* Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - b13758-1
+- Update to b13758
+
 * Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - b13742-2
 - dnglab 0.9.0-1: ported all five patches to 0.9.0, kept --full-size-preview and auto-bright behaviour
 - Fix mesa-git source unpacking
