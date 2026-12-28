@@ -1,13 +1,13 @@
 %global _name swayimg
 %global tag 5.7
-%global bumpver 6
+%global bumpver 7
 
-%global commit 2572cc90033dbe0d534b82d5e84adc9b1108843b
+%global commit f89e98fe5f977463b4ad73d30d4260aff78fde93
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           %{_name}-git
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Conflicts:      %{_name}
 Provides:       %{_name} = %{version}-%{release}
 Summary:        Lightweight image viewer for Wayland display servers
@@ -114,6 +114,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/swayimg.desktop
 
 
 %changelog
+* Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^7.git.f89e98f-1
+- Update to commit f89e98fe5f977463b4ad73d30d4260aff78fde93
+- Rebase configure patch, redraw fixed upstream
+
 * Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 5.7^6.git.2572cc9-2
 - Fix missing window on scaled outputs
 - Exit on lost Wayland connection

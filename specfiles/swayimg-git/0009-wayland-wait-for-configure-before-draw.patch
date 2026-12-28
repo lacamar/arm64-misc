@@ -1,8 +1,8 @@
 diff --git a/src/ui_wayland.cpp b/src/ui_wayland.cpp
-index a37dea4..b570490 100644
+index 3bc6ae3..10dc3d6 100644
 --- a/src/ui_wayland.cpp
 +++ b/src/ui_wayland.cpp
-@@ -685,17 +685,17 @@ public:
+@@ -685,6 +685,8 @@ public:
          UiWayland* ui = reinterpret_cast<UiWayland*>(data);
          const Size window = ui->get_window_size();
  
@@ -11,22 +11,7 @@ index a37dea4..b570490 100644
          if (ui->wl.viewport) {
              wp_viewport_set_destination(ui->wl.viewport, ui->width, ui->height);
          }
- 
--        if (window.width == ui->wnd_buffer.width() &&
--            window.height == ui->wnd_buffer.height()) {
--            return; // reuse existing buffer
-+        if (window.width != ui->wnd_buffer.width() ||
-+            window.height != ui->wnd_buffer.height()) {
-+            Application::self().add_event(
-+                AppEvent::WindowResize { ui->get_window_size() });
-         }
--
--        Application::self().add_event(
--            AppEvent::WindowResize { ui->get_window_size() });
-         Application::self().add_event(AppEvent::WindowRedraw {});
-     }
- 
-@@ -1336,8 +1336,13 @@ void UiWayland::run()
+@@ -1337,8 +1339,13 @@ void UiWayland::run()
               },
          };
  
@@ -41,7 +26,7 @@ index a37dea4..b570490 100644
              // prepare to read wayland events
              while (wl_display_prepare_read(wl.display) != 0) {
                  wl_display_dispatch_pending(wl.display);
-@@ -1494,6 +1499,9 @@ Point UiWayland::get_mouse()
+@@ -1495,6 +1502,9 @@ Point UiWayland::get_mouse()
  
  Pixmap* UiWayland::lock_surface()
  {
