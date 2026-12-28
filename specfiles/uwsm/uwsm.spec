@@ -1,6 +1,6 @@
 Name:           uwsm
 Version:        0.28.0
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Universal Wayland Session Manager
 
 License:        MIT
@@ -84,6 +84,15 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 %{_libexecdir}/uwsm/signal-handler.sh
 
 %changelog
+* Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 0.28.0-3
+- dnglab 0.9.0-1: ported all five patches to 0.9.0, kept --full-size-preview and auto-bright behaviour
+- Fix mesa-git source unpacking
+- Update swayimg-git to cd9f912 and drop 0007-font-glyph-overhang.patch, which upstream now implements
+- the remaining patches apply unchanged
+- yazi-git: update to e6de697 and fix the build with Rust 1.100.1 (enable slice_split_once and vec_try
+- Bump swayimg-git to f89e98f and rebase the 0009 configure patch
+- the same-size redraw is now upstream
+
 * Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 0.28.0-2
 - Package systemd app drop-ins
 
