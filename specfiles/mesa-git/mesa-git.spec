@@ -43,9 +43,9 @@
 
 Name:           mesa
 Summary:        Mesa graphics libraries
-%global commit dd5574cdd7788214e386b100aff669afe0bd6594
+%global commit 7a4b009ba4ec0c57f04bd394ccc35195bf210782
 %global shortcommit %{sub %{commit} 1 8}
-%global bumpver 37
+%global bumpver 38
 %global ver 27.0.0
 Version:        %{ver}~%{bumpver}.git.%{shortcommit}
 Release:        3%{?dist}
@@ -615,6 +615,9 @@ ln -s libGLX_mesa.so.0 %{buildroot}%{_libdir}/libGLX_system.so.0
 %endif
 
 %changelog
+* Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~38.git.7a4b009b-3
+- Update to commit 7a4b009ba4ec0c57f04bd394ccc35195bf210782
+
 * Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 27.0.0~37.git.dd5574cd-3
 - dnglab 0.9.0-1: ported all five patches to 0.9.0, kept --full-size-preview and auto-bright behaviour
 - Fix mesa-git source unpacking
