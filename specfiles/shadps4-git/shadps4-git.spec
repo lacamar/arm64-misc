@@ -13,7 +13,7 @@
 Name:           %{_name}-git
 Epoch:          1
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        PlayStation 4 emulator (native aarch64 port using box64 dynarec)
 License:        GPL-2.0-or-later
 URL:            https://github.com/shadps4-emu/shadPS4
@@ -170,6 +170,15 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/net.shadps4.shadPS4.d
 %{_datadir}/icons/hicolor/512x512/apps/net.shadps4.shadPS4.png
 
 %changelog
+* Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 0.22.0^24.git.cc8e058-2
+- dnglab 0.9.0-1: ported all five patches to 0.9.0, kept --full-size-preview and auto-bright behaviour
+- Fix mesa-git source unpacking
+- Update swayimg-git to cd9f912 and drop 0007-font-glyph-overhang.patch, which upstream now implements
+- the remaining patches apply unchanged
+- yazi-git: update to e6de697 and fix the build with Rust 1.100.1 (enable slice_split_once and vec_try
+- Bump swayimg-git to f89e98f and rebase the 0009 configure patch
+- the same-size redraw is now upstream
+
 * Sun Dec 27 2026 Lachlan Marie <lchlnm@pm.me> - 0.22.0^24.git.cc8e058-1
 - Update to commit cc8e0583ecf37cfe1f6c48934e055ba8bda1196c
 
