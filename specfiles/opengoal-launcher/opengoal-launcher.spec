@@ -1,6 +1,6 @@
-%global tag 2.13.2
+%global tag 2.13.3
 %global bumpver 0
-%global commit e4b51d117ece59d8c4c174c14bcbac3eb97c1748
+%global commit 40ab350f76ff3dc45def1fb46f4ebe3fe6a08c41
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 %global debug_package %{nil}
@@ -10,7 +10,7 @@
 
 Name:           opengoal-launcher
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Summary:        Launcher for OpenGOAL (Jak and Daxter trilogy PC port)
 License:        ISC
 URL:            https://github.com/open-goal/launcher
@@ -109,6 +109,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 %{_datadir}/icons/hicolor/*/apps/*.png
 
 %changelog
+* Tue Dec 29 2026 Lachlan Marie <lchlnm@pm.me> - 2.13.3^0.git.40ab350-1
+- Update to 2.13.3
+
 * Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 2.13.2^0.git.e4b51d1-2
 - dnglab 0.9.0-1: ported all five patches to 0.9.0, kept --full-size-preview and auto-bright behaviour
 - Fix mesa-git source unpacking
