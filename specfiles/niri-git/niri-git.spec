@@ -24,9 +24,9 @@
 # Convince rust-srpm-macros to use Cargo.lock with the Smithay commit.
 %global __cargo_common_opts %{?_smp_mflags} -Z avoid-dev-deps --locked
 
-%global bumpver 42
+%global bumpver 43
 %global tag 26.04
-%global commit d6754e6ceac9fcbb19c7fd573799d457400b2a3e
+%global commit 3a0642fb493f66083c593bc0ec578437168b7550
 %global shortcommit %{sub %{commit} 1 8}
 %global smithay_commit 907cdaa774f9d7d62a2767a4de98bd4c6780df12
 
@@ -195,6 +195,9 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Tue Dec 29 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^43.git.3a0642fb-2
+- Update to commit 3a0642fb493f66083c593bc0ec578437168b7550
+
 * Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^42.git.d6754e6c-2
 - dnglab 0.9.0-1: ported all five patches to 0.9.0, kept --full-size-preview and auto-bright behaviour
 - Fix mesa-git source unpacking
