@@ -37,6 +37,7 @@ cpu_ms() {
     set -- ${stat##*) }
     echo $(((${12} + ${13}) * 1000 / $(getconf CLK_TCK)))
 }
+sched_us() { awk '{ ns += $1 } END { printf "%d\n", ns / 1000 }' "/proc/$1/task/"*/schedstat; }
 LIB
 . "$tmp/lib"
 
@@ -72,14 +73,16 @@ case $1 in
         printf '\e[?25l'
         pause 1
         LINES=$(tput lines)
+        [[ $1 != cell ]] || head -n $((LINES - 1)) "$BENCH_TMP/text"
         drain
-        cpu=$(cpu_ms "$BENCH_PID") wall=$(now_ms)
+        pause 0.2
+        cpu=$(cpu_ms "$BENCH_PID") sched=$(sched_us "$BENCH_PID") wall=$(now_ms)
         case $1 in
             cell | scroll) "$1" ;;
             cat) cat "$BENCH_TMP/sgr" ;;
         esac
         drain
-        echo "$(($(cpu_ms "$BENCH_PID") - cpu)) $(($(now_ms) - wall))" > "$BENCH_TMP/result"
+        echo "$(($(cpu_ms "$BENCH_PID") - cpu)) $(($(sched_us "$BENCH_PID") - sched)) $(($(now_ms) - wall))" > "$BENCH_TMP/result"
         ;;
 esac
 PAYLOAD
@@ -127,7 +130,7 @@ fast_cpus=$(awk '
 fast_cpus=${fast_cpus:-0-$(($(nproc --all) - 1))}
 
 client() { timeout 60 "$build/footclient" -s "$tmp/s.sock" "$@"; }
-row() { printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$@"; }
+row() { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$@"; }
 vulkan_ok() {
     grep -q 'Vulkan renderer enabled' "$tmp/foot.log" &&
         ! grep -Eq '(err|warn): vulkan' "$tmp/foot.log"
@@ -183,35 +186,36 @@ open_tabs() {
 }
 
 sample_until() {
-    local cpu wall runs left
-    cpu=$(cpu_ms "$foot_pid") wall=$(now_ms) runs=$(wc -l < "$tmp/runs")
+    local cpu sched wall runs left
+    cpu=$(cpu_ms "$foot_pid") sched=$(sched_us "$foot_pid") wall=$(now_ms) runs=$(wc -l < "$tmp/runs")
     left=$(($1 > wall ? $1 - wall : 0))
     sleep "$((left / 1000)).$(printf %03d $((left % 1000)))"
     sampled_cpu=$(cpu_ms "$foot_pid") || die 'foot exited'
     sampled_cpu=$((sampled_cpu - cpu))
+    sampled_sched=$(($(sched_us "$foot_pid") - sched))
     sampled_wall=$(($(now_ms) - wall))
     sampled_runs=$(($(wc -l < "$tmp/runs") - runs))
 }
 
 run_case() {
-    local renderer=$1 case=$2 cpu wall i boundary period=$((save_interval * 1000)) rows=()
+    local renderer=$1 case=$2 cpu sched wall i boundary period=$((save_interval * 1000)) rows=()
     start_foot "$renderer" "$case"
     if [[ $renderer == vulkan ]] && ! vulkan_ok; then
-        row "$case" "$renderer" - SKIP - -
+        row "$case" "$renderer" - SKIP - - -
         stop_foot
         return
     fi
     case $case in
         cell | scroll | cat)
             client bash -c 'BENCH_PID=$1 exec bash "$2" "$3"' - "$foot_pid" "$tmp/payload" "$case"
-            read -r cpu wall < "$tmp/result" || die "$case gave no result"
-            rows=("$(row "$case" "$renderer" - "$cpu" "$wall" -)")
+            read -r cpu sched wall < "$tmp/result" || die "$case gave no result"
+            rows=("$(row "$case" "$renderer" - "$cpu" "$sched" "$wall" -)")
             ;;
         spinner)
             open_tabs busy
             sleep 1
             sample_until $(($(now_ms) + 10000))
-            rows=("$(row "$case" "$renderer" - "$sampled_cpu" "$sampled_wall" -)")
+            rows=("$(row "$case" "$renderer" - "$sampled_cpu" "$sampled_sched" "$sampled_wall" -)")
             ;;
         saves)
             open_tabs idle
@@ -219,18 +223,18 @@ run_case() {
             sample_until "$boundary"
             for ((i = 1; i <= save_samples; i++)); do
                 sample_until $((boundary + i * period))
-                rows+=("$(row "$case" "$renderer" "$i" "$sampled_cpu" "$sampled_wall" "$sampled_runs")")
+                rows+=("$(row "$case" "$renderer" "$i" "$sampled_cpu" "$sampled_sched" "$sampled_wall" "$sampled_runs")")
             done
             ;;
     esac
     if [[ $renderer == vulkan ]] && ! vulkan_ok; then
-        rows=("$(row "$case" "$renderer" - SKIP - -)")
+        rows=("$(row "$case" "$renderer" - SKIP - - -)")
     fi
     printf '%s\n' "${rows[@]}"
     stop_foot
 }
 
-row case renderer interval cpu_ms wall_ms rule_runs
+row case renderer interval cpu_ms sched_us wall_ms rule_runs
 for renderer; do
     for case in "${cases[@]}"; do
         run_case "$renderer" "$case"
