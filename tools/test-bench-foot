@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -u
+bench=$(dirname "$0")/bench-foot
+for tool in sway foot footclient; do
+    [[ -x /usr/bin/$tool ]] || { echo "SKIP bench-foot: no $tool"; exit 0; }
+done
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/work" || exit 1
+
+TMPDIR=$tmp/work VK_DRIVER_FILES=/dev/null VK_ICD_FILENAMES=/dev/null \
+    "$bench" /usr/bin vulkan > "$tmp/out" 2> "$tmp/err"
+status=$?
+if grep -q 'sway did not start' "$tmp/err"; then
+    echo 'SKIP bench-foot: no GPU for sway'
+    exit 0
+fi
+[[ $status == 0 ]] || { echo "FAIL bench-foot: exit $status"; cat "$tmp/err"; exit 1; }
+want=$(printf '%s\tvulkan\t-\tSKIP\t-\t-\n' cell scroll cat spinner saves)
+got=$(tail -n +2 "$tmp/out")
+[[ $got == "$want" ]] || { echo 'FAIL bench-foot: pixman numbers reported as vulkan'; echo "$got"; exit 1; }
+[[ -z $(ls -A "$tmp/work") ]] || { echo 'FAIL bench-foot: temporary directory remains'; exit 1; }
+if pgrep -af "$tmp/work"; then
+    echo 'FAIL bench-foot: processes remain'
+    exit 1
+fi
+echo 'ok   bench-foot'

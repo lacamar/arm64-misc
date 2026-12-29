@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+set -u
+build=$(realpath "${1:?usage: bench-foot FOOT_BUILD_DIR [pixman|vulkan]...}") || exit 1
+shift
+[[ $# -gt 0 ]] || set -- pixman vulkan
+for renderer; do
+    [[ $renderer == pixman || $renderer == vulkan ]] || { echo "unknown renderer: $renderer" >&2; exit 2; }
+done
+[[ -x $build/foot && -x $build/footclient ]] || { echo "no foot and footclient in $build" >&2; exit 1; }
+
+cases=(cell scroll cat spinner saves)
+tabs=10
+save_interval=2
+save_samples=3
+foot_pid='' sway_pid=''
+tmp=$(mktemp -d) || exit 1
+cleanup() {
+    kill $foot_pid $sway_pid 2>/dev/null
+    wait
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+die() { echo "bench-foot: $*" >&2; exit 1; }
+
+mkdir -m700 "$tmp/rt" || exit 1
+export HOME=$tmp XDG_RUNTIME_DIR=$tmp/rt XDG_CONFIG_HOME=$tmp/config XDG_CACHE_HOME=$tmp/cache
+export XDG_DATA_HOME=$tmp/data XDG_STATE_HOME=$tmp/state LC_ALL=C.UTF-8
+unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET SWAYSOCK I3SOCK NIRI_SOCKET DBUS_SESSION_BUS_ADDRESS
+
+cat > "$tmp/lib" <<'LIB'
+now_ms() { local t=${EPOCHREALTIME/[.,]/}; echo $((t / 1000)); }
+cpu_ms() {
+    local stat
+    read -r stat < "/proc/$1/stat" || return 1
+    set -- ${stat##*) }
+    echo $(((${12} + ${13}) * 1000 / $(getconf CLK_TCK)))
+}
+LIB
+. "$tmp/lib"
+
+cat > "$tmp/payload" <<'PAYLOAD'
+. "$BENCH_TMP/lib"
+stty -echo -icanon
+exec 3<> <(:)
+pause() { read -rt "$1" -u 3; }
+drain() { printf '\e[6n'; IFS= read -rsd R; }
+cell() {
+    local i
+    for ((i = 0; i < 120; i++)); do
+        printf '\e[20;60H%d' $((i % 10))
+        pause 0.0333
+    done
+}
+scroll() {
+    local i
+    for ((i = 0; i < 120; i++)); do
+        head -n "$LINES" "$BENCH_TMP/text"
+        pause 0.0167
+    done
+}
+case $1 in
+    idle | busy)
+        cat "$BENCH_TMP/text"
+        [[ $1 == idle ]] || printf '\e]2;◐ busy\a'
+        drain
+        echo >> "$BENCH_TMP/ready"
+        read -r
+        ;;
+    *)
+        printf '\e[?25l'
+        pause 1
+        LINES=$(tput lines)
+        drain
+        cpu=$(cpu_ms "$BENCH_PID") wall=$(now_ms)
+        case $1 in
+            cell | scroll) "$1" ;;
+            cat) cat "$BENCH_TMP/sgr" ;;
+        esac
+        drain
+        echo "$(($(cpu_ms "$BENCH_PID") - cpu)) $(($(now_ms) - wall))" > "$BENCH_TMP/result"
+        ;;
+esac
+PAYLOAD
+
+awk 'BEGIN {
+    srand(1)
+    for (i = 0; i < 3000; i++) {
+        line = i
+        while (length(line) < 240) line = line " " int(rand() * 1e6)
+        print line
+    }
+}' > "$tmp/text"
+awk 'BEGIN {
+    srand(1)
+    for (i = 0; i < 20000; i++) {
+        line = ""
+        for (j = 0; j < 10; j++) {
+            pick = int(rand() * 4)
+            colour = int(rand() * 256)
+            if (pick == 0) sgr = 30 + colour % 8
+            else if (pick == 1) sgr = "1;38;5;" colour
+            else if (pick == 2) sgr = "3;4;48;2;" colour ";" 255 - colour ";80"
+            else sgr = "7"
+            line = line "\033[" sgr "m" int(rand() * 1e9) "\033[0m "
+        }
+        print line
+    }
+}' > "$tmp/chunk"
+for _ in {1..20}; do cat "$tmp/chunk"; done > "$tmp/sgr"
+
+printf 'xwayland disable\noutput HEADLESS-1 resolution 2560x1600\n' > "$tmp/sway.cfg"
+WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=gles2 \
+    sway -c "$tmp/sway.cfg" > "$tmp/sway.log" 2>&1 & sway_pid=$!
+for _ in {1..50}; do
+    [[ -S $tmp/rt/wayland-1 ]] && break
+    sleep 0.1
+done
+[[ -S $tmp/rt/wayland-1 ]] || die "sway did not start with gles2: $(tail -n1 "$tmp/sway.log")"
+export WAYLAND_DISPLAY=wayland-1
+
+fast_cpus=$(awk '
+    $1 > max { max = $1; list = "" }
+    $1 == max { split(FILENAME, part, "/"); list = list (list ? "," : "") substr(part[6], 4) }
+    END { print list }' /sys/devices/system/cpu/cpu[0-9]*/cpu_capacity 2>/dev/null)
+fast_cpus=${fast_cpus:-0-$(($(nproc --all) - 1))}
+
+client() { timeout 60 "$build/footclient" -s "$tmp/s.sock" "$@"; }
+row() { printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$@"; }
+vulkan_ok() {
+    grep -q 'Vulkan renderer enabled' "$tmp/foot.log" &&
+        ! grep -Eq '(err|warn): vulkan' "$tmp/foot.log"
+}
+
+start_foot() {
+    local save=no
+    [[ $2 != saves ]] || save=yes
+    rm -rf "$tmp/state" "$tmp/s.sock" "$tmp/ready" "$tmp/result"
+    : > "$tmp/ready"
+    : > "$tmp/runs"
+    cat > "$tmp/foot.ini" <<INI
+font=monospace:size=10
+[scrollback]
+lines=1000
+[session]
+save=$save
+save-interval=$save_interval
+scrollback-lines=1000
+[session-restore]
+bash=\$(echo >> $tmp/runs; echo bash)
+[tweak]
+renderer=$1
+INI
+    started=$(now_ms)
+    BENCH_TMP=$tmp taskset -c "$fast_cpus" "$build/foot" --server="$tmp/s.sock" -c "$tmp/foot.ini" -d info --log-no-syslog \
+        > "$tmp/foot.log" 2>&1 & foot_pid=$!
+    for _ in {1..50}; do
+        [[ -S $tmp/s.sock ]] && return
+        sleep 0.1
+    done
+    die "foot did not start: $(tail -n1 "$tmp/foot.log")"
+}
+
+stop_foot() {
+    kill "$foot_pid"
+    wait "$foot_pid"
+    foot_pid=''
+}
+
+open_tabs() {
+    local i kind=$1 args=(-N)
+    for ((i = 1; i <= tabs; i++)); do
+        client "${args[@]}" bash "$tmp/payload" "$kind" || die "cannot open tab $i"
+        for _ in {1..50}; do
+            [[ $(wc -l < "$tmp/ready") == "$i" ]] && break
+            sleep 0.1
+        done
+        [[ $(wc -l < "$tmp/ready") == "$i" ]] || die "tab $i is not ready"
+        kind=idle args=(-N --tab)
+    done
+    [[ $(client --ctl list | cut -f2 | sort | uniq -c | wc -l) == 1 ]] || die 'tabs are not in one window'
+}
+
+sample_until() {
+    local cpu wall runs left
+    cpu=$(cpu_ms "$foot_pid") wall=$(now_ms) runs=$(wc -l < "$tmp/runs")
+    left=$(($1 > wall ? $1 - wall : 0))
+    sleep "$((left / 1000)).$(printf %03d $((left % 1000)))"
+    sampled_cpu=$(cpu_ms "$foot_pid") || die 'foot exited'
+    sampled_cpu=$((sampled_cpu - cpu))
+    sampled_wall=$(($(now_ms) - wall))
+    sampled_runs=$(($(wc -l < "$tmp/runs") - runs))
+}
+
+run_case() {
+    local renderer=$1 case=$2 cpu wall i boundary period=$((save_interval * 1000)) rows=()
+    start_foot "$renderer" "$case"
+    if [[ $renderer == vulkan ]] && ! vulkan_ok; then
+        row "$case" "$renderer" - SKIP - -
+        stop_foot
+        return
+    fi
+    case $case in
+        cell | scroll | cat)
+            client bash -c 'BENCH_PID=$1 exec bash "$2" "$3"' - "$foot_pid" "$tmp/payload" "$case"
+            read -r cpu wall < "$tmp/result" || die "$case gave no result"
+            rows=("$(row "$case" "$renderer" - "$cpu" "$wall" -)")
+            ;;
+        spinner)
+            open_tabs busy
+            sleep 1
+            sample_until $(($(now_ms) + 10000))
+            rows=("$(row "$case" "$renderer" - "$sampled_cpu" "$sampled_wall" -)")
+            ;;
+        saves)
+            open_tabs idle
+            boundary=$((started + (($(now_ms) - started) / period + 1) * period + period / 2))
+            sample_until "$boundary"
+            for ((i = 1; i <= save_samples; i++)); do
+                sample_until $((boundary + i * period))
+                rows+=("$(row "$case" "$renderer" "$i" "$sampled_cpu" "$sampled_wall" "$sampled_runs")")
+            done
+            ;;
+    esac
+    if [[ $renderer == vulkan ]] && ! vulkan_ok; then
+        rows=("$(row "$case" "$renderer" - SKIP - -)")
+    fi
+    printf '%s\n' "${rows[@]}"
+    stop_foot
+}
+
+row case renderer interval cpu_ms wall_ms rule_runs
+for renderer; do
+    for case in "${cases[@]}"; do
+        run_case "$renderer" "$case"
+    done
+done
