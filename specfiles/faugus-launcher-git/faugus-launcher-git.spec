@@ -1,9 +1,9 @@
-%global bumpver 7
+%global bumpver 8
 %global _name faugus-launcher
 
 %global tag 2.7.2
 
-%global commit cdbf079e9a131001f0f40f27d0c74a9085093e17
+%global commit 80dd34c2778273167162e636be3fcbb074098433
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           faugus-launcher-git
@@ -67,6 +67,9 @@ A simple and lightweight app for running Windows games using UMU-Launcher/UMU-Pr
 %{_datadir}/licenses/faugus-launcher/LICENSE
 
 %changelog
+* Tue Dec 29 2026 Lachlan Marie <lchlnm@pm.me> - 2.7.2^8.git.80dd34c-2
+- Update to commit 80dd34c2778273167162e636be3fcbb074098433
+
 * Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 2.7.2^7.git.cdbf079-2
 - dnglab 0.9.0-1: ported all five patches to 0.9.0, kept --full-size-preview and auto-bright behaviour
 - Fix mesa-git source unpacking
