@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+set -u
+build=$(realpath "${1:?usage: compare-foot-renderers FOOT_BUILD_DIR [SHOT_DIR]}") || exit 1
+tmp=$(mktemp -d) || exit 1
+shots=$(realpath -m "${2:-$tmp/shots}") || exit 1
+foot_pid='' sway_pid='' keyboard_pid=''
+trap 'kill $foot_pid $keyboard_pid $sway_pid 2>/dev/null; wait; rm -rf "$tmp"' EXIT
+die() { echo "compare-foot-renderers: $*" >&2; exit 1; }
+mkdir -m700 "$tmp/rt" || exit 1
+mkdir -p "$shots" || exit 1
+export HOME=$tmp XDG_RUNTIME_DIR=$tmp/rt XDG_STATE_HOME=$tmp/state XDG_CONFIG_HOME=$tmp/config
+export XDG_CACHE_HOME=$tmp/cache XDG_DATA_HOME=$tmp/data LC_ALL=C.UTF-8
+unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET SWAYSOCK I3SOCK NIRI_SOCKET DBUS_SESSION_BUS_ADDRESS
+
+printf 'xwayland disable\noutput HEADLESS-1 resolution 1280x800 bg #3060c0 solid_color\ndefault_border none\n' > "$tmp/sway.cfg"
+WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=gles2 \
+    sway -c "$tmp/sway.cfg" > "$tmp/sway.log" 2>&1 & sway_pid=$!
+for _ in {1..50}; do
+    [[ -S $tmp/rt/wayland-1 ]] && break
+    sleep 0.1
+done
+[[ -S $tmp/rt/wayland-1 ]] || die "sway did not start with gles2"
+export WAYLAND_DISPLAY=wayland-1
+SWAYSOCK=$(echo "$tmp"/rt/sway-ipc.*.sock)
+export SWAYSOCK
+wtype -s 3600000 -k Escape & keyboard_pid=$!
+sleep 0.5
+
+cat > "$tmp/shell" <<SHELL
+#!/usr/bin/env bash
+n=1
+[[ ! -e $tmp/first ]] || n=2
+: > $tmp/first
+stty -echo -icanon
+exec cat <> $tmp/in.\$n
+SHELL
+chmod +x "$tmp/shell"
+
+ctl() { "$build/footclient" -s "$tmp/s.sock" --ctl -- "$@"; }
+out() { printf "$@" > "$tmp/in.$pane"; sleep 0.15; }
+shot() { sleep 0.5; grim "$shots/$renderer-$alpha-$1.png" || die "grim failed"; }
+pointer() { swaymsg -q seat seat0 cursor "$@"; sleep 0.1; }
+
+damage_of_one_cell() {
+    local before
+    sleep 0.5
+    before=$(wc -l < "$tmp/foot.log")
+    out '\e[20;30HZ'
+    sleep 0.3
+    tail -n +$((before + 1)) "$tmp/foot.log" |
+        awk -F'[(,)]' '/damage_buffer\(/ { area += $4 * $5 } END { print area + 0 }'
+}
+
+scenario() {
+    local i area
+    pane=1
+    rm -rf "$tmp/first" "$tmp/s.sock" "$tmp"/in.* "$tmp/state"
+    mkfifo "$tmp/in.1" "$tmp/in.2" || exit 1
+    cat > "$tmp/foot.ini" <<INI
+shell=$tmp/shell
+font=monospace:size=10
+[session]
+save=no
+[colors-dark]
+alpha=$alpha
+[tweak]
+renderer=$renderer
+INI
+    WAYLAND_DEBUG=client "$build/foot" --server="$tmp/s.sock" -c "$tmp/foot.ini" -d info --log-no-syslog \
+        > "$tmp/foot.log" 2>&1 & foot_pid=$!
+    sleep 1
+    "$build/footclient" -s "$tmp/s.sock" -N || die "footclient failed"
+    sleep 1
+
+    for i in {1..30}; do
+        out '\e[3%dmline %d foo bar https://example.com/%d\e[0m\r\n' $((i % 7 + 1)) "$i" "$i"
+    done
+    shot start
+    for i in {1..12}; do out '\e[%d;%dH' "$i" $((i * 3)); done
+    shot cursor
+    for i in {1..12}; do out '\e[%d;60H\e[7mcell%d\e[0m' "$i" "$i"; done
+    shot cells
+    area=$(damage_of_one_cell)
+    [[ $renderer != vulkan ]] || ((area > 0 && area < 1280 * 800 / 20)) ||
+        die "one cell damaged $area pixels"
+    out '\e[99;1H'
+    for i in {1..45}; do out 'scrolled %d\r\n' "$i"; done
+    shot scroll
+    out '\e[5;20r\e[20;1H\nregion\n\nregion\e[5;1H\eM\eMreverse\e[r'
+    out '\e[10;5Hafter region'
+    shot region
+
+    pointer set 40 100
+    pointer press button1
+    pointer set 300 180
+    pointer set 500 260
+    pointer release button1
+    shot selection
+    out '\e[2;40Hpast selection'
+    shot selection-kept
+
+    wtype -s 300 -M ctrl -M shift -k r -m shift -m ctrl
+    sleep 0.3
+    wtype -s 300 scrolled
+    shot search
+    wtype -s 300 -k Return
+    shot search-commit
+    out '\e[3;40Hpast search'
+
+    out '\e[30;1Hhttps://example.org/url-mode'
+    wtype -s 300 -M ctrl -M shift -k o -m shift -m ctrl
+    shot url
+    wtype -s 300 -k Escape
+    out '\e[12;40Hpast url'
+    shot url-closed
+
+    ctl split "$(ctl list | cut -f1 | head -n1)" || die "cannot split"
+    sleep 1
+    pane=2
+    out 'second pane\r\n'
+    for i in {1..50}; do out 'pane line %d\r\n' "$i"; done
+    pane=1
+    out '\e[4;4Hfirst pane again'
+    shot split
+
+    swaymsg -q output HEADLESS-1 resolution 1000x700
+    sleep 1
+    shot resize
+    out '\e[2;2Hafter resize'
+    pane=2
+    out 'after resize\r\n'
+    shot resize-edit
+    swaymsg -q output HEADLESS-1 resolution 1280x800
+    sleep 1
+    shot resize-back
+
+    if [[ $renderer == vulkan ]]; then
+        grep -q 'Vulkan renderer enabled' "$tmp/foot.log" || die "no usable Vulkan GPU"
+        ! grep -Eq '(err|warn): vulkan|Validation Error' "$tmp/foot.log" || die "Vulkan errors"
+    fi
+    kill "$foot_pid"
+    wait "$foot_pid"
+    foot_pid=''
+}
+
+fails=0
+for alpha in 1.0 0.5; do
+    for renderer in pixman vulkan; do
+        scenario
+    done
+    for reference in "$shots/pixman-$alpha"-*.png; do
+        actual=$shots/vulkan-${reference##*/pixman-}
+        differing=$(magick compare -metric AE -fuzz 2% "$reference" "$actual" null: 2>&1)
+        differing=${differing%% *}
+        if [[ $differing != 0 ]]; then
+            echo "FAIL ${actual##*/}: $differing pixels differ from pixman"
+            fails=1
+        fi
+    done
+done
+((fails == 0)) && echo ok
+exit "$fails"

@@ -30,7 +30,7 @@ index 73761f1..27715d4 100644
  
      struct {
 diff --git a/doc/foot.ini.5.scd b/doc/foot.ini.5.scd
-index d3d45f4..6587e91 100644
+index d3d45f4..ca7582f 100644
 --- a/doc/foot.ini.5.scd
 +++ b/doc/foot.ini.5.scd
 @@ -2201,6 +2201,13 @@ any of these options.
@@ -39,8 +39,8 @@ index d3d45f4..6587e91 100644
  
 +*renderer*
 +	Renderer for the main grid, one of *pixman* or *vulkan*. *vulkan*
-+	renders on the GPU into linux-dmabuf buffers, always repaints the
-+	whole frame and disables render worker threads. Falls back to
++	renders on the GPU into linux-dmabuf buffers, repaints only the
++	damaged cells and disables render worker threads. Falls back to
 +	*pixman* if Vulkan or linux-dmabuf is unavailable. Default:
 +	_pixman_.
 +
@@ -119,7 +119,7 @@ index bf4afe5..50e3e50 100644
    install: true)
  
 diff --git a/render.c b/render.c
-index bc1e6ab..2455081 100644
+index bc1e6ab..893404f 100644
 --- a/render.c
 +++ b/render.c
 @@ -44,8 +44,56 @@
@@ -179,7 +179,31 @@ index bc1e6ab..2455081 100644
  #define TIME_SCROLL_DAMAGE 0
  
  struct renderer {
-@@ -3348,6 +3396,8 @@ grid_render(struct terminal *term)
+@@ -1330,6 +1378,11 @@ grid_render_scroll(struct terminal *term, struct buffer *buf,
+         return;
+     }
+ 
++    if (buf->vk != NULL) {
++        term_damage_rows_in_view(term, dmg->region.start, dmg->region.end - 1);
++        return;
++    }
++
+     const int height = (region_size - dmg->lines) * term->cell_height;
+     xassert(height > 0);
+ 
+@@ -1443,6 +1496,11 @@ grid_render_scroll_reverse(struct terminal *term, struct buffer *buf,
+         return;
+     }
+ 
++    if (buf->vk != NULL) {
++        term_damage_rows_in_view(term, dmg->region.start, dmg->region.end - 1);
++        return;
++    }
++
+     const int height = (region_size - dmg->lines) * term->cell_height;
+     xassert(height > 0);
+ 
+@@ -3348,6 +3406,8 @@ grid_render(struct terminal *term)
  
      struct buffer_chain *chain = term->render.chains.grid;
      struct buffer *buf = shm_get_buffer(chain, term->width, term->height);
@@ -188,21 +212,36 @@ index bc1e6ab..2455081 100644
  
      /* Dirty old and current cursor cell, to ensure they're repainted */
      dirty_old_cursor(term);
-@@ -3358,7 +3408,7 @@ grid_render(struct terminal *term)
-     if (term->render.last_buf == NULL ||
-         term->render.last_buf->width != buf->width ||
-         term->render.last_buf->height != buf->height ||
--        term->render.margins)
-+        term->render.margins || buf->vk != NULL)
-     {
-         force_full_repaint(term, buf);
-         term->render.margins = false;
-@@ -3709,6 +3759,9 @@ grid_render(struct terminal *term)
+@@ -3389,17 +3449,16 @@ grid_render(struct terminal *term)
+         }
+ 
+         clock_gettime(CLOCK_MONOTONIC, &start_double_buffering);
+-        reapply_old_damage(term, buf, term->render.last_buf);
++        if (buf->vk == NULL)
++            reapply_old_damage(term, buf, term->render.last_buf);
++        else if (!vkr_copy_missed(buf, term->render.last_buf))
++            force_full_repaint(term, buf);
+         clock_gettime(CLOCK_MONOTONIC, &stop_double_buffering);
+     } else if (!term->render.preapply_last_frame_damage) {
+         term->render.frames_since_last_immediate_release = 0;
+     }
+ 
+-    if (term->render.last_buf != NULL) {
+-        shm_unref(term->render.last_buf);
+-        term->render.last_buf = NULL;
+-    }
+-
++    struct buffer *previous_buf = term->render.last_buf;
+     term->render.last_buf = buf;
+     shm_addref(buf);
+     buf->age = 0;
+@@ -3709,6 +3768,10 @@ grid_render(struct terminal *term)
          }
      }
  
 +    if (buf->vk != NULL)
 +        vkr_end();
++    shm_unref(previous_buf);
 +
      if (term->conf->tweak.damage_whole_window) {
          wl_surface_damage_buffer(
@@ -408,10 +447,10 @@ index 2924d90..6614916 100644
          term->argv[i] = xstrdup(foot_argv[i]);
 diff --git a/vulkan.c b/vulkan.c
 new file mode 100644
-index 0000000..1d8edd4
+index 0000000..7ad029e
 --- /dev/null
 +++ b/vulkan.c
-@@ -0,0 +1,994 @@
+@@ -0,0 +1,1121 @@
 +#include "vulkan.h"
 +
 +#include <stddef.h>
@@ -458,6 +497,7 @@ index 0000000..1d8edd4
 +    VkDeviceMemory mem;
 +    VkImageView view;
 +    int width, height;
++    bool painted;
 +};
 +
 +static struct {
@@ -499,6 +539,10 @@ index 0000000..1d8edd4
 +    struct vkr_image *tgt;
 +    const pixman_image_t *tgt_pix;
 +    bool first_pass;
++    bool can_copy;
++    struct vkr_image *copy_src;
++    pixman_region32_t copy;
++    pixman_box32_t drawn;
 +    bool clipping;
 +    pixman_region32_t clip;
 +} vk;
@@ -681,7 +725,50 @@ index 0000000..1d8edd4
 +        });
 +}
 +
-+/* ponytail: synchronous submit+wait; export a sync_file for explicit sync if latency matters */
++static void
++copy_missed(struct vkr_image *dst)
++{
++    struct vkr_image *src = vk.copy_src;
++    int n;
++    const pixman_box32_t *boxes = pixman_region32_rectangles(&vk.copy, &n);
++    VkImageCopy regions[n];
++
++    for (int i = 0; i < n; i++) {
++        const VkImageSubresourceLayers layer = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
++        const VkOffset3D at = {boxes[i].x1, boxes[i].y1, 0};
++        regions[i] = (VkImageCopy){
++            .srcSubresource = layer,
++            .srcOffset = at,
++            .dstSubresource = layer,
++            .dstOffset = at,
++            .extent = {boxes[i].x2 - boxes[i].x1, boxes[i].y2 - boxes[i].y1, 1},
++        };
++    }
++
++    barrier(dst->img, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
++            0, VK_ACCESS_TRANSFER_WRITE_BIT,
++            VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
++            VK_QUEUE_FAMILY_FOREIGN_EXT, vk.qfam);
++    barrier(src->img, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
++            0, VK_ACCESS_TRANSFER_READ_BIT,
++            VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
++            VK_QUEUE_FAMILY_FOREIGN_EXT, vk.qfam);
++    vkCmdCopyImage(vk.cmd, src->img, VK_IMAGE_LAYOUT_GENERAL,
++                   dst->img, VK_IMAGE_LAYOUT_GENERAL, n, regions);
++    barrier(src->img, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
++            0, 0,
++            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
++            vk.qfam, VK_QUEUE_FAMILY_FOREIGN_EXT);
++    barrier(dst->img, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
++            VK_ACCESS_TRANSFER_WRITE_BIT,
++            VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
++            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
++            VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED);
++
++    pixman_region32_fini(&vk.copy);
++    vk.copy_src = NULL;
++}
++
 +static void
 +flush(bool final)
 +{
@@ -706,23 +793,42 @@ index 0000000..1d8edd4
 +                             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 +    const VkPipelineStageFlags out = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 +
-+    barrier(t->img,
-+            vk.first_pass ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-+            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-+            vk.first_pass ? 0 : VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, rw,
-+            vk.first_pass ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : out, out,
-+            VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED);
++    const bool clear = vk.first_pass && !t->painted;
++    const bool acquire = vk.first_pass && t->painted;
++
++    if (acquire && vk.copy_src != NULL)
++        copy_missed(t);
++    else {
++        barrier(t->img,
++                clear ? VK_IMAGE_LAYOUT_UNDEFINED
++                      : acquire ? VK_IMAGE_LAYOUT_GENERAL
++                                : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
++                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
++                vk.first_pass ? 0 : VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, rw,
++                vk.first_pass ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : out, out,
++                acquire ? VK_QUEUE_FAMILY_FOREIGN_EXT : VK_QUEUE_FAMILY_IGNORED,
++                acquire ? vk.qfam : VK_QUEUE_FAMILY_IGNORED);
++    }
++
++    VkRect2D area = {{0, 0}, {t->width, t->height}};
++    if (!clear) {
++        area = vk.count == 0
++            ? (VkRect2D){{0, 0}, {1, 1}}
++            : (VkRect2D){
++                {vk.drawn.x1, vk.drawn.y1},
++                {vk.drawn.x2 - vk.drawn.x1, vk.drawn.y2 - vk.drawn.y1}};
++    }
 +
 +    vkCmdBeginRendering(vk.cmd, &(VkRenderingInfo){
 +        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-+        .renderArea = {{0, 0}, {t->width, t->height}},
++        .renderArea = area,
 +        .layerCount = 1,
 +        .colorAttachmentCount = 1,
 +        .pColorAttachments = &(VkRenderingAttachmentInfo){
 +            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
 +            .imageView = t->view,
 +            .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-+            .loadOp = vk.first_pass ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
++            .loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
 +            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
 +        },
 +    });
@@ -730,7 +836,7 @@ index 0000000..1d8edd4
 +    if (vk.count > 0) {
 +        float vp[2] = {t->width, t->height};
 +        vkCmdSetViewport(vk.cmd, 0, 1, &(VkViewport){0, 0, vp[0], vp[1], 0, 1});
-+        vkCmdSetScissor(vk.cmd, 0, 1, &(VkRect2D){{0, 0}, {t->width, t->height}});
++        vkCmdSetScissor(vk.cmd, 0, 1, &area);
 +        vkCmdBindPipeline(vk.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipe);
 +        vkCmdBindDescriptorSets(vk.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
 +                                vk.layout, 0, 1, &vk.ds, 0, NULL);
@@ -783,6 +889,15 @@ index 0000000..1d8edd4
 +        if (vk.count == vk.cap && !vbuf_new(vk.cap * 2)) {
 +            LOG_ERR("failed to grow vertex buffer");
 +            return;
++        }
++
++        if (vk.count == 0)
++            vk.drawn = (pixman_box32_t){x0, y0, x1, y1};
++        else {
++            vk.drawn.x1 = min(vk.drawn.x1, x0);
++            vk.drawn.y1 = min(vk.drawn.y1, y0);
++            vk.drawn.x2 = max(vk.drawn.x2, x1);
++            vk.drawn.y2 = max(vk.drawn.y2, y1);
 +        }
 +
 +        vk.quads[vk.count++] = (struct quad){
@@ -994,12 +1109,36 @@ index 0000000..1d8edd4
 +    vk.first_pass = true;
 +    vk.clipping = false;
 +    vk.count = 0;
++    vk.copy_src = NULL;
++}
++
++bool
++vkr_copy_missed(struct buffer *dst, const struct buffer *src)
++{
++    const struct vkr_image *to = dst->vk;
++    if (!vk.can_copy || !to->painted || !src->vk->painted)
++        return false;
++
++    if (dst->age > 1)
++        pixman_region32_init_rect(&vk.copy, 0, 0, to->width, to->height);
++    else {
++        pixman_region32_init(&vk.copy);
++        pixman_region32_intersect_rect(
++            &vk.copy, &src->dirty[0], 0, 0, to->width, to->height);
++    }
++
++    if (pixman_region32_not_empty(&vk.copy))
++        vk.copy_src = src->vk;
++    else
++        pixman_region32_fini(&vk.copy);
++    return true;
 +}
 +
 +void
 +vkr_end(void)
 +{
 +    flush(true);
++    vk.tgt->painted = true;
 +    vk.tgt = NULL;
 +    vk.tgt_pix = NULL;
 +}
@@ -1021,7 +1160,6 @@ index 0000000..1d8edd4
 +    free(img);
 +}
 +
-+/* ponytail: LINEAR only; use dmabuf feedback + modifier negotiation for tiled scanout */
 +struct vkr_image *
 +vkr_image_new(int width, int height, struct wl_buffer **wl_buf)
 +{
@@ -1048,7 +1186,9 @@ index 0000000..1d8edd4
 +        .arrayLayers = 1,
 +        .samples = VK_SAMPLE_COUNT_1_BIT,
 +        .tiling = VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
-+        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
++        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
++                 (vk.can_copy ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
++                                VK_IMAGE_USAGE_TRANSFER_DST_BIT : 0),
 +        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
 +    };
 +    if (vkCreateImage(vk.dev, &ci, NULL, &img->img) != VK_SUCCESS)
@@ -1158,6 +1298,31 @@ index 0000000..1d8edd4
 +                return true;
 +            }
 +        }
++    }
++    return false;
++}
++
++static bool
++linear_image_can_copy(void)
++{
++    VkDrmFormatModifierPropertiesListEXT list = {
++        .sType = VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_EXT,
++    };
++    VkFormatProperties2 props = {
++        .sType = VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2,
++        .pNext = &list,
++    };
++    vkGetPhysicalDeviceFormatProperties2(vk.pdev, VK_FORMAT_B8G8R8A8_UNORM, &props);
++
++    VkDrmFormatModifierPropertiesEXT mods[list.drmFormatModifierCount + 1];
++    list.pDrmFormatModifierProperties = mods;
++    vkGetPhysicalDeviceFormatProperties2(vk.pdev, VK_FORMAT_B8G8R8A8_UNORM, &props);
++
++    const VkFormatFeatureFlags copy = VK_FORMAT_FEATURE_TRANSFER_SRC_BIT |
++                                      VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
++    for (uint32_t i = 0; i < list.drmFormatModifierCount; i++) {
++        if (mods[i].drmFormatModifier == 0)
++            return (mods[i].drmFormatModifierTilingFeatures & copy) == copy;
 +    }
 +    return false;
 +}
@@ -1274,6 +1439,7 @@ index 0000000..1d8edd4
 +
 +    if (!pick_device())
 +        return false;
++    vk.can_copy = linear_image_can_copy();
 +
 +    if (vkCreateDevice(vk.pdev, &(VkDeviceCreateInfo){
 +            .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
@@ -1408,10 +1574,10 @@ index 0000000..1d8edd4
 +}
 diff --git a/vulkan.h b/vulkan.h
 new file mode 100644
-index 0000000..5ab117d
+index 0000000..094d61c
 --- /dev/null
 +++ b/vulkan.h
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,27 @@
 +#pragma once
 +
 +#include <stdbool.h>
@@ -1428,6 +1594,7 @@ index 0000000..5ab117d
 +struct vkr_image *vkr_image_new(int width, int height, struct wl_buffer **wl_buf);
 +void vkr_image_destroy(struct vkr_image *img);
 +void vkr_begin(struct buffer *buf);
++bool vkr_copy_missed(struct buffer *dst, const struct buffer *src);
 +void vkr_end(void);
 +bool vkr_owns(const pixman_image_t *pix);
 +void vkr_fill(pixman_op_t op, const pixman_color_t *color,

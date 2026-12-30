@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.29.0
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -180,6 +180,10 @@ desktop-file-validate \
 
 
 %changelog
+* Wed Dec 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-7
+- Repaint only damaged cells with Vulkan
+- Vulkan scroll marks rows dirty
+
 * Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-6
 - Add current-tab option to merge menu
 - Separate and indent merge menu titles
