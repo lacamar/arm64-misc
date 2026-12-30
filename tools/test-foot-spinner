@@ -71,10 +71,8 @@ sleep 4
 expect output-stops "$(timers)" 0
 expect output-spinner-removed "$(slots)" "$idle"
 
-title "$one" '◐ cc'
-sleep 0.5
-send "$one" 'printf .'
-sleep 1
+send "$one" "printf '\\e]2;◐ cc\\a'; sleep 1.5; printf ."
+sleep 2
 expect title-moves "$(moving)" yes
 click 188 789
 expect hidden-timer "$(timers)" 0
@@ -108,10 +106,10 @@ expect recent-after-second-focus "$(top)" "$three"
 
 title "$one" '◐ one'
 sleep 0.5
-send "$one" "printf .; $tmp/bin/yyy 100"
+send "$one" "sleep 1.5; printf .; $tmp/bin/yyy 100"
 send "$two" "$tmp/bin/mmm 100"
 send "$three" "$tmp/bin/aaa 8; $tmp/bin/zzz 100"
-sleep 1.5
+sleep 2
 sort_by program
 expect program "$(top)" "$three"
 expect program-spinning "$(timers)" 1

@@ -1,8 +1,8 @@
 diff --git a/render.c b/render.c
-index f725de7..36ed612 100644
+index 6d980f3..e23f874 100644
 --- a/render.c
 +++ b/render.c
-@@ -5827,6 +5827,12 @@ render_sidebar(struct wl_window *win)
+@@ -5826,6 +5826,12 @@ render_sidebar(struct wl_window *win)
          sidebar_fill(buf, hover_bg, alpha, gamma, w / 2 - row_h / 2, fy, row_h, row_h);
      if (win->hover.what == TAB_HOVER_HISTORY)
          sidebar_fill(buf, hover_bg, alpha, gamma, row_h, fy, row_h, row_h);
@@ -15,7 +15,7 @@ index f725de7..36ed612 100644
      if (w / 2 - row_h / 2 >= 2 * row_h) {
          const int hw = text_width(term, U"◷");
          sidebar_text(term, buf, U"◷", row_h + (row_h - hw) / 2, fy, row_h, w, c->fg, gamma);
-@@ -5940,7 +5946,9 @@ render_tab_menu(struct wl_window *win)
+@@ -5939,7 +5945,9 @@ render_tab_menu(struct wl_window *win)
      size_t cols = header != NULL ? c32len(header) : 0;
      for (int i = 0; i < nrows; i++)
          cols = max(cols, c32len(lines[i]));
@@ -26,7 +26,7 @@ index f725de7..36ed612 100644
      /* Fixed width for the switcher, rename and confirm boxes, so long names don't resize them */
      if (input != NULL || confirm) {
          int ww0, wh0;
-@@ -5951,7 +5959,7 @@ render_tab_menu(struct wl_window *win)
+@@ -5950,7 +5958,7 @@ render_tab_menu(struct wl_window *win)
  
      win->menu.header = (header != NULL) + (input != NULL);
      /* Confirm: title, blank, message, blank, buttons */
@@ -35,7 +35,7 @@ index f725de7..36ed612 100644
      /* Buffer size must be a multiple of the scale */
      const int w = (int)(ceilf(cols * cw / scale) * scale);
      const int h = (int)(ceilf(rows * ch / scale) * scale);
-@@ -6024,10 +6032,15 @@ render_tab_menu(struct wl_window *win)
+@@ -6023,10 +6031,15 @@ render_tab_menu(struct wl_window *win)
      }
  
      for (int i = 0; !confirm && i < nrows; i++, ry += ch) {

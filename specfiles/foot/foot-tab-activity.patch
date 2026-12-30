@@ -1,8 +1,8 @@
 diff --git a/render.c b/render.c
-index e0fcd2e..c0b7c42 100644
+index 9b99183..929be4d 100644
 --- a/render.c
 +++ b/render.c
-@@ -5707,8 +5707,19 @@ render_sidebar(struct wl_window *win)
+@@ -5706,8 +5706,19 @@ render_sidebar(struct wl_window *win)
          }
  
          const int cx = tabs_close_x(win);
@@ -331,7 +331,7 @@ index a929583..1f87302 100644
          tll_free(term->normal.scroll_damage);
          tll_free(term->alt.scroll_damage);
 diff --git a/terminal.h b/terminal.h
-index 9840484..0a53895 100644
+index 9840484..d549029 100644
 --- a/terminal.h
 +++ b/terminal.h
 @@ -652,6 +652,10 @@ struct terminal {
@@ -341,7 +341,7 @@ index 9840484..0a53895 100644
 +    uint64_t spin_run, spin_last, typed_until;
 +    unsigned long long busy_cpu;
 +    pid_t busy_fg;
-+    int busy;  /* enum tab_busy */
++    int busy;
      uint64_t activity_mute_until;
      bool ptmx_added;
      uint32_t group;

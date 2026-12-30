@@ -1599,7 +1599,7 @@ index 8876bce..00d5e84 100644
  
          case 'D':
 diff --git a/render.c b/render.c
-index 893404f..f0f2805 100644
+index 893404f..e815ece 100644
 --- a/render.c
 +++ b/render.c
 @@ -43,6 +43,7 @@
@@ -2328,7 +2328,15 @@ index 893404f..f0f2805 100644
                  grid_render(term);
  
              tll_foreach(term->wl->seats, it) {
-@@ -5268,6 +5369,14 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
+@@ -5260,7 +5361,6 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
+ 
+             term->grid = original_grid;
+         } else {
+-            /* Tells the frame callback to render again */
+             term->render.pending.grid |= grid;
+             term->render.pending.csd |= csd;
+             term->render.pending.search |= search;
+@@ -5268,6 +5368,14 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
          }
      }
  
@@ -2343,7 +2351,7 @@ index 893404f..f0f2805 100644
      tll_foreach(wayl->seats, it) {
          if (it->item.pointer.xcursor_pending) {
              if (it->item.pointer.xcursor_callback == NULL) {
-@@ -5323,6 +5432,9 @@ render_refresh_app_id(struct terminal *term)
+@@ -5323,6 +5431,9 @@ render_refresh_app_id(struct terminal *term)
          return;
      }
  
@@ -2353,7 +2361,7 @@ index 893404f..f0f2805 100644
      const char *app_id =
          term->app_id != NULL ? term->app_id : term->conf->app_id;
  
-@@ -5355,6 +5467,9 @@ render_refresh_icon(struct terminal *term)
+@@ -5355,6 +5466,9 @@ render_refresh_icon(struct terminal *term)
          return;
      }
  
@@ -2363,7 +2371,7 @@ index 893404f..f0f2805 100644
      const char *icon_name = term_icon(term);
      LOG_DBG("setting toplevel icon: %s", icon_name);
  
-@@ -5368,6 +5483,723 @@ render_refresh_icon(struct terminal *term)
+@@ -5368,6 +5482,722 @@ render_refresh_icon(struct terminal *term)
      term->render.icon.last_update = now;
  }
  
@@ -2995,7 +3003,6 @@ index 893404f..f0f2805 100644
 +    wl_surface_commit(icon);
 +}
 +
-+/* Looks only: skips re-sorting the tabs */
 +void
 +render_redraw_sidebar(struct wl_window *win)
 +{
