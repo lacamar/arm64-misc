@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.29.0
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -180,6 +180,11 @@ desktop-file-validate \
 
 
 %changelog
+* Wed Dec 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-8
+- Stop tab re-sort and CSD redraw on spinner ticks
+- Stop spinner timer while sidebar is hidden
+- Re-sort tabs on foreground program change
+
 * Wed Dec 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-7
 - Repaint only damaged cells with Vulkan
 - Vulkan scroll marks rows dirty

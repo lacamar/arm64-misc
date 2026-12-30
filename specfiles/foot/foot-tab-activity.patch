@@ -1,8 +1,8 @@
 diff --git a/render.c b/render.c
-index ea6c803..b5ba73d 100644
+index e0fcd2e..c0b7c42 100644
 --- a/render.c
 +++ b/render.c
-@@ -5693,8 +5693,17 @@ render_sidebar(struct wl_window *win)
+@@ -5707,8 +5707,19 @@ render_sidebar(struct wl_window *win)
          }
  
          const int cx = tabs_close_x(win);
@@ -13,9 +13,11 @@ index ea6c803..b5ba73d 100644
 +        const int slot = text_width(term, U"⠋") + pad / 2;
 +        int x = pad + (right ? 0 : slot);
 +        int text_end = w - pad - (right ? slot : 0);
-+        if (spin)
++        if (spin) {
++            tabs_spin_poke(win);
 +            sidebar_text(term, buf, spin_ch, right ? w - pad - slot + pad / 2 : pad, y, row_h,
 +                         w, accent, gamma);
++        }
 +        else if (tabs_busy_quiet(t))
 +            sidebar_text(term, buf, U"•", right ? w - pad - slot + pad / 2 : pad, y, row_h,
 +                         w, color_blend_towards(c->fg, c->bg, 1.6), gamma);
@@ -23,7 +25,7 @@ index ea6c803..b5ba73d 100644
          if (win->split_cue_line == l - 1) {
              /* Dropping here splits the dragged tab with this one */
 diff --git a/tabs.c b/tabs.c
-index 6d8d456..b993e7a 100644
+index 6d8d456..7c83159 100644
 --- a/tabs.c
 +++ b/tabs.c
 @@ -10,7 +10,10 @@
@@ -37,7 +39,7 @@ index 6d8d456..b993e7a 100644
  #include <sys/timerfd.h>
  
  #include <linux/input-event-codes.h>
-@@ -832,6 +835,241 @@ anim_start(struct wl_window *win)
+@@ -832,6 +835,242 @@ anim_start(struct wl_window *win)
      win->anim.fd = fd;
  }
  
@@ -159,13 +161,13 @@ index 6d8d456..b993e7a 100644
 +    closedir(d);
 +}
 +
-+/* Returns whether a command is running in the terminal */
 +static bool
 +busy_check(struct terminal *t)
 +{
 +    struct job job = {.fg = t->ptmx >= 0 ? tcgetpgrp(t->ptmx) : -1};
 +    if (job.fg > 0 && t->slave > 0)
 +        job_walk(t->slave, true, &job, 0);
++    t->busy_fg = job.fg;
 +
 +    const unsigned long long prev = t->busy_cpu;
 +    t->busy_cpu = job.cpu;
@@ -178,7 +180,7 @@ index 6d8d456..b993e7a 100644
 +    if (prev != 0 && job.cpu > prev && job.cpu - prev >= BUSY_CPU_TICKS)
 +        t->busy = BUSY_CPU;
 +    else if (job.reading || (tcgetattr(t->ptmx, &tio) == 0 && !(tio.c_lflag & ICANON)))
-+        t->busy = BUSY_NONE;  /* waiting for input, or an interactive program */
++        t->busy = BUSY_NONE;
 +    else
 +        t->busy = BUSY_QUIET;
 +    return job.children > 0 || t->busy != BUSY_NONE;
@@ -195,8 +197,9 @@ index 6d8d456..b993e7a 100644
 +    tll_foreach(win->tabs, it) {
 +        struct terminal *t = it->item;
 +        const int was = t->busy;
++        const pid_t was_fg = t->busy_fg;
 +        running |= busy_check(t);
-+        changed |= t->busy != was;
++        changed |= t->busy != was || t->busy_fg != was_fg;
 +        cpu |= t->busy == BUSY_CPU;
 +    }
 +    if (!running) {
@@ -247,18 +250,18 @@ index 6d8d456..b993e7a 100644
 +    bool any = false;
 +    tll_foreach(win->tabs, it)
 +        any |= tabs_spinning(it->item);
-+    if (!any) {
++    if (!any || !tabs_sidebar_visible(win)) {
 +        fdm_del(fdm, fd);
 +        win->spin_fd = -1;
 +    }
-+    render_refresh_sidebar(win);
++    render_redraw_sidebar(win);
 +    return true;
 +}
 +
 +void
 +tabs_spin_poke(struct wl_window *win)
 +{
-+    if (win->spin_fd >= 0)
++    if (win->spin_fd >= 0 || !tabs_sidebar_visible(win))
 +        return;
 +    int fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
 +    if (fd < 0)
@@ -328,15 +331,16 @@ index a929583..1f87302 100644
          tll_free(term->normal.scroll_damage);
          tll_free(term->alt.scroll_damage);
 diff --git a/terminal.h b/terminal.h
-index 9840484..9b0dad1 100644
+index 9840484..0a53895 100644
 --- a/terminal.h
 +++ b/terminal.h
-@@ -652,6 +652,9 @@ struct terminal {
+@@ -652,6 +652,10 @@ struct terminal {
      uint64_t scrolled_lines;
      uint64_t activity_since;
      bool tab_activity;
 +    uint64_t spin_run, spin_last, typed_until;
 +    unsigned long long busy_cpu;
++    pid_t busy_fg;
 +    int busy;  /* enum tab_busy */
      uint64_t activity_mute_until;
      bool ptmx_added;

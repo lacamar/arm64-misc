@@ -49,7 +49,7 @@ index 50b9c75..50a9752 100644
          rule_list_t duplicate_rules;
      } session;
 diff --git a/doc/foot.ini.5.scd b/doc/foot.ini.5.scd
-index 8976b7d..877aa65 100644
+index 2e99736..ca0a306 100644
 --- a/doc/foot.ini.5.scd
 +++ b/doc/foot.ini.5.scd
 @@ -884,6 +884,12 @@ xdg-session-management, if the compositor supports it.
@@ -163,10 +163,10 @@ index 5be8d1a..f0d9464 100644
      const char *token = getenv("XDG_ACTIVATION_TOKEN");
      unsetenv("XDG_ACTIVATION_TOKEN");
 diff --git a/render.c b/render.c
-index 8e90355..ea6c803 100644
+index f0f2805..e0fcd2e 100644
 --- a/render.c
 +++ b/render.c
-@@ -5795,6 +5795,12 @@ render_sidebar(struct wl_window *win)
+@@ -5809,6 +5809,12 @@ render_sidebar(struct wl_window *win)
          sidebar_fill(buf, hover_bg, alpha, gamma, 0, fy, row_h, row_h);
      if (win->hover.what == TAB_HOVER_SEARCH)
          sidebar_fill(buf, hover_bg, alpha, gamma, w / 2 - row_h / 2, fy, row_h, row_h);
