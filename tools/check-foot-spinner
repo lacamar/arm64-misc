@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -u
-build=$(realpath "${1:?usage: test-foot-spinner FOOT_BUILD_DIR}") || exit 1
+build=$(realpath "${1:?usage: check-foot-spinner FOOT_BUILD_DIR}") || exit 1
 pointer=$(realpath "$(dirname "$0")/wl-virtual-pointer") || exit 1
 tmp=$(mktemp -d) || exit 1
 foot_pid='' sway_pid=''
