@@ -1,9 +1,9 @@
 %undefine __brp_mangle_shebangs
 
-%global bumpver 19
+%global bumpver 20
 %global _name yazi
 %global tag 26.9.1
-%global commit e6de69750c878d626c079f191f30904db95efff2
+%global commit c462688f114c12177d4f6e91896001e4b635d87c
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name: %{_name}-git
@@ -61,6 +61,9 @@ install -Dm644 assets/yazi.desktop \
 
 
 %changelog
+* Wed Dec 30 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^20.git.c462688-2
+- Update to commit c462688f114c12177d4f6e91896001e4b635d87c
+
 * Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^19.git.e6de697-2
 - dnglab 0.9.0-1: ported all five patches to 0.9.0, kept --full-size-preview and auto-bright behaviour
 - Fix mesa-git source unpacking
