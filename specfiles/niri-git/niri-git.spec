@@ -24,15 +24,15 @@
 # Convince rust-srpm-macros to use Cargo.lock with the Smithay commit.
 %global __cargo_common_opts %{?_smp_mflags} -Z avoid-dev-deps --locked
 
-%global bumpver 43
-%global tag 26.04
-%global commit 3a0642fb493f66083c593bc0ec578437168b7550
+%global bumpver 0
+%global tag 26.12
+%global commit 916ab0abcf2f5cb1021fd9c8e10689c01908aa54
 %global shortcommit %{sub %{commit} 1 8}
-%global smithay_commit 907cdaa774f9d7d62a2767a4de98bd4c6780df12
+%global smithay_commit 0bb29c0e6719d72b8f77dfdd95d79cf0b6e78497
 
 Name:           niri
 Version:        %{tag}^%{bumpver}.git.%{shortcommit}
-Release:        2%{?dist}
+Release:        1%{?dist}
 Summary:        Scrollable-tiling Wayland compositor
 
 SourceLicense:  GPL-3.0-or-later
@@ -195,6 +195,10 @@ target/rpm/niri validate -c battery-check.kdl
 %{zsh_completions_dir}/_niri
 
 %changelog
+* Wed Dec 30 2026 Lachlan Marie <lchlnm@pm.me> - 26.12^0.git.916ab0ab-1
+- Update to 26.12
+- Update smithay to 0bb29c0e6719d72b8f77dfdd95d79cf0b6e78497
+
 * Tue Dec 29 2026 Lachlan Marie <lchlnm@pm.me> - 26.04^43.git.3a0642fb-2
 - Update to commit 3a0642fb493f66083c593bc0ec578437168b7550
 
