@@ -1,8 +1,8 @@
-%global bumpver 1
+%global bumpver 2
 %global tag 1.4.4
 %global _name umu-launcher
 
-%global commit fce2b8215a8c61b899b6a6bf69138f222085bf6f
+%global commit abb308d92fa4c4bdb6ba55f3ef346082fd35f454
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:        umu-launcher-git
@@ -70,6 +70,9 @@ make DESTDIR=%{buildroot} PYTHONDIR=%{python3_sitelib} install
 %{python3_sitelib}/umu*
 
 %changelog
+* Wed Dec 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.4^2.git.abb308d-2
+- Update to commit abb308d92fa4c4bdb6ba55f3ef346082fd35f454
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.4^1.git.fce2b82-2
 - Update to commit fce2b8215a8c61b899b6a6bf69138f222085bf6f
 
