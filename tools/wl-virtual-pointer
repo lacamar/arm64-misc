@@ -1,0 +1,56 @@
+#!/usr/bin/python3 -I
+import os, socket, struct, sys, time
+
+sock = socket.socket(socket.AF_UNIX)
+sock.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], os.environ["WAYLAND_DISPLAY"]))
+MANAGER = "zwlr_virtual_pointer_manager_v1"
+REGISTRY, SYNC, BOUND, POINTER = 2, 3, 4, 5
+BUTTONS = {"left": 0x110, "right": 0x111}
+
+
+def send(obj, opcode, payload=b""):
+    sock.sendall(struct.pack("=II", obj, (8 + len(payload)) << 16 | opcode) + payload)
+
+
+def uint(*values):
+    return struct.pack(f"={len(values)}I", *values)
+
+
+def string(text):
+    data = text.encode() + b"\0"
+    return uint(len(data)) + data.ljust(len(data) + 3 & ~3, b"\0")
+
+
+def manager_name():
+    buf = b""
+    while True:
+        buf += sock.recv(4096)
+        while len(buf) >= 8:
+            obj, head = struct.unpack_from("=II", buf)
+            size = head >> 16
+            if len(buf) < size:
+                break
+            body, buf = buf[8:size], buf[size:]
+            if obj == SYNC:
+                sys.exit("compositor has no virtual pointer")
+            if obj == REGISTRY:
+                name, length = struct.unpack_from("=II", body)
+                if body[8:8 + length - 1].decode() == MANAGER:
+                    return name
+
+
+send(1, 1, uint(REGISTRY))
+send(1, 0, uint(SYNC))
+send(REGISTRY, 0, uint(manager_name()) + string(MANAGER) + uint(1, BOUND))
+send(BOUND, 0, uint(0, POINTER))
+
+for line in sys.stdin:
+    x, y, button, width, height = line.split()
+    stamp = int(time.monotonic() * 1000) & 0xFFFFFFFF
+    send(POINTER, 1, uint(stamp, int(x), int(y), int(width), int(height)))
+    send(POINTER, 4)
+    time.sleep(0.2)
+    for state in (1, 0) if button != "move" else ():
+        send(POINTER, 2, uint(stamp, BUTTONS[button], state))
+        send(POINTER, 4)
+        time.sleep(0.05)
