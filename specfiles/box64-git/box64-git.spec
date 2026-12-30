@@ -1,8 +1,8 @@
-%global bumpver 73
+%global bumpver 74
 %global _name box64
 %global tag 0.4.5.1
 
-%global commit e2738036495d00516e805ff6430075d83ec78b87
+%global commit da7b2685679f678a01fe9bdcf5e8159e97ac8b3c
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name:           %{_name}-git
@@ -157,6 +157,9 @@ fi
 %{_binfmtdir}/box64.conf
 
 %changelog
+* Wed Dec 30 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.5.1^74.git.da7b268-2
+- Update to commit da7b2685679f678a01fe9bdcf5e8159e97ac8b3c
+
 * Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 0.4.5.1^73.git.e273803-2
 - dnglab 0.9.0-1: ported all five patches to 0.9.0, kept --full-size-preview and auto-bright behaviour
 - Fix mesa-git source unpacking
