@@ -146,7 +146,7 @@ settled cwd
 echo fail > "$tmp/mode"
 before=$(runs)
 out ruled 'x\n'
-until_ok 'failed rule does not run again' ran $((before + 4))
+until_ok 'failed rule does not run again' ran $((before + 3))
 saved second || die 'failure drops the previous result'
 
 echo hang > "$tmp/mode"
