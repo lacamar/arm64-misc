@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -u
-build=$(realpath "${1:?usage: test-foot-vulkan-fallback FOOT_BUILD_DIR [SHOT_DIR]}") || exit 1
+build=$(realpath "${1:?usage: check-foot-vulkan-fallback FOOT_BUILD_DIR [SHOT_DIR]}") || exit 1
 shots=${2:-}
 tmp=$(mktemp -d) || exit 1
-sway_pid= foot_pid=
+sway_pid='' foot_pid=''
 stop() {
     kill $foot_pid $sway_pid 2>/dev/null
     wait $foot_pid $sway_pid 2>/dev/null
-    foot_pid= sway_pid=
+    foot_pid='' sway_pid=''
 }
 trap 'stop; rm -rf "$tmp"' EXIT
 unset DISPLAY SWAYSOCK WAYLAND_DISPLAY PROMPT_COMMAND
