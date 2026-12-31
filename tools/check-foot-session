@@ -37,7 +37,7 @@ echo >> "$HOME/runs"
 case $(cat "$HOME/mode") in
     ok) echo "$HOME/relaunched" "$(cat "$HOME/result")" ;;
     fail) kill -9 "$1" ;;
-    hang) exec sleep 60 ;;
+    hang) exec sleep 10 ;;
 esac
 RULE
 printf '#!/bin/sh\necho "$1 $PWD" > "$HOME/returned"\nexec sleep 1000\n' > "$tmp/relaunched"
@@ -55,7 +55,8 @@ if [[ $1 == job ]]; then
     read -r _
 fi
 if [[ $1 == ruled ]]; then
-    exec -a ruled bash -c 'while :; do read -r dir < "$HOME/dirs" && cd "$dir"; done'
+    export loop='while :; do read -r word < "$HOME/dirs" || continue; [[ $word != exec ]] || exec -a ruled bash -c "$loop" ruled again; cd "$word"; done'
+    exec -a ruled bash -c "$loop"
 fi
 exec sleep 1000
 TAB
@@ -142,6 +143,12 @@ before=$(runs)
 echo "$tmp/moved" > "$tmp/dirs"
 until_ok 'new working directory does not run the rule' ran $((before + 1))
 settled cwd
+(($(runs) == before + 1)) || die "new working directory gives $(($(runs) - before)) rule runs, want 1"
+
+before=$(runs)
+echo exec > "$tmp/dirs"
+until_ok 'new arguments do not run the rule' ran $((before + 1))
+settled arguments
 
 echo fail > "$tmp/mode"
 before=$(runs)
