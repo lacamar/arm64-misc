@@ -1,8 +1,8 @@
 diff --git a/render.c b/render.c
-index 929be4d..a339e85 100644
+index e4a5d29..a20270b 100644
 --- a/render.c
 +++ b/render.c
-@@ -6090,6 +6090,80 @@ render_tab_drop_hint(struct wl_window *win)
+@@ -6092,6 +6092,80 @@ render_tab_drop_hint(struct wl_window *win)
      wl_surface_commit(win->surface.surf);
  }
  

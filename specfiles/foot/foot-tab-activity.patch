@@ -1,8 +1,8 @@
 diff --git a/render.c b/render.c
-index 9b99183..929be4d 100644
+index 0f59b55..e4a5d29 100644
 --- a/render.c
 +++ b/render.c
-@@ -5706,8 +5706,19 @@ render_sidebar(struct wl_window *win)
+@@ -5708,8 +5708,19 @@ render_sidebar(struct wl_window *win)
          }
  
          const int cx = tabs_close_x(win);
@@ -300,7 +300,7 @@ index 233fb5b..638f626 100644
  bool tabs_is_visible(const struct terminal *term);
  bool tabs_sidebar_visible(const struct wl_window *win);
 diff --git a/terminal.c b/terminal.c
-index a929583..1f87302 100644
+index f58baaf..dd99587 100644
 --- a/terminal.c
 +++ b/terminal.c
 @@ -118,6 +118,9 @@ term_paste_data_to_slave(struct terminal *term, const void *data, size_t len)
@@ -313,7 +313,7 @@ index a929583..1f87302 100644
      if (term->wl != NULL && term->wl->key_target == term && term->group_broadcast &&
          term->window != NULL)
      {
-@@ -313,6 +316,16 @@ fdm_ptmx(struct fdm *fdm, int fd, int events, void *data)
+@@ -314,6 +317,16 @@ fdm_ptmx(struct fdm *fdm, int fd, int events, void *data)
          got = true;
      }
  
@@ -331,10 +331,10 @@ index a929583..1f87302 100644
          tll_free(term->normal.scroll_damage);
          tll_free(term->alt.scroll_damage);
 diff --git a/terminal.h b/terminal.h
-index 9840484..d549029 100644
+index 9ba622b..d0bfa39 100644
 --- a/terminal.h
 +++ b/terminal.h
-@@ -652,6 +652,10 @@ struct terminal {
+@@ -653,6 +653,10 @@ struct terminal {
      uint64_t scrolled_lines;
      uint64_t activity_since;
      bool tab_activity;

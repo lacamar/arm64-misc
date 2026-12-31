@@ -1,8 +1,8 @@
 diff --git a/render.c b/render.c
-index a339e85..6d980f3 100644
+index a20270b..023eeb3 100644
 --- a/render.c
 +++ b/render.c
-@@ -5546,10 +5546,15 @@ static void
+@@ -5548,10 +5548,15 @@ static void
  sidebar_fill(struct buffer *buf, uint32_t color, uint16_t alpha, bool gamma,
               int x, int y, int w, int h)
  {

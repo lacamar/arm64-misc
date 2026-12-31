@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.29.0
-Release:        8%{?dist}
+Release:        9%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -180,6 +180,10 @@ desktop-file-validate \
 
 
 %changelog
+* Thu Dec 31 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-9
+- Reuse session snapshots of idle tabs
+- Include latest output in final session save
+
 * Wed Dec 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-8
 - Stop tab re-sort and CSD redraw on spinner ticks
 - Stop spinner timer while sidebar is hidden

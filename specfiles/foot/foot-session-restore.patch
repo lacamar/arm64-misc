@@ -246,6 +246,26 @@ index f1b81a7..bf4afe5 100644
    'shm.c', 'shm.h',
    'slave.c', 'slave.h',
    'spawn.c', 'spawn.h',
+diff --git a/render.c b/render.c
+index bc1e6ab..ef4e212 100644
+--- a/render.c
++++ b/render.c
+@@ -4383,6 +4383,7 @@ delayed_reflow_of_normal_grid(struct terminal *term)
+         return;
+ 
+     xassert(term->interactive_resizing.new_rows > 0);
++    term->content_generation++;
+ 
+     if (term->grid == &term->normal)
+         term->selection.coords = term->interactive_resizing.selection_coords;
+@@ -4744,6 +4745,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+         goto damage_view;
+     }
+ 
++    term->content_generation++;
+ 
+     /*
+      * Since text reflow is slow, don't do it *while* resizing. Only
 diff --git a/server.c b/server.c
 index 3b9455c..c29bf68 100644
 --- a/server.c
@@ -359,10 +379,10 @@ index 3b9455c..c29bf68 100644
  
 diff --git a/session.c b/session.c
 new file mode 100644
-index 0000000..938b710
+index 0000000..a249a64
 --- /dev/null
 +++ b/session.c
-@@ -0,0 +1,1462 @@
+@@ -0,0 +1,1477 @@
 +#include "session.h"
 +
 +#include <dirent.h>
@@ -462,6 +482,8 @@ index 0000000..938b710
 +    char **launch_argv;
 +    command_list_t restore_commands;
 +    struct session_window *saved;
++    uint64_t snapshot_generation;
++    int snapshot_lines;
 +};
 +
 +struct closed_window {
@@ -1339,11 +1361,18 @@ index 0000000..938b710
 +    if (depth == 0)
 +        return NULL;
 +
++    const int lines = t->conf->session.scrollback_lines;
++    const bool unchanged = evaluate && t->saved != NULL &&
++        t->saved->snapshot != NULL &&
++        t->snapshot_generation == t->term->content_generation &&
++        t->snapshot_lines == lines;
++
 +    struct session_window *w = xmalloc(sizeof(*w));
 +    *w = (struct session_window){
 +        .name = xstrdup(t->name),
 +        .cwd = proc_cwd(chain[0].pid),
-+        .snapshot = term_snapshot_text(t->term, t->conf->session.scrollback_lines),
++        .snapshot = unchanged ? xstrdup(t->saved->snapshot)
++                              : term_snapshot_text(t->term, lines),
 +        .launch_argc = t->launch_argc,
 +        .launch_argv = argv_dup(t->launch_argc, t->launch_argv),
 +        .commands = tll_init(),
@@ -1414,19 +1443,25 @@ index 0000000..938b710
 +    tll_foreach(s->windows, it) {
 +        struct session_tracked *t = it->item;
 +        struct session_window *w = build_window(s, t, &procs, evaluate);
-+        if (w == NULL)
-+            continue;
 +
-+        /* At logout programs die concurrently with the final save */
 +        if (!evaluate && t->saved != NULL &&
-+            tll_length(w->commands) < tll_length(t->saved->commands))
++            (w == NULL ||
++             tll_length(w->commands) < tll_length(t->saved->commands)))
 +        {
++            free(t->saved->snapshot);
++            t->saved->snapshot = term_snapshot_text(
++                t->term, t->conf->session.scrollback_lines);
 +            window_free(w);
 +            continue;
 +        }
 +
++        if (w == NULL)
++            continue;
++
 +        window_free(t->saved);
 +        t->saved = w;
++        t->snapshot_generation = t->term->content_generation;
++        t->snapshot_lines = t->conf->session.scrollback_lines;
 +    }
 +
 +    tll_foreach(s->relaunch, it) {
@@ -1865,7 +1900,7 @@ index 0000000..b128b7e
 +
 +const char *session_window_name(const struct session_window *w);
 diff --git a/terminal.c b/terminal.c
-index e9e10e8..2924d90 100644
+index e9e10e8..50d40e7 100644
 --- a/terminal.c
 +++ b/terminal.c
 @@ -24,6 +24,7 @@
@@ -1876,7 +1911,15 @@ index e9e10e8..2924d90 100644
  #include "commands.h"
  #include "config.h"
  #include "debug.h"
-@@ -1171,7 +1172,7 @@ static const int PTY_OPEN_FLAGS = O_RDWR | O_NOCTTY;
+@@ -295,6 +296,7 @@ fdm_ptmx(struct fdm *fdm, int fd, int events, void *data)
+ 
+         xassert(term->interactive_resizing.grid == NULL);
+         vt_from_slave(term, buf, count);
++        term->content_generation++;
+     }
+ 
+     if (!term->render.app_sync_updates.enabled) {
+@@ -1171,7 +1173,7 @@ static const int PTY_OPEN_FLAGS = O_RDWR | O_NOCTTY;
  struct terminal *
  term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
            struct wayland *wayl, const char *foot_exe, const char *cwd,
@@ -1885,7 +1928,15 @@ index e9e10e8..2924d90 100644
            int slave_argc, char *const *slave_argv, const char *const *slave_envp,
            int foot_argc, const char *const *foot_argv,
            void (*shutdown_cb)(void *data, int exit_code), void *shutdown_data)
-@@ -1459,7 +1460,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+@@ -1301,6 +1303,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+         .font_subpixel = (theme->alpha == 0xffff  /* Can't do subpixel rendering on transparent background */
+                           ? FCFT_SUBPIXEL_DEFAULT
+                           : FCFT_SUBPIXEL_NONE),
++        .content_generation = 1,
+         .cursor_keys_mode = CURSOR_KEYS_NORMAL,
+         .keypad_keys_mode = KEYPAD_NUMERICAL,
+         .reverse_wrap = true,
+@@ -1459,7 +1462,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
      term->scale = tll_front(term->wl->monitors).scale;
  
      /* Initialize the Wayland window backend */
@@ -1894,7 +1945,7 @@ index e9e10e8..2924d90 100644
          goto err;
  
      /* Load fonts */
-@@ -1816,6 +1817,132 @@ sig_alarm(int signo)
+@@ -1816,6 +1819,132 @@ sig_alarm(int signo)
      alarm_raised = 1;
  }
  
@@ -2027,11 +2078,36 @@ index e9e10e8..2924d90 100644
  int
  term_destroy(struct terminal *term)
  {
+@@ -2110,6 +2239,7 @@ void
+ term_reset(struct terminal *term, bool hard)
+ {
+     LOG_INFO("%s resetting the terminal", hard ? "hard" : "soft");
++    term->content_generation++;
+ 
+     term->cursor_keys_mode = CURSOR_KEYS_NORMAL;
+     term->keypad_keys_mode = KEYPAD_NUMERICAL;
+@@ -2694,6 +2824,8 @@ term_erase(struct terminal *term, int start_row, int start_col,
+ void
+ term_erase_scrollback(struct terminal *term)
+ {
++    term->content_generation++;
++
+     const struct grid *grid = term->grid;
+     const int num_rows = grid->num_rows;
+     const int mask = num_rows - 1;
 diff --git a/terminal.h b/terminal.h
-index 3b5bef7..afb1916 100644
+index 3b5bef7..f8e9996 100644
 --- a/terminal.h
 +++ b/terminal.h
-@@ -846,7 +846,7 @@ struct config;
+@@ -424,6 +424,7 @@ struct terminal {
+     struct grid *grid;
+     struct grid normal;
+     struct grid alt;
++    uint64_t content_generation;
+ 
+     int cols;   /* number of columns */
+     int rows;   /* number of rows */
+@@ -846,7 +847,7 @@ struct config;
  struct terminal *term_init(
      const struct config *conf, struct fdm *fdm, struct reaper *reaper,
      struct wayland *wayl, const char *foot_exe, const char *cwd,
@@ -2040,7 +2116,7 @@ index 3b5bef7..afb1916 100644
      int slave_argc, char *const *slave_argv, const char *const *slave_envp,
      int foot_argc, const char *const *foot_argv,
      void (*shutdown_cb)(void *data, int exit_code), void *shutdown_data);
-@@ -854,6 +854,8 @@ struct terminal *term_init(
+@@ -854,6 +855,8 @@ struct terminal *term_init(
  bool term_shutdown(struct terminal *term);
  int term_destroy(struct terminal *term);
  
