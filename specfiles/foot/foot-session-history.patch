@@ -180,7 +180,7 @@ index 2301115..0f59b55 100644
          const int sw = text_width(term, U"⌕");
          sidebar_text(term, buf, U"⌕", w / 2 - sw / 2, fy, row_h, w, c->fg, gamma);
 diff --git a/session.c b/session.c
-index 3b6a09a..19654a5 100644
+index e80f190..d57804f 100644
 --- a/session.c
 +++ b/session.c
 @@ -109,6 +109,7 @@ struct session_tracked {
@@ -377,7 +377,7 @@ index 3b6a09a..19654a5 100644
      } else
          free(buf);
  }
-@@ -1420,21 +1530,8 @@ restore_finish(struct restore_win *rw)
+@@ -1422,21 +1532,8 @@ restore_finish(struct restore_win *rw)
  }
  
  static void
@@ -400,7 +400,7 @@ index 3b6a09a..19654a5 100644
      struct restore_win rw = {0};
      tll_foreach(windows, it) {
          struct session_window *w = it->item;
-@@ -1462,7 +1559,7 @@ restore(struct session *s, session_restore_cb cb, void *data)
+@@ -1464,7 +1561,7 @@ restore(struct session *s, session_restore_cb cb, void *data)
          const bool split = rw.prev != NULL && group != 0 && group == rw.prev_group;
  
          struct terminal *term = script != NULL
@@ -409,7 +409,7 @@ index 3b6a09a..19654a5 100644
  
          if (term == NULL) {
              if (snapshot_path != NULL)
-@@ -1499,6 +1596,35 @@ restore(struct session *s, session_restore_cb cb, void *data)
+@@ -1501,6 +1598,35 @@ restore(struct session *s, session_restore_cb cb, void *data)
      restore_finish(&rw);
  }
  
@@ -445,7 +445,7 @@ index 3b6a09a..19654a5 100644
  /* Duplicate */
  
  #define DUPLICATE_TIMEOUT_MS 2000
-@@ -1650,6 +1776,7 @@ session_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+@@ -1652,6 +1778,7 @@ session_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
      char *path = state_path();
      if (path == NULL)
          return NULL;
@@ -453,7 +453,7 @@ index 3b6a09a..19654a5 100644
  
      struct session *s = xmalloc(sizeof(*s));
      *s = (struct session){
-@@ -1658,14 +1785,17 @@ session_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+@@ -1660,14 +1787,17 @@ session_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
          .reaper = reaper,
          .wayl = wayl,
          .path = path,
@@ -472,7 +472,7 @@ index 3b6a09a..19654a5 100644
  
      if (conf->session.save_interval_secs == 0)
          return s;
-@@ -1738,8 +1868,10 @@ session_destroy(struct session *s)
+@@ -1740,8 +1870,10 @@ session_destroy(struct session *s)
          tll_remove(s->windows, it);
      }
  
@@ -483,7 +483,7 @@ index 3b6a09a..19654a5 100644
      free(s->path);
      free(s);
  }
-@@ -1852,11 +1984,19 @@ remember_closed(struct session *s, const struct session_tracked *t)
+@@ -1854,11 +1986,19 @@ remember_closed(struct session *s, const struct session_tracked *t)
  }
  
  char *
@@ -506,7 +506,7 @@ index 3b6a09a..19654a5 100644
      char *snapshot_path = write_snapshot_file(w->snapshot);
      char *script = restore_script(snapshot_path, w, s->conf->shell);
      free(snapshot_path);
-@@ -1881,7 +2021,8 @@ session_untrack(struct session_tracked *t)
+@@ -1883,7 +2023,8 @@ session_untrack(struct session_tracked *t)
  
          /* Closing a tab alone must not bring it back as a window */
          if (t->saved != NULL && (t->closing || !name_in_use(s, t->name))) {
@@ -516,7 +516,7 @@ index 3b6a09a..19654a5 100644
              t->saved = NULL;
          } else
              remove_toplevel_if_unused(s, t->name);
-@@ -1909,7 +2050,7 @@ void
+@@ -1911,7 +2052,7 @@ void
  session_window_detached(struct session_tracked *t)
  {
      if (t != NULL)
@@ -525,7 +525,7 @@ index 3b6a09a..19654a5 100644
  }
  
  void
-@@ -1948,3 +2089,128 @@ session_window_name(const struct session_window *w)
+@@ -1950,3 +2091,128 @@ session_window_name(const struct session_window *w)
  {
      return w->name;
  }

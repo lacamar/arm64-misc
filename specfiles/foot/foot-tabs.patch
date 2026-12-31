@@ -3438,7 +3438,7 @@ index 683ad74..d205106 100644
  void server_global_theme_switch_to_dark(struct server *server);
  void server_global_theme_switch_to_light(struct server *server);
 diff --git a/session.c b/session.c
-index a249a64..3b6a09a 100644
+index 050e70f..e80f190 100644
 --- a/session.c
 +++ b/session.c
 @@ -4,6 +4,8 @@
@@ -3763,7 +3763,7 @@ index a249a64..3b6a09a 100644
      if (w->cwd == NULL) {
          const char *home = getenv("HOME");
          w->cwd = xstrdup(t->term->cwd != NULL ? t->term->cwd
-@@ -1254,6 +1390,35 @@ static const struct xdg_session_v1_listener xdg_session_listener = {
+@@ -1256,6 +1392,35 @@ static const struct xdg_session_v1_listener xdg_session_listener = {
      .replaced = &xdg_session_replaced,
  };
  
@@ -3799,7 +3799,7 @@ index a249a64..3b6a09a 100644
  static void
  restore(struct session *s, session_restore_cb cb, void *data)
  {
-@@ -1270,22 +1435,206 @@ restore(struct session *s, session_restore_cb cb, void *data)
+@@ -1272,22 +1437,206 @@ restore(struct session *s, session_restore_cb cb, void *data)
          xdg_session_v1_add_listener(s->wayl->xdg_session, &xdg_session_listener, s);
      }
  
@@ -4007,7 +4007,7 @@ index a249a64..3b6a09a 100644
  }
  
  /* Public API */
-@@ -1379,6 +1728,11 @@ session_destroy(struct session *s)
+@@ -1381,6 +1730,11 @@ session_destroy(struct session *s)
          tll_remove(s->closed, it);
      }
  
@@ -4019,7 +4019,7 @@ index a249a64..3b6a09a 100644
      tll_foreach(s->windows, it) {
          it->item->session = NULL;
          tll_remove(s->windows, it);
-@@ -1398,6 +1752,7 @@ track(struct session *s, struct terminal *term, const struct config *conf,
+@@ -1400,6 +1754,7 @@ track(struct session *s, struct terminal *term, const struct config *conf,
      *t = (struct session_tracked){
          .session = s,
          .term = term,
@@ -4027,7 +4027,7 @@ index a249a64..3b6a09a 100644
          .conf = conf,
          .name = name,
          .launch_argc = launch_argc,
-@@ -1408,6 +1763,17 @@ track(struct session *s, struct terminal *term, const struct config *conf,
+@@ -1410,6 +1765,17 @@ track(struct session *s, struct terminal *term, const struct config *conf,
      return t;
  }
  
@@ -4045,7 +4045,7 @@ index a249a64..3b6a09a 100644
  struct session_tracked *
  session_track(struct session *s, struct terminal *term,
                const struct config *conf,
-@@ -1416,11 +1782,13 @@ session_track(struct session *s, struct terminal *term,
+@@ -1418,11 +1784,13 @@ session_track(struct session *s, struct terminal *term,
      if (s == NULL)
          return NULL;
  
@@ -4061,7 +4061,7 @@ index a249a64..3b6a09a 100644
          win->toplevel_session = xdg_session_v1_add_toplevel(
              s->wayl->xdg_session, win->xdg_toplevel, t->name);
      }
-@@ -1443,6 +1811,60 @@ session_track_restored(struct session *s, struct terminal *term,
+@@ -1445,6 +1813,60 @@ session_track_restored(struct session *s, struct terminal *term,
      return t;
  }
  
@@ -4122,7 +4122,7 @@ index a249a64..3b6a09a 100644
  void
  session_untrack(struct session_tracked *t)
  {
-@@ -1455,12 +1877,14 @@ session_untrack(struct session_tracked *t)
+@@ -1457,12 +1879,14 @@ session_untrack(struct session_tracked *t)
              if (it->item == t)
                  tll_remove(s->windows, it);
          }
@@ -4140,7 +4140,7 @@ index a249a64..3b6a09a 100644
      }
  
      window_free(t->saved);
-@@ -1470,6 +1894,55 @@ session_untrack(struct session_tracked *t)
+@@ -1472,6 +1896,55 @@ session_untrack(struct session_tracked *t)
      free(t);
  }
  

@@ -379,10 +379,10 @@ index 3b9455c..c29bf68 100644
  
 diff --git a/session.c b/session.c
 new file mode 100644
-index 0000000..a249a64
+index 0000000..050e70f
 --- /dev/null
 +++ b/session.c
-@@ -0,0 +1,1477 @@
+@@ -0,0 +1,1479 @@
 +#include "session.h"
 +
 +#include <dirent.h>
@@ -1448,9 +1448,11 @@ index 0000000..a249a64
 +            (w == NULL ||
 +             tll_length(w->commands) < tll_length(t->saved->commands)))
 +        {
-+            free(t->saved->snapshot);
-+            t->saved->snapshot = term_snapshot_text(
-+                t->term, t->conf->session.scrollback_lines);
++            if (t->term->interactive_resizing.grid == NULL) {
++                free(t->saved->snapshot);
++                t->saved->snapshot = term_snapshot_text(
++                    t->term, t->conf->session.scrollback_lines);
++            }
 +            window_free(w);
 +            continue;
 +        }

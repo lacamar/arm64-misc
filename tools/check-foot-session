@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+set -u
+build=$(realpath "${1:?usage: check-foot-session FOOT_BUILD_DIR}") || exit 1
+tmp=$(mktemp -d) || exit 1
+foot_pid='' sway_pid=''
+trap 'kill $foot_pid $sway_pid 2>/dev/null; wait; rm -rf "$tmp"' EXIT
+mkdir -m700 "$tmp/rt" || exit 1
+export HOME=$tmp XDG_RUNTIME_DIR=$tmp/rt XDG_STATE_HOME=$tmp/state XDG_CONFIG_HOME=$tmp/config
+export LC_ALL=C.UTF-8
+unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET SWAYSOCK I3SOCK NIRI_SOCKET DBUS_SESSION_BUS_ADDRESS
+state=$tmp/state/foot/session.state
+die() { echo "FAIL $*"; exit 1; }
+
+printf 'xwayland disable\noutput HEADLESS-1 resolution 1280x800\n' > "$tmp/sway.cfg"
+WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
+    sway -c "$tmp/sway.cfg" > "$tmp/sway.log" 2>&1 & sway_pid=$!
+for _ in {1..50}; do
+    [[ -S $tmp/rt/wayland-1 ]] && break
+    sleep 0.1
+done
+[[ -S $tmp/rt/wayland-1 ]] || die 'sway did not start'
+export WAYLAND_DISPLAY=wayland-1
+export SWAYSOCK=$(echo "$tmp"/rt/sway-ipc.*.sock)
+
+printf '[session]\nsave=yes\nsave-interval=1\nscrollback-lines=10\n[session-restore]\ntail=echo restored-job\n' > "$tmp/foot.ini"
+cat > "$tmp/tab" <<'TAB'
+[[ -e $HOME/$1.tty ]] || tty > "$HOME/$1.tty"
+if [[ $1 == job ]]; then
+    echo $$ > "$HOME/job.pid"
+    tail -f /dev/null
+    read -r _
+fi
+exec sleep 1000
+TAB
+
+start_foot() {
+    "$build/foot" --server="$tmp/rt/s.sock" -c "$tmp/foot.ini" > "$tmp/foot.log" 2>&1 & foot_pid=$!
+    for _ in {1..50}; do
+        [[ -S $tmp/rt/s.sock ]] && return
+        sleep 0.1
+    done
+    die 'foot did not start'
+}
+stop_foot() {
+    kill "$foot_pid"
+    wait "$foot_pid"
+    foot_pid=''
+    rm -f "$tmp/rt/s.sock"
+}
+open_tab() {
+    local name=$1
+    shift
+    "$build/footclient" -s "$tmp/rt/s.sock" -N "$@" bash "$tmp/tab" "$name" || die "open $name"
+    for _ in {1..50}; do
+        [[ -s $tmp/$name.tty ]] && return
+        sleep 0.1
+    done
+    die "tab $name is not ready"
+}
+saved() { command grep -aqF -- "$1" "$state" 2>/dev/null; }
+count() { command grep -ac -- "$1" "$state"; }
+until_ok() {
+    local what=$1
+    shift
+    for _ in {1..50}; do
+        "$@" && return
+        sleep 0.1
+    done
+    die "$what"
+}
+fewer() { (($(count "$1") < $2)); }
+gone() { ! saved "$1"; }
+rewritten() { [[ -e $state && $(stat -c %i "$state") != "$1" ]]; }
+idle() {
+    local inode
+    sleep 2.5
+    inode=$(stat -c %i "$state")
+    sleep 1.5
+    [[ $(stat -c %i "$state") == "$inode" ]] || die 'idle state is rewritten'
+}
+out() {
+    local name=$1
+    shift
+    printf "$@" > "$(< "$tmp/$name.tty")"
+}
+
+start_foot
+open_tab full
+open_tab job --tab
+open_tab main --tab
+until_ok 'restore rule gives no command' saved restored-job
+
+out full 'under-alt\n\e[?1049halt-screen\n'
+out main '\e[31mred-text\e[0m\n'
+until_ok 'output is not saved' saved $'\e[0;31mred-text'
+until_ok 'text under a full-screen program is lost' saved under-alt
+gone alt-screen || die 'full-screen content is saved'
+idle
+
+out main 'before-reset\n'
+until_ok 'output after an idle period is not saved' saved before-reset
+idle
+out main '\ecafter-reset\n'
+until_ok 'reset keeps the old snapshot' gone before-reset
+until_ok 'output after reset is not saved' saved after-reset
+
+out main 'sb-%03d\n' {1..200}
+until_ok 'scrollback is not saved' saved sb-200
+idle
+lines=$(count sb-)
+out main '\e[3J'
+until_ok 'scrollback clear keeps the old snapshot' fewer sb- "$lines"
+
+out main 'rz-%03d\n' {1..200}
+until_ok 'scrollback is not saved' saved rz-200
+idle
+lines=$(count rz-)
+swaymsg -q '[app_id=".*"] floating enable, resize set 600 300' || die 'resize failed'
+until_ok 'resize without output keeps the old snapshot' fewer rz- "$lines"
+
+out main '\ec\e[32mgreen-text\e[0m\n'
+until_ok 'colour is not saved' saved $'\e[0;32mgreen-text'
+idle
+out main 'tick\n'
+until_ok 'output is not saved' saved tick
+out job 'dying-words\n'
+out main 'last-words\n'
+pkill -P "$(< "$tmp/job.pid")" tail || die 'job did not stop'
+sleep 0.2
+stop_foot
+saved last-words || die 'output just before the stop is lost'
+saved restored-job || die 'command of a dying program is lost'
+saved dying-words || die 'output of a dying program is lost'
+
+inode=$(stat -c %i "$state")
+start_foot
+until_ok 'restored server does not save' rewritten "$inode"
+sleep 2
+saved $'\e[0;32mgreen-text' || die 'colour does not return'
+saved last-words || die 'last output does not return'
+saved dying-words || die 'output of a dying program does not return'
+saved under-alt || die 'full-screen tab does not return'
+stop_foot
+echo ok
