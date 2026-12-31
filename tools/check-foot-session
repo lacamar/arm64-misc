@@ -20,7 +20,8 @@ for _ in {1..50}; do
 done
 [[ -S $tmp/rt/wayland-1 ]] || die 'sway did not start'
 export WAYLAND_DISPLAY=wayland-1
-export SWAYSOCK=$(echo "$tmp"/rt/sway-ipc.*.sock)
+SWAYSOCK=$(echo "$tmp"/rt/sway-ipc.*.sock)
+export SWAYSOCK
 
 printf '[session]\nsave=yes\nsave-interval=1\nscrollback-lines=10\n[session-restore]\ntail=echo restored-job\n' > "$tmp/foot.ini"
 cat > "$tmp/tab" <<'TAB'
