@@ -23,13 +23,39 @@ export WAYLAND_DISPLAY=wayland-1
 SWAYSOCK=$(echo "$tmp"/rt/sway-ipc.*.sock)
 export SWAYSOCK
 
-printf '[session]\nsave=yes\nsave-interval=1\nscrollback-lines=10\n[session-restore]\ntail=echo restored-job\n' > "$tmp/foot.ini"
+cat > "$tmp/foot.ini" <<'INI'
+[session]
+save=yes
+save-interval=1
+scrollback-lines=10
+[session-restore]
+tail=echo restored-job
+ruled=$(sh "$HOME/rule" $$)
+INI
+cat > "$tmp/rule" <<'RULE'
+echo >> "$HOME/runs"
+case $(cat "$HOME/mode") in
+    ok) echo "$HOME/relaunched" "$(cat "$HOME/result")" ;;
+    fail) kill -9 "$1" ;;
+    hang) exec sleep 60 ;;
+esac
+RULE
+printf '#!/bin/sh\necho "$1 $PWD" > "$HOME/returned"\nexec sleep 1000\n' > "$tmp/relaunched"
+chmod +x "$tmp/relaunched"
+echo ok > "$tmp/mode"
+echo first > "$tmp/result"
+: > "$tmp/runs"
+mkdir "$tmp/moved" || exit 1
+mkfifo "$tmp/dirs" || exit 1
 cat > "$tmp/tab" <<'TAB'
 [[ -e $HOME/$1.tty ]] || tty > "$HOME/$1.tty"
 if [[ $1 == job ]]; then
     echo $$ > "$HOME/job.pid"
     tail -f /dev/null
     read -r _
+fi
+if [[ $1 == ruled ]]; then
+    exec -a ruled bash -c 'while :; do read -r dir < "$HOME/dirs" && cd "$dir"; done'
 fi
 exec sleep 1000
 TAB
@@ -79,6 +105,15 @@ idle() {
     sleep 1.5
     [[ $(stat -c %i "$state") == "$inode" ]] || die 'idle state is rewritten'
 }
+runs() { wc -l < "$tmp/runs"; }
+ran() { (($(runs) >= $1)); }
+settled() {
+    local before
+    sleep 3.5
+    before=$(runs)
+    sleep 2.5
+    [[ $(runs) == "$before" ]] || die "$1: rule of an idle tab runs"
+}
 out() {
     local name=$1
     shift
@@ -90,6 +125,41 @@ open_tab full
 open_tab job --tab
 open_tab main --tab
 until_ok 'restore rule gives no command' saved restored-job
+open_tab ruled --tab
+until_ok 'rule result is not saved' saved relaunched
+settled start
+
+echo second > "$tmp/result"
+sleep 2.5
+saved second && die 'rule of an idle tab runs'
+before=$(runs)
+out ruled 'x\n'
+until_ok 'new output does not run the rule' saved second
+settled output
+(($(runs) == before + 2)) || die "output gives $(($(runs) - before)) rule runs, want 2"
+
+before=$(runs)
+echo "$tmp/moved" > "$tmp/dirs"
+until_ok 'new working directory does not run the rule' ran $((before + 1))
+settled cwd
+
+echo fail > "$tmp/mode"
+before=$(runs)
+out ruled 'x\n'
+until_ok 'failed rule does not run again' ran $((before + 4))
+saved second || die 'failure drops the previous result'
+
+echo hang > "$tmp/mode"
+sleep 1.5
+before=$(runs)
+sleep 8
+ran $((before + 1)) || die 'timed out rule does not run again'
+saved second || die 'timeout drops the previous result'
+
+echo ok > "$tmp/mode"
+echo third > "$tmp/result"
+until_ok 'result after a timeout is not saved' saved third
+settled recovery
 
 out full 'under-alt\n\e[?1049halt-screen\n'
 out main '\e[31mred-text\e[0m\n'
@@ -132,7 +202,9 @@ stop_foot
 saved last-words || die 'output just before the stop is lost'
 saved restored-job || die 'command of a dying program is lost'
 saved dying-words || die 'output of a dying program is lost'
+saved third || die 'rule result is lost at the stop'
 
+rm -f "$tmp/returned"
 inode=$(stat -c %i "$state")
 start_foot
 until_ok 'restored server does not save' rewritten "$inode"
@@ -141,5 +213,6 @@ saved $'\e[0;32mgreen-text' || die 'colour does not return'
 saved last-words || die 'last output does not return'
 saved dying-words || die 'output of a dying program does not return'
 saved under-alt || die 'full-screen tab does not return'
+[[ $(cat "$tmp/returned") == "third $tmp/moved" ]] || die 'rule command or directory does not return'
 stop_foot
 echo ok

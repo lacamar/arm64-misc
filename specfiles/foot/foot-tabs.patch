@@ -3438,7 +3438,7 @@ index 683ad74..d205106 100644
  void server_global_theme_switch_to_dark(struct server *server);
  void server_global_theme_switch_to_light(struct server *server);
 diff --git a/session.c b/session.c
-index 050e70f..e80f190 100644
+index 702a047..ed34fe6 100644
 --- a/session.c
 +++ b/session.c
 @@ -4,6 +4,8 @@
@@ -3485,7 +3485,7 @@ index 050e70f..e80f190 100644
      char *cwd;
      char *snapshot;
      size_t launch_argc;
-@@ -91,6 +107,8 @@ struct rule_eval {
+@@ -97,6 +113,8 @@ struct rule_eval {
  struct session_tracked {
      struct session *session;
      struct terminal *term;
@@ -3494,7 +3494,7 @@ index 050e70f..e80f190 100644
      const struct config *conf;
      char *name;
      size_t launch_argc;
-@@ -117,6 +135,7 @@ struct session {
+@@ -123,6 +141,7 @@ struct session {
  
      tll(struct session_tracked *) windows;
      tll(struct closed_window) closed;
@@ -3502,7 +3502,7 @@ index 050e70f..e80f190 100644
      tll(struct relaunch) relaunch;
      tll(struct rule_eval *) evals;
  
-@@ -182,6 +201,8 @@ window_free(struct session_window *w)
+@@ -188,6 +207,8 @@ window_free(struct session_window *w)
      if (w == NULL)
          return;
      free(w->name);
@@ -3511,7 +3511,7 @@ index 050e70f..e80f190 100644
      free(w->cwd);
      free(w->snapshot);
      argv_free(w->launch_argc, w->launch_argv);
-@@ -300,6 +321,11 @@ static void
+@@ -306,6 +327,11 @@ static void
  write_window(FILE *f, const struct session_window *w)
  {
      write_blob(f, w->name);
@@ -3523,7 +3523,7 @@ index 050e70f..e80f190 100644
      write_blob(f, w->cwd);
      write_blob(f, w->snapshot);
      write_argv(f, w->launch_argc, w->launch_argv);
-@@ -354,12 +380,33 @@ read_window(FILE *f)
+@@ -360,12 +386,33 @@ read_window(FILE *f)
  {
      struct session_window *w = xcalloc(1, sizeof(*w));
      size_t count;
@@ -3559,7 +3559,7 @@ index 050e70f..e80f190 100644
      for (size_t i = 0; ok && i < count; i++) {
          struct session_command cmd = {.cwd = read_blob(f)};
          ok = cmd.cwd != NULL && read_argv(f, &cmd.argc, &cmd.argv);
-@@ -421,38 +468,94 @@ read_state(const char *path, window_list_t *out, char **xdg_id)
+@@ -427,38 +474,94 @@ read_state(const char *path, window_list_t *out, char **xdg_id)
      free(backup);
  }
  
@@ -3667,7 +3667,7 @@ index 050e70f..e80f190 100644
  
      if (fclose(f) != 0) {
          free(buf);
-@@ -821,14 +924,15 @@ eval_envp(pid_t pid, const char *cwd)
+@@ -835,14 +938,15 @@ eval_envp(pid_t pid, const char *cwd)
      return envp;
  }
  
@@ -3687,7 +3687,7 @@ index 050e70f..e80f190 100644
      }
      fcntl(fds[0], F_SETFL, O_NONBLOCK);
  
-@@ -840,7 +944,7 @@ eval_start(struct session *s, struct relaunch *r, const char *command,
+@@ -854,7 +958,7 @@ eval_start(struct session *s, struct relaunch *r, const char *command,
      for (size_t i = 0; i < argc; i++)
          sh_argv[3 + i] = argv[i];
  
@@ -3696,7 +3696,7 @@ index 050e70f..e80f190 100644
  
      sigset_t mask;
      sigemptyset(&mask);
-@@ -873,9 +977,22 @@ eval_start(struct session *s, struct relaunch *r, const char *command,
+@@ -887,9 +991,22 @@ eval_start(struct session *s, struct relaunch *r, const char *command,
      if (child < 0) {
          LOG_ERRNO("failed to fork");
          close(fds[0]);
@@ -3720,7 +3720,7 @@ index 050e70f..e80f190 100644
      struct rule_eval *ev = xmalloc(sizeof(*ev));
      *ev = (struct rule_eval){
          .session = s,
-@@ -883,13 +1000,13 @@ eval_start(struct session *s, struct relaunch *r, const char *command,
+@@ -897,13 +1014,13 @@ eval_start(struct session *s, struct relaunch *r, const char *command,
          .starttime = r->starttime,
          .program = xstrdup(r->program),
          .child = child,
@@ -3737,7 +3737,7 @@ index 050e70f..e80f190 100644
          ev->fd = -1;
          ev->failed = true;
      }
-@@ -993,6 +1110,25 @@ build_window(struct session *s, const struct session_tracked *t,
+@@ -1047,6 +1164,25 @@ build_window(struct session *s, const struct session_tracked *t,
          .commands = tll_init(),
      };
  
@@ -3763,7 +3763,7 @@ index 050e70f..e80f190 100644
      if (w->cwd == NULL) {
          const char *home = getenv("HOME");
          w->cwd = xstrdup(t->term->cwd != NULL ? t->term->cwd
-@@ -1256,6 +1392,35 @@ static const struct xdg_session_v1_listener xdg_session_listener = {
+@@ -1309,6 +1445,35 @@ static const struct xdg_session_v1_listener xdg_session_listener = {
      .replaced = &xdg_session_replaced,
  };
  
@@ -3799,7 +3799,7 @@ index 050e70f..e80f190 100644
  static void
  restore(struct session *s, session_restore_cb cb, void *data)
  {
-@@ -1272,22 +1437,206 @@ restore(struct session *s, session_restore_cb cb, void *data)
+@@ -1325,22 +1490,206 @@ restore(struct session *s, session_restore_cb cb, void *data)
          xdg_session_v1_add_listener(s->wayl->xdg_session, &xdg_session_listener, s);
      }
  
@@ -4007,7 +4007,7 @@ index 050e70f..e80f190 100644
  }
  
  /* Public API */
-@@ -1381,6 +1730,11 @@ session_destroy(struct session *s)
+@@ -1433,6 +1782,11 @@ session_destroy(struct session *s)
          tll_remove(s->closed, it);
      }
  
@@ -4019,7 +4019,7 @@ index 050e70f..e80f190 100644
      tll_foreach(s->windows, it) {
          it->item->session = NULL;
          tll_remove(s->windows, it);
-@@ -1400,6 +1754,7 @@ track(struct session *s, struct terminal *term, const struct config *conf,
+@@ -1452,6 +1806,7 @@ track(struct session *s, struct terminal *term, const struct config *conf,
      *t = (struct session_tracked){
          .session = s,
          .term = term,
@@ -4027,7 +4027,7 @@ index 050e70f..e80f190 100644
          .conf = conf,
          .name = name,
          .launch_argc = launch_argc,
-@@ -1410,6 +1765,17 @@ track(struct session *s, struct terminal *term, const struct config *conf,
+@@ -1462,6 +1817,17 @@ track(struct session *s, struct terminal *term, const struct config *conf,
      return t;
  }
  
@@ -4045,7 +4045,7 @@ index 050e70f..e80f190 100644
  struct session_tracked *
  session_track(struct session *s, struct terminal *term,
                const struct config *conf,
-@@ -1418,11 +1784,13 @@ session_track(struct session *s, struct terminal *term,
+@@ -1470,11 +1836,13 @@ session_track(struct session *s, struct terminal *term,
      if (s == NULL)
          return NULL;
  
@@ -4061,7 +4061,7 @@ index 050e70f..e80f190 100644
          win->toplevel_session = xdg_session_v1_add_toplevel(
              s->wayl->xdg_session, win->xdg_toplevel, t->name);
      }
-@@ -1445,6 +1813,60 @@ session_track_restored(struct session *s, struct terminal *term,
+@@ -1497,6 +1865,60 @@ session_track_restored(struct session *s, struct terminal *term,
      return t;
  }
  
@@ -4122,7 +4122,7 @@ index 050e70f..e80f190 100644
  void
  session_untrack(struct session_tracked *t)
  {
-@@ -1457,12 +1879,14 @@ session_untrack(struct session_tracked *t)
+@@ -1509,12 +1931,14 @@ session_untrack(struct session_tracked *t)
              if (it->item == t)
                  tll_remove(s->windows, it);
          }
@@ -4140,7 +4140,7 @@ index 050e70f..e80f190 100644
      }
  
      window_free(t->saved);
-@@ -1472,6 +1896,55 @@ session_untrack(struct session_tracked *t)
+@@ -1524,6 +1948,55 @@ session_untrack(struct session_tracked *t)
      free(t);
  }
  

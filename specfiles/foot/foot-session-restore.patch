@@ -379,10 +379,10 @@ index 3b9455c..c29bf68 100644
  
 diff --git a/session.c b/session.c
 new file mode 100644
-index 0000000..050e70f
+index 0000000..702a047
 --- /dev/null
 +++ b/session.c
-@@ -0,0 +1,1479 @@
+@@ -0,0 +1,1531 @@
 +#include "session.h"
 +
 +#include <dirent.h>
@@ -454,8 +454,14 @@ index 0000000..050e70f
 +    bool evaluating;
 +    bool resolved;
 +    bool warned;
-+    size_t argc;  /* 0: declined */
++    size_t argc;
 +    char **argv;
++    bool reusable;
++    uint64_t input_generation;
++    char *input_command;
++    char *input_cwd;
++    size_t input_argc;
++    char **input_argv;
 +};
 +
 +struct rule_eval {
@@ -1029,8 +1035,6 @@ index 0000000..050e70f
 +    return step;
 +}
 +
-+/* [session-restore] rule evaluation */
-+
 +static struct relaunch *
 +relaunch_find(struct session *s, pid_t pid, unsigned long long starttime)
 +{
@@ -1042,10 +1046,19 @@ index 0000000..050e70f
 +}
 +
 +static void
-+relaunch_reset(struct relaunch *r, const char *program)
++relaunch_free(struct relaunch *r)
 +{
 +    free(r->program);
 +    argv_free(r->argc, r->argv);
++    free(r->input_command);
++    free(r->input_cwd);
++    argv_free(r->input_argc, r->input_argv);
++}
++
++static void
++relaunch_reset(struct relaunch *r, const char *program)
++{
++    relaunch_free(r);
 +    *r = (struct relaunch){
 +        .pid = r->pid,
 +        .starttime = r->starttime,
@@ -1118,6 +1131,7 @@ index 0000000..050e70f
 +            r->argc = argc;
 +            r->argv = argv;
 +            r->resolved = true;
++            r->reusable = true;
 +            r->warned = false;
 +        }
 +    } else if (r != NULL)
@@ -1300,10 +1314,52 @@ index 0000000..050e70f
 +    }
 +}
 +
++static bool
++relaunch_is_current(const struct relaunch *r, uint64_t generation,
++                    const char *command, const char *cwd,
++                    size_t argc, char *const *argv)
++{
++    if (!r->reusable || r->input_generation != generation ||
++        !streq(r->input_command, command) || !streq(r->input_cwd, cwd) ||
++        r->input_argc != argc)
++    {
++        return false;
++    }
++
++    for (size_t i = 0; i < argc; i++) {
++        if (!streq(r->input_argv[i], argv[i]))
++            return false;
++    }
++    return true;
++}
++
++static void
++relaunch_run(struct session *s, struct relaunch *r,
++             const struct session_tracked *t, const char *command,
++             const char *cwd, size_t argc, char *const *argv)
++{
++    const uint64_t generation = t->term->content_generation;
++    if (relaunch_is_current(r, generation, command, cwd, argc, argv))
++        return;
++
++    free(r->input_command);
++    free(r->input_cwd);
++    argv_free(r->input_argc, r->input_argv);
++
++    r->reusable = false;
++    r->input_generation = generation == t->snapshot_generation ? generation : 0;
++    r->input_command = xstrdup(command);
++    r->input_cwd = xstrdup(cwd);
++    r->input_argc = argc;
++    r->input_argv = argv_dup(argc, argv);
++
++    eval_start(s, r, command, cwd, argc, argv);
++}
++
 +enum resolution { NO_RULE, PENDING, DECLINED, RESOLVED };
 +
 +static enum resolution
-+resolve(struct session *s, const struct config *conf, const struct proc *p,
++resolve(struct session *s, const struct session_tracked *t, const struct proc *p,
 +        const char *fallback_cwd, bool evaluate,
 +        const struct relaunch **out)
 +{
@@ -1316,7 +1372,7 @@ index 0000000..050e70f
 +    const char *base = slash != NULL ? slash + 1 : argv[0];
 +
 +    const struct session_restore_rule *rule = NULL;
-+    tll_foreach(conf->session.restore_rules, it) {
++    tll_foreach(t->conf->session.restore_rules, it) {
 +        if (streq(it->item.program, base)) {
 +            rule = &it->item;
 +            break;
@@ -1340,8 +1396,8 @@ index 0000000..050e70f
 +
 +    if (evaluate && !r->evaluating) {
 +        char *cwd = proc_cwd(p->pid);
-+        eval_start(s, r, rule->command, cwd != NULL ? cwd : fallback_cwd,
-+                   argc, argv);
++        relaunch_run(s, r, t, rule->command, cwd != NULL ? cwd : fallback_cwd,
++                     argc, argv);
 +        free(cwd);
 +    }
 +
@@ -1349,8 +1405,6 @@ index 0000000..050e70f
 +    *out = r;
 +    return !r->resolved ? PENDING : r->argc == 0 ? DECLINED : RESOLVED;
 +}
-+
-+/* Checkpoints */
 +
 +static struct session_window *
 +build_window(struct session *s, const struct session_tracked *t,
@@ -1396,7 +1450,7 @@ index 0000000..050e70f
 +
 +    for (size_t i = 0; i < depth; i++) {
 +        const struct relaunch *r = NULL;
-+        enum resolution res = resolve(s, t->conf, &chain[i], w->cwd, evaluate, &r);
++        enum resolution res = resolve(s, t, &chain[i], w->cwd, evaluate, &r);
 +
 +        if (i == 0) {
 +            if (res == RESOLVED) {
@@ -1468,8 +1522,7 @@ index 0000000..050e70f
 +
 +    tll_foreach(s->relaunch, it) {
 +        if (!it->item.seen && !it->item.evaluating) {
-+            free(it->item.program);
-+            argv_free(it->item.argc, it->item.argv);
++            relaunch_free(&it->item);
 +            tll_remove(s->relaunch, it);
 +        }
 +    }
@@ -1756,8 +1809,7 @@ index 0000000..050e70f
 +    }
 +
 +    tll_foreach(s->relaunch, it) {
-+        free(it->item.program);
-+        argv_free(it->item.argc, it->item.argv);
++        relaunch_free(&it->item);
 +        tll_remove(s->relaunch, it);
 +    }
 +

@@ -180,10 +180,10 @@ index 2301115..0f59b55 100644
          const int sw = text_width(term, U"⌕");
          sidebar_text(term, buf, U"⌕", w / 2 - sw / 2, fy, row_h, w, c->fg, gamma);
 diff --git a/session.c b/session.c
-index e80f190..d57804f 100644
+index ed34fe6..42fed24 100644
 --- a/session.c
 +++ b/session.c
-@@ -109,6 +109,7 @@ struct session_tracked {
+@@ -115,6 +115,7 @@ struct session_tracked {
      struct terminal *term;
      struct wl_window *win;
      bool closing;
@@ -191,7 +191,7 @@ index e80f190..d57804f 100644
      const struct config *conf;
      char *name;
      size_t launch_argc;
-@@ -122,6 +123,13 @@ struct session_tracked {
+@@ -128,6 +129,13 @@ struct session_tracked {
  struct closed_window {
      struct session_window *w;
      time_t at;
@@ -205,7 +205,7 @@ index e80f190..d57804f 100644
  };
  
  struct session {
-@@ -130,8 +138,13 @@ struct session {
+@@ -136,8 +144,13 @@ struct session {
      struct reaper *reaper;
      struct wayland *wayl;
      char *path;
@@ -219,7 +219,7 @@ index e80f190..d57804f 100644
  
      tll(struct session_tracked *) windows;
      tll(struct closed_window) closed;
-@@ -141,6 +154,7 @@ struct session {
+@@ -147,6 +160,7 @@ struct session {
  
      char *written;
      size_t written_len;
@@ -227,7 +227,7 @@ index e80f190..d57804f 100644
  };
  
  static time_t
-@@ -423,12 +437,12 @@ read_window(FILE *f)
+@@ -429,12 +443,12 @@ read_window(FILE *f)
      return w;
  }
  
@@ -242,7 +242,7 @@ index e80f190..d57804f 100644
  
      char magic[32];
      int version;
-@@ -461,11 +475,100 @@ read_state(const char *path, window_list_t *out, char **xdg_id)
+@@ -467,11 +481,100 @@ read_state(const char *path, window_list_t *out, char **xdg_id)
              tll_remove(*out, it);
          }
      }
@@ -347,7 +347,7 @@ index e80f190..d57804f 100644
  }
  
  struct sort_key {
-@@ -508,7 +611,7 @@ write_state(struct session *s)
+@@ -514,7 +617,7 @@ write_state(struct session *s)
  {
      const time_t now = now_secs();
      tll_foreach(s->closed, it) {
@@ -356,7 +356,7 @@ index e80f190..d57804f 100644
              struct session_window *w = it->item.w;
              tll_remove(s->closed, it);
              remove_toplevel_if_unused(s, w->name);
-@@ -562,6 +665,12 @@ write_state(struct session *s)
+@@ -568,6 +671,12 @@ write_state(struct session *s)
          return;
      }
  
@@ -369,7 +369,7 @@ index e80f190..d57804f 100644
      if (s->written != NULL && s->written_len == len &&
          memcmp(s->written, buf, len) == 0)
      {
-@@ -577,6 +686,7 @@ write_state(struct session *s)
+@@ -583,6 +692,7 @@ write_state(struct session *s)
          free(s->written);
          s->written = buf;
          s->written_len = len;
@@ -377,7 +377,7 @@ index e80f190..d57804f 100644
      } else
          free(buf);
  }
-@@ -1422,21 +1532,8 @@ restore_finish(struct restore_win *rw)
+@@ -1475,21 +1585,8 @@ restore_finish(struct restore_win *rw)
  }
  
  static void
@@ -400,7 +400,7 @@ index e80f190..d57804f 100644
      struct restore_win rw = {0};
      tll_foreach(windows, it) {
          struct session_window *w = it->item;
-@@ -1464,7 +1561,7 @@ restore(struct session *s, session_restore_cb cb, void *data)
+@@ -1517,7 +1614,7 @@ restore(struct session *s, session_restore_cb cb, void *data)
          const bool split = rw.prev != NULL && group != 0 && group == rw.prev_group;
  
          struct terminal *term = script != NULL
@@ -409,7 +409,7 @@ index e80f190..d57804f 100644
  
          if (term == NULL) {
              if (snapshot_path != NULL)
-@@ -1501,6 +1598,35 @@ restore(struct session *s, session_restore_cb cb, void *data)
+@@ -1554,6 +1651,35 @@ restore(struct session *s, session_restore_cb cb, void *data)
      restore_finish(&rw);
  }
  
@@ -445,7 +445,7 @@ index e80f190..d57804f 100644
  /* Duplicate */
  
  #define DUPLICATE_TIMEOUT_MS 2000
-@@ -1652,6 +1778,7 @@ session_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+@@ -1705,6 +1831,7 @@ session_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
      char *path = state_path();
      if (path == NULL)
          return NULL;
@@ -453,7 +453,7 @@ index e80f190..d57804f 100644
  
      struct session *s = xmalloc(sizeof(*s));
      *s = (struct session){
-@@ -1660,14 +1787,17 @@ session_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
+@@ -1713,14 +1840,17 @@ session_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
          .reaper = reaper,
          .wayl = wayl,
          .path = path,
@@ -472,7 +472,7 @@ index e80f190..d57804f 100644
  
      if (conf->session.save_interval_secs == 0)
          return s;
-@@ -1740,8 +1870,10 @@ session_destroy(struct session *s)
+@@ -1792,8 +1922,10 @@ session_destroy(struct session *s)
          tll_remove(s->windows, it);
      }
  
@@ -483,7 +483,7 @@ index e80f190..d57804f 100644
      free(s->path);
      free(s);
  }
-@@ -1854,11 +1986,19 @@ remember_closed(struct session *s, const struct session_tracked *t)
+@@ -1906,11 +2038,19 @@ remember_closed(struct session *s, const struct session_tracked *t)
  }
  
  char *
@@ -506,7 +506,7 @@ index e80f190..d57804f 100644
      char *snapshot_path = write_snapshot_file(w->snapshot);
      char *script = restore_script(snapshot_path, w, s->conf->shell);
      free(snapshot_path);
-@@ -1883,7 +2023,8 @@ session_untrack(struct session_tracked *t)
+@@ -1935,7 +2075,8 @@ session_untrack(struct session_tracked *t)
  
          /* Closing a tab alone must not bring it back as a window */
          if (t->saved != NULL && (t->closing || !name_in_use(s, t->name))) {
@@ -516,7 +516,7 @@ index e80f190..d57804f 100644
              t->saved = NULL;
          } else
              remove_toplevel_if_unused(s, t->name);
-@@ -1911,7 +2052,7 @@ void
+@@ -1963,7 +2104,7 @@ void
  session_window_detached(struct session_tracked *t)
  {
      if (t != NULL)
@@ -525,7 +525,7 @@ index e80f190..d57804f 100644
  }
  
  void
-@@ -1950,3 +2091,128 @@ session_window_name(const struct session_window *w)
+@@ -2002,3 +2143,128 @@ session_window_name(const struct session_window *w)
  {
      return w->name;
  }
