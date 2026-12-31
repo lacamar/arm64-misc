@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -u
+build=$(realpath "${1:?usage: test-foot-vulkan-fallback FOOT_BUILD_DIR [SHOT_DIR]}") || exit 1
+shots=${2:-}
+tmp=$(mktemp -d) || exit 1
+sway_pid= foot_pid=
+stop() {
+    kill $foot_pid $sway_pid 2>/dev/null
+    wait $foot_pid $sway_pid 2>/dev/null
+    foot_pid= sway_pid=
+}
+trap 'stop; rm -rf "$tmp"' EXIT
+unset DISPLAY SWAYSOCK WAYLAND_DISPLAY PROMPT_COMMAND
+printf 'output HEADLESS-1 resolution 1280x800\n' > "$tmp/sway.cfg"
+fails=0
+fail() { echo "FAIL $mode/$renderer: $*"; fails=1; }
+ctl() { "$build/footclient" -s "$tmp/run/rt/s.sock" --ctl -- "$@"; }
+
+run() {
+    mode=$1 renderer=$2
+    local run=$tmp/run
+    cd "$tmp" || exit 1
+    rm -rf "$run"
+    mkdir -p "$run/rt" && chmod 700 "$run/rt" || exit 1
+    export HOME=$run XDG_RUNTIME_DIR=$run/rt XDG_STATE_HOME=$run/st XDG_CONFIG_HOME=$run/cfg
+    printf '[tweak]\nrenderer=%s\n' "$renderer" > "$run/foot.ini"
+    WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=gles2 \
+        sway -c "$tmp/sway.cfg" > "$run/sway.log" 2>&1 & sway_pid=$!
+    sleep 2
+    export WAYLAND_DISPLAY=wayland-1 SWAYSOCK
+    SWAYSOCK=$(echo "$run"/rt/sway-ipc.*.sock)
+    FOOT_VK_FAIL_FILE=$run/armed "$build/foot" --server="$run/rt/s.sock" \
+        -c "$run/foot.ini" -d info > "$run/foot.log" 2>&1 & foot_pid=$!
+    sleep 1
+    local open=("$build/footclient" -s "$run/rt/s.sock" -N)
+    cd "$run" || exit 1
+    "${open[@]}" env PS1='$ ' sh; sleep 1
+    "${open[@]}" --tab env PS1='$ ' sh; sleep 1
+    "${open[@]}" env PS1='$ ' sh; sleep 1
+    mapfile -t ids < <(ctl list | cut -f1)
+    [[ ${#ids[@]} == 3 ]] || fail "want 3 tabs, got ${#ids[@]}"
+    local i
+    for i in "${!ids[@]}"; do
+        ctl send "${ids[i]}" "clear; echo tab $i before"$'\r'
+    done
+    sleep 1
+    if [[ $renderer == vulkan ]]; then
+        command grep -q 'Vulkan renderer enabled' "$run/foot.log" ||
+            fail "Vulkan renderer not enabled, is there a usable GPU?"
+        [[ $mode == none ]] || echo "$mode" > "$run/armed"
+    fi
+    for i in "${!ids[@]}"; do
+        ctl focus "${ids[i]}"
+        ctl send "${ids[i]}" "echo 'QWERTZ ÆØÅ éàç λπΩ $i'"$'\r'
+        sleep 0.5
+    done
+    swaymsg -q output HEADLESS-1 resolution 1100x700
+    sleep 1
+    for i in "${!ids[@]}"; do
+        ctl focus "${ids[i]}"
+        ctl send "${ids[i]}" "touch out$i; printf '\\033[1;32mafter $i 0123456789\\033[0m\\n'"$'\r'
+        sleep 1
+        [[ -e $run/out$i ]] || fail "tab $i takes no input"
+        grim "$tmp/$mode-$renderer-$i.png" || fail "no screenshot"
+    done
+    kill -0 "$foot_pid" 2>/dev/null || fail "server died"
+    if [[ $mode != none && $renderer == vulkan ]]; then
+        [[ $(command grep -c 'falling back to pixman' "$run/foot.log") == 1 ]] ||
+            fail "want one fallback log line"
+        command grep -q "injected $mode failure" "$run/foot.log" ||
+            fail "failure not injected, is this a test build?"
+    fi
+    [[ -z $shots ]] || cp "$run/foot.log" "$shots/$mode-$renderer.log"
+    stop
+}
+
+run none pixman
+for m in image atlas submit; do
+    run "$m" vulkan
+    for ref in "$tmp"/none-pixman-*.png; do
+        got=$tmp/$m-vulkan-${ref##*-}
+        diff=$(magick compare -metric AE "$ref" "$got" null: 2>&1)
+        [[ ${diff%% *} == 0 ]] || fail "${got##*/} differs from pixman: $diff pixels"
+    done
+done
+[[ -z $shots ]] || cp "$tmp"/*.png "$shots/"
+[[ $fails == 0 ]] && echo ok
+exit $fails

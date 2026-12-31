@@ -1,0 +1,72 @@
+diff --git a/vulkan.c b/vulkan.c
+index 7fba4ad..6f085f4 100644
+--- a/vulkan.c
++++ b/vulkan.c
+@@ -3,6 +3,7 @@
+ #include <stddef.h>
+ #include <stdint.h>
+ #include <stdlib.h>
++#include <stdio.h>
+ #include <string.h>
+ #include <unistd.h>
+ 
+@@ -109,6 +110,23 @@ vkr_failed(void)
+     return vk.failed;
+ }
+ 
++static bool
++test_fail(const char *what)
++{
++    const char *path = getenv("FOOT_VK_FAIL_FILE");
++    FILE *f = path != NULL ? fopen(path, "r") : NULL;
++    if (f == NULL)
++        return false;
++
++    char armed[16] = {0};
++    const bool hit = fgets(armed, sizeof(armed), f) != NULL &&
++        strncmp(armed, what, strlen(what)) == 0;
++    fclose(f);
++    if (hit)
++        LOG_WARN("injected %s failure", what);
++    return hit;
++}
++
+ static int
+ find_mem(uint32_t bits, VkMemoryPropertyFlags props)
+ {
+@@ -181,7 +199,7 @@ atlas_new(int size)
+         .usage = VK_IMAGE_USAGE_SAMPLED_BIT,
+         .initialLayout = VK_IMAGE_LAYOUT_PREINITIALIZED,
+     };
+-    if (vkCreateImage(vk.dev, &ci, NULL, &vk.atlas) != VK_SUCCESS)
++    if (test_fail("atlas") || vkCreateImage(vk.dev, &ci, NULL, &vk.atlas) != VK_SUCCESS)
+         return false;
+ 
+     VkMemoryRequirements req;
+@@ -426,7 +444,7 @@ flush(bool final)
+     }
+ 
+     vkEndCommandBuffer(vk.cmd);
+-    VkResult result = vkQueueSubmit(vk.queue, 1, &(VkSubmitInfo){
++    VkResult result = test_fail("submit") ? VK_ERROR_DEVICE_LOST : vkQueueSubmit(vk.queue, 1, &(VkSubmitInfo){
+         .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+         .commandBufferCount = 1,
+         .pCommandBuffers = &vk.cmd,
+@@ -508,6 +526,8 @@ tag_of(pixman_image_t *img)
+ static bool
+ atlas_alloc(int w, int h, int *x, int *y)
+ {
++    if (test_fail("atlas"))
++        return false;
+     if (vk.shelf_x + w > vk.atlas_size) {
+         vk.shelf_y += vk.shelf_h;
+         vk.shelf_x = vk.shelf_h = 0;
+@@ -769,7 +789,7 @@ vkr_image_new(int width, int height, struct wl_buffer **wl_buf)
+                                 VK_IMAGE_USAGE_TRANSFER_DST_BIT : 0),
+         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+     };
+-    if (vkCreateImage(vk.dev, &ci, NULL, &img->img) != VK_SUCCESS)
++    if (test_fail("image") || vkCreateImage(vk.dev, &ci, NULL, &img->img) != VK_SUCCESS)
+         goto err;
+ 
+     VkMemoryRequirements req;

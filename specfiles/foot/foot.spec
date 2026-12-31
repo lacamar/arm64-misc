@@ -4,7 +4,7 @@
 
 Name:           foot
 Version:        1.29.0
-Release:        10%{?dist}
+Release:        11%{?dist}
 Summary:        Fast, lightweight and minimalistic Wayland terminal emulator
 
 # Main package license: MIT
@@ -180,8 +180,13 @@ desktop-file-validate \
 
 
 %changelog
+* Thu Dec 31 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-11
+- Fall back to pixman on Vulkan failure
+- Check Vulkan submit and fence results
+
 * Thu Dec 31 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-10
 - Skip restore rules of tabs without new output
+
 * Thu Dec 31 2026 Lachlan Marie <lchlnm@pm.me> - 1.29.0-9
 - Reuse session snapshots of idle tabs
 - Include latest output in final session save

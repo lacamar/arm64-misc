@@ -1599,7 +1599,7 @@ index 8876bce..00d5e84 100644
  
          case 'D':
 diff --git a/render.c b/render.c
-index 270a61b..2301115 100644
+index e9ce9c4..de8d6f4 100644
 --- a/render.c
 +++ b/render.c
 @@ -43,6 +43,7 @@
@@ -1815,7 +1815,7 @@ index 270a61b..2301115 100644
      struct timespec start_time;
      struct timespec start_wait_preapply = {0}, stop_wait_preapply = {0};
      struct timespec start_double_buffering = {0}, stop_double_buffering = {0};
-@@ -3663,7 +3691,7 @@ grid_render(struct terminal *term)
+@@ -3665,7 +3693,7 @@ grid_render(struct terminal *term)
  
          for (size_t i = 0; i < box_count; i++) {
              wl_surface_damage_buffer(
@@ -1824,9 +1824,9 @@ index 270a61b..2301115 100644
                  boxes[i].x1, boxes[i].y1,
                  boxes[i].x2 - boxes[i].x1, boxes[i].y2 - boxes[i].y1);
          }
-@@ -3735,25 +3763,31 @@ grid_render(struct terminal *term)
-     xassert(term->grid->offset >= 0 && term->grid->offset < term->grid->num_rows);
-     xassert(term->grid->view >= 0 && term->grid->view < term->grid->num_rows);
+@@ -3746,25 +3774,31 @@ grid_render(struct terminal *term)
+         }
+     }
  
 -    xassert(term->window->frame_callback == NULL);
 -    term->window->frame_callback = wl_surface_frame(term->window->surface.surf);
@@ -1864,7 +1864,7 @@ index 270a61b..2301115 100644
                  .input.tv_sec = term->render.input_time.tv_sec,
                  .input.tv_usec = term->render.input_time.tv_nsec / 1000,
                  .commit.tv_sec = commit_time.tv_sec,
-@@ -3774,11 +3808,13 @@ grid_render(struct terminal *term)
+@@ -3783,11 +3817,13 @@ grid_render(struct terminal *term)
  
      if (term->conf->tweak.damage_whole_window) {
          wl_surface_damage_buffer(
@@ -1881,7 +1881,7 @@ index 270a61b..2301115 100644
  }
  
  static void
-@@ -4103,8 +4139,8 @@ render_search_box(struct terminal *term)
+@@ -4112,8 +4148,8 @@ render_search_box(struct terminal *term)
      /* TODO: this is only necessary on a window resize */
      wl_subsurface_set_position(
          term->window->search.sub,
@@ -1892,7 +1892,7 @@ index 270a61b..2301115 100644
  
      wayl_surface_scale(term->window, &term->window->search.surface, buf, scale);
      wl_surface_attach(term->window->search.surface.surf, buf->wl_buf, 0, 0);
-@@ -4345,8 +4381,8 @@ render_urls(struct terminal *term)
+@@ -4354,8 +4390,8 @@ render_urls(struct terminal *term)
  
          wl_subsurface_set_position(
              sub_surf->sub,
@@ -1903,7 +1903,7 @@ index 270a61b..2301115 100644
  
          render_osd(
              term, sub_surf, term->fonts[0], bufs[i], label,
-@@ -4361,31 +4397,61 @@ render_update_title(struct terminal *term)
+@@ -4370,31 +4406,61 @@ render_update_title(struct terminal *term)
  {
      static const size_t max_len = 2048;
  
@@ -1974,7 +1974,7 @@ index 270a61b..2301115 100644
  
      term->render.pending.grid = false;
      term->render.pending.csd = false;
-@@ -4404,13 +4470,16 @@ frame_callback(void *data, struct wl_callback *wl_callback, uint32_t callback_da
+@@ -4413,13 +4479,16 @@ frame_callback(void *data, struct wl_callback *wl_callback, uint32_t callback_da
          quirk_weston_csd_off(term);
      }
  
@@ -1992,7 +1992,7 @@ index 270a61b..2301115 100644
          grid_render(term);
  
      tll_foreach(term->wl->seats, it) {
-@@ -4424,6 +4493,7 @@ frame_callback(void *data, struct wl_callback *wl_callback, uint32_t callback_da
+@@ -4433,6 +4502,7 @@ frame_callback(void *data, struct wl_callback *wl_callback, uint32_t callback_da
  static void
  tiocswinsz(struct terminal *term)
  {
@@ -2000,7 +2000,7 @@ index 270a61b..2301115 100644
      if (term->ptmx >= 0) {
          if (ioctl(term->ptmx, (unsigned int)TIOCSWINSZ,
                       &(struct winsize){
-@@ -4500,16 +4570,18 @@ delayed_reflow_of_normal_grid(struct terminal *term)
+@@ -4509,16 +4579,18 @@ delayed_reflow_of_normal_grid(struct terminal *term)
  static bool
  fdm_tiocswinsz(struct fdm *fdm, int fd, int events, void *data)
  {
@@ -2025,7 +2025,7 @@ index 270a61b..2301115 100644
      }
      return true;
  }
-@@ -4542,7 +4614,7 @@ send_dimensions_to_client(struct terminal *term)
+@@ -4551,7 +4623,7 @@ send_dimensions_to_client(struct terminal *term)
              fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
              if (fd < 0)
                  LOG_ERRNO("failed to create TIOCSWINSZ timer");
@@ -2034,7 +2034,7 @@ index 270a61b..2301115 100644
                  close(fd);
                  fd = -1;
              }
-@@ -4597,6 +4669,53 @@ set_size_from_grid(struct terminal *term, int *width, int *height, int cols, int
+@@ -4606,6 +4678,53 @@ set_size_from_grid(struct terminal *term, int *width, int *height, int cols, int
          *height = new_height;
  }
  
@@ -2088,7 +2088,7 @@ index 270a61b..2301115 100644
  /* Move to terminal.c? */
  bool
  render_resize(struct terminal *term, int width, int height, uint8_t opts)
-@@ -4617,19 +4736,23 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4626,19 +4745,23 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
  
      /* Convert logical size to physical size */
      const float scale = term->scale;
@@ -2115,7 +2115,7 @@ index 270a61b..2301115 100644
          } else {
              /* Otherwise, use a user-configured size */
              switch (term->conf->size.type) {
-@@ -4645,12 +4768,13 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4654,12 +4777,13 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
              case CONF_SIZE_CELLS:
                  set_size_from_grid(term, &width, NULL,
                                     term->conf->size.width, term->conf->size.height);
@@ -2130,7 +2130,7 @@ index 270a61b..2301115 100644
          /* The compositor is letting us choose the height */
          if (term->stashed_height != 0) {
              /* If a default size is requested, prefer the "last used" size */
-@@ -4684,7 +4808,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4693,7 +4817,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
      const int min_rows = 1;
  
      /* Minimum window size (must be divisible by the scaling factor)*/
@@ -2139,7 +2139,7 @@ index 270a61b..2301115 100644
      const int min_height = roundf(scale * ceilf((min_rows * term->cell_height) / scale));
  
      width = max(width, min_width);
-@@ -4699,12 +4823,12 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4708,12 +4832,12 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
      const int pad_bottom= min(max_pad_y, scale * term->conf->pad_bottom);
  
      if (is_floating &&
@@ -2155,7 +2155,7 @@ index 270a61b..2301115 100644
          width = max(min_width, roundf(scale * roundf(width / scale)));
  
          height = ((height - (pad_top + pad_bottom)) / term->cell_height)
-@@ -4736,7 +4860,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4745,7 +4869,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
  
      /* Screen rows/cols after resize */
      const int new_cols =
@@ -2164,7 +2164,7 @@ index 270a61b..2301115 100644
      const int new_rows =
          (term->height - (pad_top + pad_bottom)) / term->cell_height;
  
-@@ -4777,7 +4901,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4786,7 +4910,7 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
      /* Margins */
      const int grid_width = new_cols * term->cell_width;
      const int grid_height = new_rows * term->cell_height;
@@ -2173,7 +2173,7 @@ index 270a61b..2301115 100644
      const int total_y_pad = term->height - grid_height;
  
      const enum center_when center = term->conf->center_when;
-@@ -4788,16 +4912,16 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
+@@ -4797,16 +4921,16 @@ render_resize(struct terminal *term, int width, int height, uint8_t opts)
          (center == CENTER_FULLSCREEN && term->window->is_fullscreen);
  
      if (centered_padding && !term->window->is_resizing) {
@@ -2194,7 +2194,7 @@ index 270a61b..2301115 100644
      xassert(term->margins.right >= pad_right);
      xassert(term->margins.top >= pad_top);
      xassert(term->margins.bottom >= pad_bottom);
-@@ -5017,55 +5141,16 @@ damage_view:
+@@ -5026,55 +5150,16 @@ damage_view:
      /* Signal TIOCSWINSZ */
      send_dimensions_to_client(term);
  
@@ -2255,7 +2255,7 @@ index 270a61b..2301115 100644
  
      tll_free(term->normal.scroll_damage);
      tll_free(term->alt.scroll_damage);
-@@ -5074,8 +5159,10 @@ damage_view:
+@@ -5083,8 +5168,10 @@ damage_view:
      shm_unref(term->render.last_buf);
      term->render.last_buf = NULL;
      term_damage_view(term);
@@ -2268,7 +2268,7 @@ index 270a61b..2301115 100644
      render_refresh(term);
  
      return true;
-@@ -5214,21 +5301,33 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
+@@ -5241,6 +5328,13 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
      struct renderer *renderer = data;
      struct wayland *wayl = renderer->wayl;
  
@@ -2279,9 +2279,10 @@ index 270a61b..2301115 100644
 +        }
 +    }
 +
+ render_terms:
      tll_foreach(renderer->wayl->terms, it) {
          struct terminal *term = it->item;
- 
+@@ -5248,15 +5342,20 @@ render_terms:
          if (unlikely(term->shutdown.in_progress || !term->window->is_configured))
              continue;
  
@@ -2304,7 +2305,7 @@ index 270a61b..2301115 100644
              continue;
  
          term->render.refresh.grid = false;
-@@ -5236,7 +5335,7 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
+@@ -5264,7 +5363,7 @@ render_terms:
          term->render.refresh.search = false;
          term->render.refresh.urls = false;
  
@@ -2313,7 +2314,7 @@ index 270a61b..2301115 100644
              struct grid *original_grid = term->grid;
              if (urls_mode_is_active(term)) {
                  xassert(term->url.grid_snapshot != NULL);
-@@ -5248,11 +5347,13 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
+@@ -5276,11 +5375,13 @@ render_terms:
                  render_csd(term);
                  quirk_weston_csd_off(term);
              }
@@ -2328,7 +2329,7 @@ index 270a61b..2301115 100644
                  grid_render(term);
  
              tll_foreach(term->wl->seats, it) {
-@@ -5262,7 +5363,6 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
+@@ -5290,7 +5391,6 @@ render_terms:
  
              term->grid = original_grid;
          } else {
@@ -2336,9 +2337,9 @@ index 270a61b..2301115 100644
              term->render.pending.grid |= grid;
              term->render.pending.csd |= csd;
              term->render.pending.search |= search;
-@@ -5270,6 +5370,14 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
-         }
-     }
+@@ -5301,6 +5401,14 @@ render_terms:
+     if (vkr_failed() && fall_back_to_pixman(wayl))
+         goto render_terms;
  
 +    /* All panes rendered in this pass appear in one parent commit */
 +    tll_foreach(wayl->windows, it) {
@@ -2351,7 +2352,7 @@ index 270a61b..2301115 100644
      tll_foreach(wayl->seats, it) {
          if (it->item.pointer.xcursor_pending) {
              if (it->item.pointer.xcursor_callback == NULL) {
-@@ -5325,6 +5433,9 @@ render_refresh_app_id(struct terminal *term)
+@@ -5356,6 +5464,9 @@ render_refresh_app_id(struct terminal *term)
          return;
      }
  
@@ -2361,7 +2362,7 @@ index 270a61b..2301115 100644
      const char *app_id =
          term->app_id != NULL ? term->app_id : term->conf->app_id;
  
-@@ -5357,6 +5468,9 @@ render_refresh_icon(struct terminal *term)
+@@ -5388,6 +5499,9 @@ render_refresh_icon(struct terminal *term)
          return;
      }
  
@@ -2371,7 +2372,7 @@ index 270a61b..2301115 100644
      const char *icon_name = term_icon(term);
      LOG_DBG("setting toplevel icon: %s", icon_name);
  
-@@ -5370,6 +5484,722 @@ render_refresh_icon(struct terminal *term)
+@@ -5401,6 +5515,722 @@ render_refresh_icon(struct terminal *term)
      term->render.icon.last_update = now;
  }
  
@@ -7995,7 +7996,7 @@ index 0000000..6be670e
 +void tabs_open_switcher(struct wl_window *win);
 +void tabs_open_rename(struct wl_window *win, struct terminal *t);
 diff --git a/terminal.c b/terminal.c
-index f13845d..8417197 100644
+index a546788..2f39026 100644
 --- a/terminal.c
 +++ b/terminal.c
 @@ -1,4 +1,5 @@

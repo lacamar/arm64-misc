@@ -119,7 +119,7 @@ index bf4afe5..50e3e50 100644
    install: true)
  
 diff --git a/render.c b/render.c
-index ef4e212..270a61b 100644
+index ef4e212..e9ce9c4 100644
 --- a/render.c
 +++ b/render.c
 @@ -44,8 +44,56 @@
@@ -203,16 +203,18 @@ index ef4e212..270a61b 100644
      const int height = (region_size - dmg->lines) * term->cell_height;
      xassert(height > 0);
  
-@@ -3348,6 +3406,8 @@ grid_render(struct terminal *term)
+@@ -3348,6 +3406,10 @@ grid_render(struct terminal *term)
  
      struct buffer_chain *chain = term->render.chains.grid;
      struct buffer *buf = shm_get_buffer(chain, term->width, term->height);
++    if (buf == NULL)
++        return;
 +    if (buf->vk != NULL)
 +        vkr_begin(buf);
  
      /* Dirty old and current cursor cell, to ensure they're repainted */
      dirty_old_cursor(term);
-@@ -3389,17 +3449,16 @@ grid_render(struct terminal *term)
+@@ -3389,17 +3451,16 @@ grid_render(struct terminal *term)
          }
  
          clock_gettime(CLOCK_MONOTONIC, &start_double_buffering);
@@ -235,17 +237,73 @@ index ef4e212..270a61b 100644
      term->render.last_buf = buf;
      shm_addref(buf);
      buf->age = 0;
-@@ -3709,6 +3768,10 @@ grid_render(struct terminal *term)
+@@ -3676,6 +3737,15 @@ grid_render(struct terminal *term)
+     xassert(term->grid->offset >= 0 && term->grid->offset < term->grid->num_rows);
+     xassert(term->grid->view >= 0 && term->grid->view < term->grid->num_rows);
+ 
++    if (buf->vk != NULL) {
++        vkr_end();
++        if (vkr_failed()) {
++            shm_did_not_use_buf(buf);
++            shm_unref(previous_buf);
++            return;
++        }
++    }
++
+     xassert(term->window->frame_callback == NULL);
+     term->window->frame_callback = wl_surface_frame(term->window->surface.surf);
+     wl_callback_add_listener(term->window->frame_callback, &frame_listener, term);
+@@ -3709,6 +3779,8 @@ grid_render(struct terminal *term)
          }
      }
  
-+    if (buf->vk != NULL)
-+        vkr_end();
 +    shm_unref(previous_buf);
 +
      if (term->conf->tweak.damage_whole_window) {
          wl_surface_damage_buffer(
              term->window->surface.surf, 0, 0, INT32_MAX, INT32_MAX);
+@@ -5145,12 +5217,31 @@ xcursor_callback(void *data, struct wl_callback *wl_callback, uint32_t callback_
+     }
+ }
+ 
++static bool
++fall_back_to_pixman(struct wayland *wayl)
++{
++    bool switched = false;
++    tll_foreach(wayl->terms, it) {
++        struct terminal *term = it->item;
++        if (!shm_chain_is_vulkan(term->render.chains.grid))
++            continue;
++
++        shm_unref(term->render.last_buf);
++        term->render.last_buf = NULL;
++        shm_chain_unset_vulkan(term->render.chains.grid);
++        render_refresh(term);
++        switched = true;
++    }
++    return switched;
++}
++
+ static void
+ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
+ {
+     struct renderer *renderer = data;
+     struct wayland *wayl = renderer->wayl;
+ 
++render_terms:
+     tll_foreach(renderer->wayl->terms, it) {
+         struct terminal *term = it->item;
+ 
+@@ -5207,6 +5298,9 @@ fdm_hook_refresh_pending_terminals(struct fdm *fdm, void *data)
+         }
+     }
+ 
++    if (vkr_failed() && fall_back_to_pixman(wayl))
++        goto render_terms;
++
+     tll_foreach(wayl->seats, it) {
+         if (it->item.pointer.xcursor_pending) {
+             if (it->item.pointer.xcursor_callback == NULL) {
 diff --git a/shaders/quad.frag b/shaders/quad.frag
 new file mode 100644
 index 0000000..5ea17e6
@@ -295,7 +353,7 @@ index 0000000..fbe1c25
 +    md = mode;
 +}
 diff --git a/shm.c b/shm.c
-index 66d725b..62421f2 100644
+index 66d725b..7429a29 100644
 --- a/shm.c
 +++ b/shm.c
 @@ -21,6 +21,7 @@
@@ -322,13 +380,22 @@ index 66d725b..62421f2 100644
      pool_unref(buf->pool);
      buf->pool = NULL;
  
-@@ -329,6 +332,42 @@ get_new_buffers(struct buffer_chain *chain, size_t count,
+@@ -329,6 +332,50 @@ get_new_buffers(struct buffer_chain *chain, size_t count,
                  struct buffer *bufs[static count], bool immediate_purge)
  {
      xassert(count == 1 || !chain->scrollable);
 +
 +    if (chain->vk) {
 +        for (size_t i = 0; i < count; i++) {
++            struct wl_buffer *wl_buf = NULL;
++            struct vkr_image *image = vkr_enabled()
++                ? vkr_image_new(widths[i], heights[i], &wl_buf) : NULL;
++            if (image == NULL) {
++                vkr_fail("failed to create dmabuf image");
++                bufs[i] = NULL;
++                continue;
++            }
++
 +            struct buffer_private *buf = xmalloc(sizeof(*buf));
 +            *buf = (struct buffer_private){
 +                .public = {
@@ -337,6 +404,8 @@ index 66d725b..62421f2 100644
 +                    .stride = widths[i] * 4,
 +                    .pix_instances = 1,
 +                    .age = 1234,
++                    .wl_buf = wl_buf,
++                    .vk = image,
 +                },
 +                .chain = chain,
 +                .ref_count = immediate_purge ? 0 : 1,
@@ -346,9 +415,6 @@ index 66d725b..62421f2 100644
 +            };
 +            buf->public.pix = xmalloc(sizeof(buf->public.pix[0]));
 +            buf->public.pix[0] = pixman_image_create_bits(PIXMAN_a8r8g8b8, 1, 1, NULL, 0);
-+            buf->public.vk = vkr_image_new(widths[i], heights[i], &buf->public.wl_buf);
-+            if (buf->public.vk == NULL)
-+                abort();
 +            wl_buffer_add_listener(buf->public.wl_buf, &buffer_listener, buf);
 +
 +            if (immediate_purge)
@@ -365,7 +431,17 @@ index 66d725b..62421f2 100644
      /*
       * No existing buffer available. Create a new one by:
       *
-@@ -1108,3 +1147,12 @@ shm_chain_bit_depth(const struct buffer_chain *chain)
+@@ -1098,6 +1145,9 @@ shm_chain_free(struct buffer_chain *chain)
+ enum shm_bit_depth
+ shm_chain_bit_depth(const struct buffer_chain *chain)
+ {
++    if (chain->vk)
++        return SHM_BITS_8;
++
+     const pixman_format_code_t fmt = chain->pixman_fmt;
+ 
+     return fmt == PIXMAN_a8r8g8b8
+@@ -1108,3 +1158,22 @@ shm_chain_bit_depth(const struct buffer_chain *chain)
  #endif
          : SHM_BITS_10;
  }
@@ -374,12 +450,22 @@ index 66d725b..62421f2 100644
 +shm_chain_set_vulkan(struct buffer_chain *chain)
 +{
 +    chain->vk = true;
-+    chain->scrollable = false;
-+    chain->pix_instances = 1;
-+    chain->pixman_fmt = PIXMAN_a8r8g8b8;
++}
++
++bool
++shm_chain_is_vulkan(const struct buffer_chain *chain)
++{
++    return chain->vk;
++}
++
++void
++shm_chain_unset_vulkan(struct buffer_chain *chain)
++{
++    shm_purge(chain);
++    chain->vk = false;
 +}
 diff --git a/shm.h b/shm.h
-index c58a853..87448ff 100644
+index c58a853..a4102d1 100644
 --- a/shm.h
 +++ b/shm.h
 @@ -39,6 +39,7 @@ struct buffer {
@@ -390,16 +476,18 @@ index c58a853..87448ff 100644
  };
  
  void shm_fini(void);
-@@ -53,6 +54,7 @@ struct buffer_chain *shm_chain_new(
+@@ -53,6 +54,9 @@ struct buffer_chain *shm_chain_new(
      enum shm_bit_depth desired_bit_depth,
      void (*release_cb)(struct buffer *buf, void *data), void *cb_data);
  void shm_chain_free(struct buffer_chain *chain);
 +void shm_chain_set_vulkan(struct buffer_chain *chain);
++void shm_chain_unset_vulkan(struct buffer_chain *chain);
++bool shm_chain_is_vulkan(const struct buffer_chain *chain);
  
  enum shm_bit_depth shm_chain_bit_depth(const struct buffer_chain *chain);
   
 diff --git a/terminal.c b/terminal.c
-index 50d40e7..f13845d 100644
+index 50d40e7..a546788 100644
 --- a/terminal.c
 +++ b/terminal.c
 @@ -45,6 +45,7 @@
@@ -423,7 +511,7 @@ index 50d40e7..f13845d 100644
          .render = {
              .chains = {
 -                .grid = shm_chain_new(wayl, true, 1 + conf->render_worker_count,
-+                .grid = shm_chain_new(wayl, !vk, vk ? 1 : 1 + conf->render_worker_count,
++                .grid = shm_chain_new(wayl, true, vk ? 1 : 1 + conf->render_worker_count,
                                        desired_bit_depth, &render_buffer_release_callback, term),
                  .search = shm_chain_new(wayl, false, 1 ,desired_bit_depth, NULL, NULL),
                  .scrollback_indicator = shm_chain_new(wayl, false, 1, desired_bit_depth, NULL, NULL),
@@ -447,10 +535,10 @@ index 50d40e7..f13845d 100644
          term->argv[i] = xstrdup(foot_argv[i]);
 diff --git a/vulkan.c b/vulkan.c
 new file mode 100644
-index 0000000..7ad029e
+index 0000000..7fba4ad
 --- /dev/null
 +++ b/vulkan.c
-@@ -0,0 +1,1121 @@
+@@ -0,0 +1,1155 @@
 +#include "vulkan.h"
 +
 +#include <stddef.h>
@@ -502,6 +590,7 @@ index 0000000..7ad029e
 +
 +static struct {
 +    bool on;
++    bool failed;
 +    struct wayland *wayl;
 +
 +    VkInstance inst;
@@ -546,6 +635,20 @@ index 0000000..7ad029e
 +    bool clipping;
 +    pixman_region32_t clip;
 +} vk;
++
++void
++vkr_fail(const char *reason)
++{
++    if (!vk.failed)
++        LOG_ERR("%s, falling back to pixman", reason);
++    vk.failed = true;
++}
++
++bool
++vkr_failed(void)
++{
++    return vk.failed;
++}
 +
 +static int
 +find_mem(uint32_t bits, VkMemoryPropertyFlags props)
@@ -776,6 +879,14 @@ index 0000000..7ad029e
 +    if (t == NULL || (!final && vk.count == 0))
 +        return;
 +
++    if (vk.failed) {
++        if (vk.copy_src != NULL)
++            pixman_region32_fini(&vk.copy);
++        vk.copy_src = NULL;
++        vk.count = 0;
++        return;
++    }
++
 +    vkBeginCommandBuffer(vk.cmd, &(VkCommandBufferBeginInfo){
 +        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
 +        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
@@ -856,12 +967,18 @@ index 0000000..7ad029e
 +    }
 +
 +    vkEndCommandBuffer(vk.cmd);
-+    vkQueueSubmit(vk.queue, 1, &(VkSubmitInfo){
++    VkResult result = vkQueueSubmit(vk.queue, 1, &(VkSubmitInfo){
 +        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
 +        .commandBufferCount = 1,
 +        .pCommandBuffers = &vk.cmd,
 +    }, vk.fence);
-+    vkWaitForFences(vk.dev, 1, &vk.fence, VK_TRUE, UINT64_MAX);
++    if (result == VK_SUCCESS)
++        result = vkWaitForFences(vk.dev, 1, &vk.fence, VK_TRUE, UINT64_MAX);
++    if (result != VK_SUCCESS) {
++        vkr_fail("failed to submit frame");
++        vk.count = 0;
++        return;
++    }
 +    vkResetFences(vk.dev, 1, &vk.fence);
 +    vkResetCommandBuffer(vk.cmd, 0);
 +
@@ -949,22 +1066,23 @@ index 0000000..7ad029e
 +upload(pixman_image_t *img, int *u, int *v)
 +{
 +    struct vkr_tag *tag = tag_of(img);
-+    if (tag == NULL)
++    if (tag == NULL || vk.failed)
 +        return false;
 +
 +    if (tag->gen != vk.gen) {
 +        int w = pixman_image_get_width(img);
 +        int h = pixman_image_get_height(img);
 +
-+        /* ponytail: images larger than the max atlas are dropped; tile them if huge sixels matter */
 +        if (!atlas_alloc(w, h, &tag->x, &tag->y)) {
 +            flush(false);
++            if (vk.failed)
++                return false;
 +            if (vk.atlas_size < 4096) {
 +                int size = vk.atlas_size * 2;
 +                atlas_free();
 +                if (!atlas_new(size)) {
-+                    LOG_ERR("failed to grow glyph atlas");
-+                    abort();
++                    vkr_fail("failed to grow glyph atlas");
++                    return false;
 +                }
 +            } else {
 +                vk.shelf_x = vk.shelf_y = vk.shelf_h = 0;
@@ -1146,7 +1264,7 @@ index 0000000..7ad029e
 +bool
 +vkr_enabled(void)
 +{
-+    return vk.on;
++    return vk.on && !vk.failed;
 +}
 +
 +void
@@ -1163,6 +1281,7 @@ index 0000000..7ad029e
 +struct vkr_image *
 +vkr_image_new(int width, int height, struct wl_buffer **wl_buf)
 +{
++    *wl_buf = NULL;
 +    struct vkr_image *img = xcalloc(1, sizeof(*img));
 +    img->width = width;
 +    img->height = height;
@@ -1237,7 +1356,10 @@ index 0000000..7ad029e
 +    return img;
 +
 +err:
-+    LOG_ERR("failed to create %dx%d dmabuf image", width, height);
++    if (*wl_buf != NULL) {
++        wl_buffer_destroy(*wl_buf);
++        *wl_buf = NULL;
++    }
 +    vkr_image_destroy(img);
 +    return NULL;
 +}
@@ -1574,10 +1696,10 @@ index 0000000..7ad029e
 +}
 diff --git a/vulkan.h b/vulkan.h
 new file mode 100644
-index 0000000..094d61c
+index 0000000..fb24165
 --- /dev/null
 +++ b/vulkan.h
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,29 @@
 +#pragma once
 +
 +#include <stdbool.h>
@@ -1591,6 +1713,8 @@ index 0000000..094d61c
 +bool vkr_init(struct wayland *wayl);
 +void vkr_destroy(void);
 +bool vkr_enabled(void);
++void vkr_fail(const char *reason);
++bool vkr_failed(void);
 +struct vkr_image *vkr_image_new(int width, int height, struct wl_buffer **wl_buf);
 +void vkr_image_destroy(struct vkr_image *img);
 +void vkr_begin(struct buffer *buf);
