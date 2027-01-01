@@ -1,9 +1,9 @@
 %undefine __brp_mangle_shebangs
 
-%global bumpver 21
+%global bumpver 22
 %global _name yazi
 %global tag 26.9.1
-%global commit adeca345947c414e9d33940e742d43725bf05071
+%global commit 7bce957fa27c35bee3f83fc94e920beeb9849e5b
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 
 Name: %{_name}-git
@@ -61,6 +61,9 @@ install -Dm644 assets/yazi.desktop \
 
 
 %changelog
+* Fri Jan 01 2027 Lachlan Marie <lchlnm@pm.me> - 26.9.1^22.git.7bce957-2
+- Update to commit 7bce957fa27c35bee3f83fc94e920beeb9849e5b
+
 * Thu Dec 31 2026 Lachlan Marie <lchlnm@pm.me> - 26.9.1^21.git.adeca34-2
 - Update to commit adeca345947c414e9d33940e742d43725bf05071
 
