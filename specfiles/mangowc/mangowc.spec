@@ -1,6 +1,6 @@
 # copr-exclude-chroots: fedora-43-aarch64 fedora-43-x86_64
 Name:           mangowc
-Version:        0.19.23
+Version:        0.19.24
 Release:        1%{?dist}
 Summary:        Lightweight Wayland compositor without compromises
 License:        GPL-3.0
@@ -54,6 +54,9 @@ MangoWC is a lightweight, high-performance Wayland compositor built on dwl, desi
 %{_mandir}/man1/mangonag.1.gz
 
 %changelog
+* Fri Jan 01 2027 Lachlan Marie <lchlnm@pm.me> - 0.19.24-1
+- Update to 0.19.24
+
 * Wed Dec 30 2026 Lachlan Marie <lchlnm@pm.me> - 0.19.23-1
 - Update to 0.19.23
 
